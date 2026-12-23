@@ -1,0 +1,6 @@
+{
+  "name": "Pi Control",
+  "description": "Мобильный PWA-пульт управления домашним сервером на Raspberry Pi 4",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

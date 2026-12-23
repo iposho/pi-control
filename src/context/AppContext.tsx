@@ -1,0 +1,353 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {ApiError} from '../api/client';
+
+export type ThemeMode = 'dark' | 'light' | 'system';
+
+export interface NotificationSettings {
+  highCpuTemp: boolean;
+  highCo2: boolean;
+  containerStopped: boolean;
+  systemUpdates: boolean;
+}
+
+export interface AppSettings {
+  theme: ThemeMode;
+  refreshIntervalMs: number; // 0 = выключено
+  notifications: NotificationSettings;
+}
+
+export type ActionLogStatus = 'running' | 'success' | 'error';
+
+export interface ActionLogEntry {
+  id: string;
+  action: string;
+  module: string;
+  timestamp: string;
+  status: ActionLogStatus;
+  result: string;
+}
+
+export interface ToastItem {
+  id: string;
+  title: string;
+  description?: string;
+  variant: 'success' | 'error' | 'info';
+}
+
+const SETTINGS_KEY = 'pi_control_settings_v1';
+const LOG_KEY = 'pi_control_action_log_v1';
+
+const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'dark',
+  refreshIntervalMs: 15000,
+  notifications: {
+    highCpuTemp: true,
+    highCo2: true,
+    containerStopped: true,
+    systemUpdates: false,
+  },
+};
+
+const INITIAL_LOGS: ActionLogEntry[] = [
+  {
+    id: 'seed-1',
+    action: 'Снимок с камеры',
+    module: 'Камера',
+    timestamp: new Date(Date.now() - 1000 * 60 * 18).toISOString(),
+    status: 'success',
+    result: 'Снимок 1920 × 1080 сохранён',
+  },
+  {
+    id: 'seed-2',
+    action: 'Перезапуск контейнера n8n',
+    module: 'Docker',
+    timestamp: new Date(Date.now() - 1000 * 60 * 95).toISOString(),
+    status: 'success',
+    result: 'Контейнер n8n перезапущен',
+  },
+  {
+    id: 'seed-3',
+    action: 'Очистка диска',
+    module: 'Система',
+    timestamp: new Date(Date.now() - 1000 * 60 * 240).toISOString(),
+    status: 'success',
+    result: 'Очистка завершена. Освобождено 1.8 ГБ.',
+  },
+];
+
+function loadSettings(): AppSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    return {
+      theme: parsed.theme ?? DEFAULT_SETTINGS.theme,
+      refreshIntervalMs:
+        typeof parsed.refreshIntervalMs === 'number'
+          ? parsed.refreshIntervalMs
+          : DEFAULT_SETTINGS.refreshIntervalMs,
+      notifications: {
+        ...DEFAULT_SETTINGS.notifications,
+        ...(parsed.notifications ?? {}),
+      },
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+function loadLogs(): ActionLogEntry[] {
+  try {
+    const raw = localStorage.getItem(LOG_KEY);
+    if (!raw) return INITIAL_LOGS;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : INITIAL_LOGS;
+  } catch {
+    return INITIAL_LOGS;
+  }
+}
+
+interface AppContextValue {
+  settings: AppSettings;
+  resolvedTheme: 'dark' | 'light';
+  updateSettings: (patch: Partial<AppSettings>) => void;
+  updateNotification: (key: keyof NotificationSettings, value: boolean) => void;
+  actionLog: ActionLogEntry[];
+  logAction: (entry: Omit<ActionLogEntry, 'id' | 'timestamp'>) => string;
+  updateActionLog: (
+    id: string,
+    patch: Partial<Pick<ActionLogEntry, 'status' | 'result'>>
+  ) => void;
+  clearActionLog: () => void;
+  toasts: ToastItem[];
+  showToast: (toast: Omit<ToastItem, 'id'>) => void;
+  dismissToast: (id: string) => void;
+  isOnline: boolean;
+  sessionExpired: boolean;
+  handleApiError: (err: unknown, options?: {silentForbidden?: boolean}) => string;
+  lastUpdatedAt: number | null;
+  markUpdated: () => void;
+  refreshTick: number;
+  triggerGlobalRefresh: () => void;
+  navigateTo: (route: string) => void;
+  currentRoute: string;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) => {
+  const [settings, setSettings] = useState<AppSettings>(loadSettings);
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : true
+  );
+  const [actionLog, setActionLog] = useState<ActionLogEntry[]>(loadLogs);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [sessionExpired, setSessionExpired] = useState<boolean>(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
+  const [refreshTick, setRefreshTick] = useState<number>(0);
+  const [currentRoute, setCurrentRoute] = useState<string>('home');
+
+  const lastForbiddenToastRef = useRef<number>(0);
+
+  const resolvedTheme: 'dark' | 'light' =
+    settings.theme === 'system' ? (systemPrefersDark ? 'dark' : 'light') : settings.theme;
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  useEffect(() => {
+    const isDark = resolvedTheme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', isDark ? '#0B0F14' : '#F2F5F8');
+    }
+  }, [resolvedTheme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch {
+      // ignore quota errors
+    }
+  }, [settings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LOG_KEY, JSON.stringify(actionLog));
+    } catch {
+      // ignore quota errors
+    }
+  }, [actionLog]);
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettings((prev) => ({...prev, ...patch}));
+  }, []);
+
+  const updateNotification = useCallback((key: keyof NotificationSettings, value: boolean) => {
+    setSettings((prev) => ({
+      ...prev,
+      notifications: {...prev.notifications, [key]: value},
+    }));
+  }, []);
+
+  const logAction = useCallback((entry: Omit<ActionLogEntry, 'id' | 'timestamp'>) => {
+    const id = `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const next: ActionLogEntry = {
+      ...entry,
+      id,
+      timestamp: new Date().toISOString(),
+    };
+    setActionLog((prev) => [next, ...prev].slice(0, 100));
+    return id;
+  }, []);
+
+  const updateActionLog = useCallback(
+    (id: string, patch: Partial<Pick<ActionLogEntry, 'status' | 'result'>>) => {
+      setActionLog((prev) =>
+        prev.map((item) => (item.id === id ? {...item, ...patch} : item))
+      );
+    },
+    []
+  );
+
+  const clearActionLog = useCallback(() => {
+    setActionLog([]);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const showToast = useCallback((toast: Omit<ToastItem, 'id'>) => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-2), {...toast, id}]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3600);
+  }, []);
+
+  const handleApiError = useCallback(
+    (err: unknown, options?: {silentForbidden?: boolean}): string => {
+      if (err instanceof ApiError) {
+        if (err.code === 'UNAUTHORIZED') {
+          setSessionExpired(true);
+          return err.message;
+        }
+        if (err.code === 'FORBIDDEN') {
+          const now = Date.now();
+          if (!options?.silentForbidden && now - lastForbiddenToastRef.current > 2500) {
+            lastForbiddenToastRef.current = now;
+            showToast({
+              title: 'Недостаточно прав',
+              description: err.message,
+              variant: 'error',
+            });
+          }
+          return 'Недостаточно прав';
+        }
+        return err.message;
+      }
+      return err instanceof Error ? err.message : 'Не удалось выполнить запрос';
+    },
+    [showToast]
+  );
+
+  const markUpdated = useCallback(() => {
+    setLastUpdatedAt(Date.now());
+  }, []);
+
+  const triggerGlobalRefresh = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
+
+  const navigateTo = useCallback((route: string) => {
+    setCurrentRoute(route);
+    window.scrollTo({top: 0, behavior: 'smooth'});
+  }, []);
+
+  const value = useMemo<AppContextValue>(
+    () => ({
+      settings,
+      resolvedTheme,
+      updateSettings,
+      updateNotification,
+      actionLog,
+      logAction,
+      updateActionLog,
+      clearActionLog,
+      toasts,
+      showToast,
+      dismissToast,
+      isOnline,
+      sessionExpired,
+      handleApiError,
+      lastUpdatedAt,
+      markUpdated,
+      refreshTick,
+      triggerGlobalRefresh,
+      navigateTo,
+      currentRoute,
+    }),
+    [
+      settings,
+      resolvedTheme,
+      updateSettings,
+      updateNotification,
+      actionLog,
+      logAction,
+      updateActionLog,
+      clearActionLog,
+      toasts,
+      showToast,
+      dismissToast,
+      isOnline,
+      sessionExpired,
+      handleApiError,
+      lastUpdatedAt,
+      markUpdated,
+      refreshTick,
+      triggerGlobalRefresh,
+      navigateTo,
+      currentRoute,
+    ]
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+};
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) {
+    throw new Error('useApp должен использоваться внутри AppProvider');
+  }
+  return ctx;
+}

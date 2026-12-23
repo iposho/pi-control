@@ -109,6 +109,141 @@ export interface ActionResult {
   message: string;
 }
 
+export interface DiskInfo {
+  volumes: {
+    device: string;
+    type: string;
+    mount: string;
+    totalGb: number;
+    usedGb: number;
+    freeGb: number;
+    percent: number;
+  }[];
+  /** Место, занятое Docker; reclaimable — сколько освободит очистка. */
+  docker: {title: string; size: string; reclaimable: string}[];
+}
+
+export interface NetworkInfo {
+  interfaces: {
+    name: string;
+    address: string;
+    isDefault: boolean;
+    receivedGb: number | null;
+    sentGb: number | null;
+    downKbs: number | null;
+    upKbs: number | null;
+    wifiSignalDbm: number | null;
+  }[];
+  gateway: string | null;
+  gatewayPingMs: number | null;
+  internetPingMs: number | null;
+}
+
+export interface BenchmarkResult {
+  at: string;
+  cpuMbs: number;
+  memoryMbs: number;
+  diskWriteMbs: number | null;
+  diskReadMbs: number | null;
+  pingMs: number | null;
+  downloadMbit: number | null;
+}
+
+export interface AssistantItem {
+  id: string;
+  kind: 'user' | 'assistant' | 'tool' | 'action' | 'note';
+  text: string;
+  /** Для действий: ждёт решения, выполнено, отклонено или завершилось ошибкой. */
+  state?: 'pending' | 'done' | 'rejected' | 'failed';
+  /** Подтвердить может только суперпользователь. */
+  superuserOnly?: boolean;
+}
+
+export interface AssistantConversation {
+  status: 'idle' | 'working' | 'waiting' | 'error';
+  items: AssistantItem[];
+  error: string | null;
+  configured: boolean;
+}
+
+export interface AssistantUsageDay {
+  requests: number;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  costUsd: number;
+}
+
+export interface AssistantUsage {
+  today: AssistantUsageDay;
+  month: AssistantUsageDay;
+  total: AssistantUsageDay;
+  days: ({date: string} & AssistantUsageDay)[];
+}
+
+export interface AssistantSettingsView {
+  configured: boolean;
+  keyHint: string | null;
+  model: string;
+  effort: 'low' | 'medium' | 'high';
+  monthlyLimitUsd: number;
+  maxSteps: number;
+  canEdit: boolean;
+  models: {id: string; title: string; input: number; output: number}[];
+}
+
+export interface SpotifySettings {
+  configured: boolean;
+  clientIdHint: string | null;
+  canEdit: boolean;
+}
+
+/** Оценка расхода электричества сервером. */
+export interface EnergySummary {
+  nowWatts: number | null;
+  averageWatts: number | null;
+  today: {kwh: number; cost: number};
+  month: {kwh: number; cost: number};
+  monthForecast: {kwh: number; cost: number} | null;
+  yearForecast: {kwh: number; cost: number} | null;
+  /** Последние 30 дней; null — в этот день замеров не было. */
+  days: {date: string; kwh: number | null; cost: number | null}[];
+  since: string | null;
+  tariff: {day: number; night: number; currency: string};
+  model: {idleWatts: number; fullWatts: number; extraWatts: number};
+}
+
+export interface EnergySettings {
+  model: {idleWatts: number; fullWatts: number; extraWatts: number};
+  tariff: {day: number; night: number; dayStartsAt: number; nightStartsAt: number; currency: string};
+  canEdit: boolean;
+}
+
+export interface BirdfeederState {
+  online: boolean;
+  daylight: boolean;
+  motion: boolean;
+  lastVisitAt: string | null;
+  lastSpecies: string | null;
+  visitsToday: number;
+  totalVisits: number;
+  updatedAt: string | null;
+  frameUrl: string;
+  lastShotUrl: string | null;
+  shots: {id: number; at: string | null; species: string | null; url: string}[];
+  species: {name: string; latin: string | null; visits: number; lastSeenAt: string | null}[];
+}
+
+/** Блок сведений об оборудовании или программах. */
+export interface InventorySection {
+  title: string;
+  items: {label: string; value: string}[];
+}
+
+/** Варианты очистки диска: быстрая, только Docker, глубокая. */
+export type CleanMode = 'quick' | 'docker' | 'deep';
+
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed';
 
 export interface JobInfo {
@@ -131,7 +266,7 @@ export interface DebugConfig {
 
 const debugConfig: DebugConfig = {
   forcedError: null,
-  nullCpuTemp: true, // намеренно null по умолчанию, чтобы было видно состояние отсутствующего датчика
+  nullCpuTemp: false,
   emptySystemHistory: false,
   emptyCameraSnapshot: false,
   nullMediaTrack: false,
@@ -169,6 +304,11 @@ export const api = {
 
   jobs: {
     /** GET /api/v1/jobs/:id */
+    /** GET /api/v1/jobs/active — задача, которая идёт сейчас, или null */
+    async getActive(): Promise<(JobInfo & {kind: 'reboot' | 'update' | 'clean' | 'benchmark'}) | null> {
+      return request('GET', '/jobs/active');
+    },
+
     async get(jobId: string): Promise<JobInfo> {
       return request<JobInfo>('GET', `/jobs/${encodeURIComponent(jobId)}`);
     },
@@ -190,6 +330,32 @@ export const api = {
       return debugConfig.nullCpuTemp ? points.map((point) => ({...point, temp: null})) : points;
     },
 
+    /** GET /api/v1/system/disks */
+    async getDisks(): Promise<DiskInfo> {
+      return request<DiskInfo>('GET', '/system/disks');
+    },
+
+    /** GET /api/v1/system/network */
+    async getNetwork(): Promise<NetworkInfo> {
+      return request<NetworkInfo>('GET', '/system/network');
+    },
+
+    /** GET /api/v1/system/benchmarks */
+    async getBenchmarks(): Promise<BenchmarkResult[]> {
+      return request<BenchmarkResult[]>('GET', '/system/benchmarks');
+    },
+
+    /** POST /api/v1/system/benchmark — замер занимает около минуты */
+    async runBenchmark(): Promise<{jobId: string}> {
+      return request<{jobId: string}>('POST', '/system/benchmark');
+    },
+
+    /** GET /api/v1/system/inventory */
+    async getInventory(): Promise<InventorySection[]> {
+      throwForcedDebugError();
+      return request<InventorySection[]>('GET', '/system/inventory');
+    },
+
     /** POST /api/v1/system/reboot — только суперпользователь */
     async reboot(): Promise<{jobId: string}> {
       throwForcedDebugError();
@@ -203,9 +369,34 @@ export const api = {
     },
 
     /** POST /api/v1/system/clean-disk — только суперпользователь */
-    async cleanDisk(): Promise<{jobId: string}> {
+    async cleanDisk(mode: CleanMode = 'quick'): Promise<{jobId: string}> {
       throwForcedDebugError();
-      return request<{jobId: string}>('POST', '/system/clean-disk');
+      return request<{jobId: string}>('POST', '/system/clean-disk', {mode});
+    },
+  },
+
+  energy: {
+    /** GET /api/v1/energy/summary */
+    async getSummary(): Promise<EnergySummary> {
+      throwForcedDebugError();
+      return request<EnergySummary>('GET', '/energy/summary');
+    },
+
+    async getSettings(): Promise<EnergySettings> {
+      return request<EnergySettings>('GET', '/energy/settings');
+    },
+
+    /** PUT /api/v1/energy/settings — только суперпользователь */
+    async saveSettings(settings: Pick<EnergySettings, 'model' | 'tariff'>): Promise<ActionResult> {
+      return request<ActionResult>('PUT', '/energy/settings', settings);
+    },
+  },
+
+  birdfeeder: {
+    /** GET /api/v1/birdfeeder/state */
+    async getState(): Promise<BirdfeederState> {
+      throwForcedDebugError();
+      return request<BirdfeederState>('GET', '/birdfeeder/state');
     },
   },
 
@@ -243,15 +434,13 @@ export const api = {
       return result;
     },
 
-    /**
-     * Трансляция на сервере ещё не сделана.
-     * Пока значение false, экран не показывает переключатель.
-     */
-    canStream: false,
+    /** Переключатель трансляции на экране. */
+    canStream: true,
 
     /** POST /api/v1/camera/stream */
-    async setStream(_enabled: boolean): Promise<ActionResult> {
-      throw new ApiError('Трансляция пока не подключена', 'SERVER');
+    async setStream(enabled: boolean): Promise<ActionResult> {
+      throwForcedDebugError();
+      return request<ActionResult>('POST', '/camera/stream', {enabled});
     },
   },
 
@@ -262,25 +451,25 @@ export const api = {
       return request<DockerContainer[]>('GET', '/docker/containers');
     },
 
-    /**
-     * Запуск, остановка и перезапуск на сервере ещё не сделаны.
-     * Пока значение false, экран не показывает кнопки управления.
-     */
-    canControl: false,
+    /** Кнопки запуска, остановки и перезапуска на экране. */
+    canControl: true,
 
     /** POST /api/v1/docker/containers/:id/start */
-    async start(_id: string): Promise<ActionResult> {
-      throw new ApiError('Управление контейнерами пока не подключено', 'SERVER');
+    async start(id: string): Promise<ActionResult> {
+      throwForcedDebugError();
+      return request<ActionResult>('POST', `/docker/containers/${encodeURIComponent(id)}/start`, undefined, {timeoutMs: 60_000});
     },
 
     /** POST /api/v1/docker/containers/:id/stop */
-    async stop(_id: string): Promise<ActionResult> {
-      throw new ApiError('Управление контейнерами пока не подключено', 'SERVER');
+    async stop(id: string): Promise<ActionResult> {
+      throwForcedDebugError();
+      return request<ActionResult>('POST', `/docker/containers/${encodeURIComponent(id)}/stop`, undefined, {timeoutMs: 60_000});
     },
 
     /** POST /api/v1/docker/containers/:id/restart */
-    async restart(_id: string): Promise<ActionResult> {
-      throw new ApiError('Управление контейнерами пока не подключено', 'SERVER');
+    async restart(id: string): Promise<ActionResult> {
+      throwForcedDebugError();
+      return request<ActionResult>('POST', `/docker/containers/${encodeURIComponent(id)}/restart`, undefined, {timeoutMs: 60_000});
     },
 
     /** GET /api/v1/docker/containers/:id/logs */
@@ -290,7 +479,60 @@ export const api = {
     },
   },
 
+  assistant: {
+    async getConversation(): Promise<AssistantConversation> {
+      return request<AssistantConversation>('GET', '/assistant/conversation');
+    },
+    async send(text: string): Promise<AssistantConversation> {
+      return request<AssistantConversation>('POST', '/assistant/message', {text});
+    },
+    /** Решения по предложенным действиям: выполнить или отклонить каждое. */
+    async decide(decisions: {id: string; approve: boolean}[]): Promise<AssistantConversation> {
+      return request<AssistantConversation>('POST', '/assistant/decide', {decisions});
+    },
+    async reset(): Promise<AssistantConversation> {
+      return request<AssistantConversation>('POST', '/assistant/reset');
+    },
+    async getUsage(): Promise<AssistantUsage> {
+      return request<AssistantUsage>('GET', '/assistant/usage');
+    },
+    async getSettings(): Promise<AssistantSettingsView> {
+      return request<AssistantSettingsView>('GET', '/assistant/settings');
+    },
+    /** Только суперпользователь. Новый ключ сначала проверяется. */
+    async saveSettings(
+      patch: Partial<Pick<AssistantSettingsView, 'model' | 'effort' | 'monthlyLimitUsd' | 'maxSteps'>> & {
+        apiKey?: string | null;
+      }
+    ): Promise<ActionResult> {
+      return request<ActionResult>('PUT', '/assistant/settings', patch);
+    },
+    async testKey(): Promise<ActionResult> {
+      return request<ActionResult>('POST', '/assistant/settings/test');
+    },
+  },
+
   media: {
+    /** GET /api/v1/media/spotify */
+    async getSpotify(): Promise<SpotifySettings> {
+      return request<SpotifySettings>('GET', '/media/spotify');
+    },
+
+    /** PUT /api/v1/media/spotify — только суперпользователь; ключи сначала проверяются */
+    async saveSpotify(clientId: string, clientSecret: string): Promise<ActionResult> {
+      return request<ActionResult>('PUT', '/media/spotify', {clientId, clientSecret});
+    },
+
+    /** POST /api/v1/media/spotify/test */
+    async testSpotify(): Promise<ActionResult> {
+      return request<ActionResult>('POST', '/media/spotify/test');
+    },
+
+    /** DELETE /api/v1/media/spotify */
+    async clearSpotify(): Promise<ActionResult> {
+      return request<ActionResult>('DELETE', '/media/spotify');
+    },
+
     /** GET /api/v1/media/state */
     async getState(): Promise<MediaState> {
       throwForcedDebugError();

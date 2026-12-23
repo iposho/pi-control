@@ -1,0 +1,118 @@
+import express, {Router} from 'express';
+import {getUser} from '../../auth.ts';
+import {sendError} from '../../errors.ts';
+import type {ServerModule} from '../types.ts';
+import {deliver, deliverEvent, parsePrefs, parseSubscription} from './push.ts';
+import type {PushSender} from './push.ts';
+import {evaluate} from './rules.ts';
+import type {Snapshot} from './rules.ts';
+import type {PushStore} from './store.ts';
+
+export interface NotificationsOptions {
+  store: PushStore;
+  /** Открытый ключ сервера; null — уведомления не настроены. */
+  publicKey: string | null;
+  send: PushSender;
+  readSnapshot: () => Promise<Snapshot>;
+  /** Как часто проверять состояние; 0 — не проверять (тесты). */
+  checkEveryMs?: number;
+}
+
+/** Одна проверка: читает состояние, сравнивает с прошлым, рассылает новые события. */
+export async function runCheck(
+  options: Pick<NotificationsOptions, 'store' | 'send' | 'readSnapshot'>
+): Promise<number> {
+  const {state, events} = evaluate(options.store.rules(), await options.readSnapshot());
+  options.store.setRules(state);
+  for (const event of events) {
+    await deliverEvent(options.store, options.send, event);
+  }
+  return events.length;
+}
+
+export function createNotificationsModule(options: NotificationsOptions): ServerModule {
+  return {
+    id: 'notifications',
+    title: 'Уведомления',
+    internal: true,
+    createRouter() {
+      const router = Router();
+      const {store, send} = options;
+      router.use(express.json({limit: '4kb'}));
+
+      const checkEveryMs = options.checkEveryMs ?? 60_000;
+      if (options.publicKey && checkEveryMs > 0) {
+        let busy = false;
+        setInterval(() => {
+          if (busy) return;
+          busy = true;
+          runCheck(options)
+            .catch((error: unknown) => console.error('[notifications] проверка не удалась:', error))
+            .finally(() => {
+              busy = false;
+            });
+        }, checkEveryMs).unref();
+      }
+
+      /** GET /api/v1/notifications/config */
+      router.get('/config', (_req, res) => {
+        res.json({publicKey: options.publicKey});
+      });
+
+      /** POST /api/v1/notifications/subscribe — включить на устройстве или обновить выбор событий */
+      router.post('/subscribe', (req, res) => {
+        if (!options.publicKey) {
+          sendError(res, 503, 'SERVER', 'Уведомления на сервере не настроены');
+          return;
+        }
+        const body = (req.body ?? {}) as {subscription?: unknown; prefs?: unknown};
+        const subscription = parseSubscription(body.subscription);
+        const prefs = parsePrefs(body.prefs);
+        if (!subscription || !prefs) {
+          sendError(res, 400, 'BAD_REQUEST', 'Некорректная подписка');
+          return;
+        }
+        store.upsert({
+          ...subscription,
+          userId: getUser(res).id,
+          prefs,
+          createdAt: new Date().toISOString(),
+        });
+        res.json({ok: true});
+      });
+
+      /** POST /api/v1/notifications/unsubscribe */
+      router.post('/unsubscribe', (req, res) => {
+        const endpoint = (req.body as {endpoint?: unknown} | undefined)?.endpoint;
+        if (typeof endpoint !== 'string') {
+          sendError(res, 400, 'BAD_REQUEST', 'Не указана подписка');
+          return;
+        }
+        // Чужую подписку отключить нельзя.
+        store.remove(endpoint, getUser(res).id);
+        res.json({ok: true});
+      });
+
+      /** POST /api/v1/notifications/test — проверочное уведомление на свои устройства */
+      router.post('/test', async (_req, res) => {
+        const own = store.listFor(getUser(res).id);
+        if (own.length === 0) {
+          sendError(res, 400, 'BAD_REQUEST', 'На ваших устройствах уведомления не включены');
+          return;
+        }
+        const sent = await deliver(store, send, own, {
+          title: 'Pi Control',
+          body: 'Проверка: уведомления работают.',
+          tag: 'test',
+        });
+        if (sent === 0) {
+          sendError(res, 502, 'SERVER', 'Служба уведомлений не приняла сообщение');
+          return;
+        }
+        res.json({ok: true, sent});
+      });
+
+      return router;
+    },
+  };
+}

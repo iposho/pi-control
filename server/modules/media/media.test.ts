@@ -16,6 +16,7 @@ describe('разбор состояния плеера', () => {
     assert.deepEqual(parsePlayback(`${INACTIVE}\n${LOADING}\nшум`), {
       isPlaying: true,
       track: {title: 'Masters of the Universe', artist: 'Juno Reactor', album: null, coverUrl: null},
+      trackId: '2uf2VzI3JYp',
     });
     assert.deepEqual(parsePlayback(`${LOADING}\n${INACTIVE}\nшум`), {isPlaying: false, track: null});
     assert.deepEqual(parsePlayback(''), {isPlaying: false, track: null});
@@ -137,6 +138,130 @@ describe('API «Медиа»', () => {
       assert.equal((await res.json()).error.message, 'Звуковая система не ответила');
     } finally {
       await api.close();
+    }
+  });
+});
+
+describe('обложка трека', () => {
+  test('берётся только с серверов Spotify и запоминается', async () => {
+    const {createSpotifyCoverFinder, readMediaState} = await import('./player.ts');
+    const asked: string[] = [];
+    const answers: Record<string, unknown> = {
+      good: {thumbnail_url: 'https://image-cdn-ak.spotifycdn.com/image/abc'},
+      evil: {thumbnail_url: 'https://evil.test/x.jpg'},
+    };
+    const find = createSpotifyCoverFinder((async (input: string | URL | Request) => {
+      const url = String(input);
+      asked.push(url);
+      const id = url.split('track:')[1];
+      return id in answers ? Response.json(answers[id]) : new Response('', {status: 404});
+    }) as typeof fetch);
+    assert.equal(await find('good'), 'https://image-cdn-ak.spotifycdn.com/image/abc');
+    assert.equal(await find('good'), 'https://image-cdn-ak.spotifycdn.com/image/abc');
+    assert.equal(await find('evil'), null);
+    assert.equal(await find('none'), null);
+    assert.equal(asked.length, 3);
+    assert.equal(asked[0], 'https://open.spotify.com/oembed?url=spotify:track:good');
+
+    const state = await readMediaState(async (command) => {
+      if (command === 'systemctl') return {ok: true, stdout: 'active\n'};
+      if (command === 'journalctl') {
+        return {ok: true, stdout: 'x Loading <Song> from <Band> with Spotify URI <spotify:track:good>\n'};
+      }
+      return {ok: true, stdout: "  Mono: Playback 70 [70%] [on]\n"};
+    }, find);
+    assert.equal(state.track?.coverUrl, 'https://image-cdn-ak.spotifycdn.com/image/abc');
+    assert.ok(!('trackId' in state));
+  });
+});
+
+describe('ключ Spotify', () => {
+  const ID = 'a'.repeat(32);
+  const SECRET = 'b'.repeat(32);
+
+  test('проверка, сохранение, альбом и обложка; секрет наружу не возвращается', async () => {
+    const {createMediaModule: make} = await import('./index.ts');
+    const {createSpotifyClient, createSpotifyKeyStore} = await import('./spotify.ts');
+    const {createApp} = await import('../../app.ts');
+    const store = createSpotifyKeyStore(null);
+    const calls: string[] = [];
+    const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes('/api/token')) {
+        const auth = new Headers(init?.headers).get('authorization') ?? '';
+        const good = auth === `Basic ${Buffer.from(`${ID}:${SECRET}`).toString('base64')}`;
+        return good
+          ? Response.json({access_token: 'TOKEN', expires_in: 3600})
+          : Response.json({error: 'invalid_client'}, {status: 400});
+      }
+      return Response.json({album: {name: 'Bible of Dreams', images: [{url: 'https://i.scdn.co/image/x'}]}});
+    }) as typeof fetch;
+
+    const app = createApp({
+      verifier: async (token) =>
+        token === 'owner' || token === 'admin' ? {id: token, email: `${token}@b.test`} : null,
+      gateway: {signIn: async () => null, refresh: async () => null, signOut: async () => {}},
+      roles: new Map([
+        ['owner@b.test', 'superuser' as const],
+        ['admin@b.test', 'admin' as const],
+      ]),
+      modules: [
+        make(
+          async (command) => {
+            if (command === 'systemctl') return {ok: true, stdout: 'active\n'};
+            if (command === 'journalctl') return {ok: true, stdout: `${LOADING}\n`};
+            return {ok: true, stdout: '  Mono: Playback 70 [70%] [on]\n'};
+          },
+          undefined,
+          {store, client: createSpotifyClient(store, fakeFetch)}
+        ),
+      ],
+      staticDir: null,
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/media`;
+    const call = (method: string, url: string, body?: unknown, token = 'owner') =>
+      fetch(`${base}${url}`, {
+        method,
+        headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    try {
+      assert.deepEqual(await (await call('GET', '/spotify', undefined, 'admin')).json(), {
+        configured: false,
+        clientIdHint: null,
+        canEdit: false,
+      });
+      assert.equal((await call('PUT', '/spotify', {clientId: ID, clientSecret: SECRET}, 'admin')).status, 403);
+      assert.equal((await call('PUT', '/spotify', {clientId: 'короткий', clientSecret: SECRET})).status, 400);
+      const rejected = await call('PUT', '/spotify', {clientId: ID, clientSecret: 'c'.repeat(32)});
+      assert.equal(rejected.status, 400);
+      assert.match((await rejected.json()).error.message, /не принял ключи/);
+      assert.equal(store.get(), null, 'непринятые ключи не сохраняются');
+      assert.equal((await call('POST', '/spotify/test')).status, 400);
+
+      const saved = await call('PUT', '/spotify', {clientId: ID, clientSecret: SECRET});
+      const savedText = await saved.text();
+      assert.equal(saved.status, 200);
+      assert.ok(!savedText.includes(SECRET) && !savedText.includes(ID));
+      assert.equal(JSON.parse(savedText).clientIdHint, '…aaaa');
+      assert.equal((await call('POST', '/spotify/test')).status, 200);
+
+      const state = await (await call('GET', '/state')).json();
+      assert.deepEqual(state.track, {
+        title: 'Masters of the Universe',
+        artist: 'Juno Reactor',
+        album: 'Bible of Dreams',
+        coverUrl: 'https://i.scdn.co/image/x',
+      });
+      assert.ok(calls.at(-1)?.endsWith('/v1/tracks/2uf2VzI3JYp'));
+
+      assert.equal((await call('DELETE', '/spotify')).status, 200);
+      assert.equal(store.get(), null);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 });

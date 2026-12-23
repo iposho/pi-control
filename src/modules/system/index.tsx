@@ -19,6 +19,7 @@ import {
 import {
   api,
   ApiError,
+  formatDateTime,
   formatTimeShort,
   formatUptime,
   type JobInfo,
@@ -34,7 +35,7 @@ import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import type {AppModule} from '../../types/module';
 
-type PendingSystemAction = 'reboot' | 'update' | 'clean' | null;
+type PendingSystemAction = 'reboot' | 'update' | 'clean' | 'cleanDocker' | 'cleanDeep' | 'benchmark' | null;
 
 function getMetricLevel(value: number, warn: number, danger: number) {
   if (value >= danger) {
@@ -175,6 +176,12 @@ const SystemScreen: React.FC = () => {
   const {resolvedTheme, logAction, updateActionLog, showToast, handleApiError} = useApp();
   const statusQuery = useApiQuery('system_status', api.system.getStatus);
   const historyQuery = useApiQuery('system_history', api.system.getHistory);
+  const disksQuery = useApiQuery('system_disks', api.system.getDisks);
+  const networkQuery = useApiQuery('system_network', api.system.getNetwork);
+  const benchQuery = useApiQuery('system_benchmarks', api.system.getBenchmarks);
+  const inventoryQuery = useApiQuery('system_inventory', api.system.getInventory, {
+    autoRefresh: false,
+  });
 
   const [pendingAction, setPendingAction] = useState<PendingSystemAction>(null);
   const [startingJob, setStartingJob] = useState(false);
@@ -184,8 +191,17 @@ const SystemScreen: React.FC = () => {
   const pollFailuresRef = useRef(0);
   const mountedRef = useRef(true);
 
+  const [jobTitle, setJobTitle] = useState<string | null>(null);
+  const [resumeJob, setResumeJob] = useState<Awaited<ReturnType<typeof api.jobs.getActive>>>(null);
+  const resumedRef = useRef(false);
+
   useEffect(() => {
     mountedRef.current = true;
+    // Задача на сервере не зависит от страницы: при возвращении экран находит её и снова показывает ход.
+    api.jobs
+      .getActive()
+      .then((job) => mountedRef.current && job && setResumeJob(job))
+      .catch(() => {});
     return () => {
       mountedRef.current = false;
       if (pollTimerRef.current !== null) {
@@ -255,14 +271,44 @@ const SystemScreen: React.FC = () => {
       run: api.system.update,
     },
     clean: {
-      title: 'Очистить диск от кэша?',
+      title: 'Быстрая очистка?',
       description:
-        'Удалит кэш пакетов apt, архивные системные логи и неиспользуемые слои Docker. Пользовательские данные и тома баз данных не пострадают.',
-      confirmLabel: 'Очистить диск',
+        'Удалит кэш пакетов apt и системные журналы старше 14 дней. Безопасно: всё это система создаёт заново сама.',
+      confirmLabel: 'Очистить',
       danger: false,
       requireHold: false,
-      logTitle: 'Очистка диска',
-      run: api.system.cleanDisk,
+      logTitle: 'Быстрая очистка диска',
+      run: () => api.system.cleanDisk('quick'),
+    },
+    cleanDocker: {
+      title: 'Очистить Docker?',
+      description:
+        'Удалит слои образов без имени и кэш сборки. Контейнеры, их образы и тома с данными не пострадают; следующая сборка образов пройдёт дольше.',
+      confirmLabel: 'Очистить Docker',
+      danger: false,
+      requireHold: false,
+      logTitle: 'Очистка Docker',
+      run: () => api.system.cleanDisk('docker'),
+    },
+    benchmark: {
+      title: 'Запустить замер производительности?',
+      description:
+        'Около минуты сервер будет под нагрузкой: процессор, память, запись и чтение 64 МБ на диск, загрузка 10 МБ из интернета. Другие задачи в это время не запускаются.',
+      confirmLabel: 'Запустить замер',
+      danger: false,
+      requireHold: false,
+      logTitle: 'Замер производительности',
+      run: api.system.runBenchmark,
+    },
+    cleanDeep: {
+      title: 'Глубокая очистка?',
+      description:
+        'Кроме быстрой очистки и кэша Docker удалит ненужные пакеты, журналы старше 7 дней и все образы Docker, которыми не пользуется ни один контейнер, — их придётся скачивать заново. Тома и личные файлы не пострадают.',
+      confirmLabel: 'Очистить всё лишнее',
+      danger: true,
+      requireHold: true,
+      logTitle: 'Глубокая очистка диска',
+      run: () => api.system.cleanDisk('deep'),
     },
   };
 
@@ -361,6 +407,24 @@ const SystemScreen: React.FC = () => {
     }, 2000);
   };
 
+  if (resumeJob && !resumedRef.current && pollTimerRef.current === null) {
+    resumedRef.current = true;
+    const title = {
+      reboot: 'Перезагрузка',
+      update: 'Обновление системы',
+      clean: 'Очистка диска',
+      benchmark: 'Замер производительности',
+    }[resumeJob.kind];
+    window.setTimeout(() => {
+      if (!mountedRef.current) return;
+      setPendingAction(resumeJob.kind);
+      setJobTitle(title);
+      setActiveJob(resumeJob);
+      const logId = logAction({action: title, module: 'Система', status: 'running', result: resumeJob.message});
+      startPollingJob(resumeJob.id, logId, title);
+    }, 0);
+  }
+
   const handleConfirm = async () => {
     if (!pendingAction) return;
     const cfg = confirmConfig[pendingAction];
@@ -375,6 +439,7 @@ const SystemScreen: React.FC = () => {
         finishedAt: null,
       };
       setActiveJob(initialJob);
+      setJobTitle(cfg.logTitle);
       const logId = logAction({
         action: cfg.logTitle,
         module: 'Система',
@@ -411,6 +476,24 @@ const SystemScreen: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {activeJob && (activeJob.status === 'queued' || activeJob.status === 'running') && !sheetOpen && (
+        <button
+          type="button"
+          onClick={() => setSheetOpen(true)}
+          className="surface-card flex min-h-[52px] w-full items-center gap-3 rounded-[18px] px-4 py-3 text-left"
+        >
+          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#0D9488] dark:bg-[#2DD4BF]" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium text-slate-900 dark:text-[#EEF2F6]">
+              Выполняется: {jobTitle ?? 'задача'}
+            </span>
+            <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
+              {activeJob.message}
+            </span>
+          </span>
+          <span className="shrink-0 text-xs font-medium text-[#0D9488] dark:text-[#2DD4BF]">Показать</span>
+        </button>
+      )}
       {/* Основные метрики */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="surface-card animate-card-enter rounded-[22px] p-4 sm:p-5">
@@ -733,7 +816,7 @@ const SystemScreen: React.FC = () => {
               <span className="flex items-center gap-3">
                 <Trash2 className="h-[18px] w-[18px] text-[#0D9488] dark:text-[#2DD4BF]" />
                 <span className="text-sm font-medium text-slate-900 dark:text-[#EEF2F6]">
-                  Очистить диск
+                  Быстрая очистка
                 </span>
               </span>
               {diskFreeGb !== null && (
@@ -741,6 +824,32 @@ const SystemScreen: React.FC = () => {
                   Свободно {diskFreeGb.toFixed(1)} ГБ
                 </span>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openActionSheet('cleanDocker')}
+              className="flex min-h-[52px] w-full items-center justify-between rounded-[14px] bg-slate-100 px-4 py-3 text-left transition-colors hover:bg-slate-200/80 active:scale-[0.99] dark:bg-white/[0.06] dark:hover:bg-white/[0.1]"
+            >
+              <span className="flex items-center gap-3">
+                <Trash2 className="h-[18px] w-[18px] text-[#0D9488] dark:text-[#2DD4BF]" />
+                <span className="text-sm font-medium text-slate-900 dark:text-[#EEF2F6]">
+                  Очистить Docker
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openActionSheet('cleanDeep')}
+              className="flex min-h-[52px] w-full items-center justify-between rounded-[14px] bg-slate-100 px-4 py-3 text-left transition-colors hover:bg-slate-200/80 active:scale-[0.99] dark:bg-white/[0.06] dark:hover:bg-white/[0.1]"
+            >
+              <span className="flex items-center gap-3">
+                <Trash2 className="h-[18px] w-[18px] text-[#0D9488] dark:text-[#2DD4BF]" />
+                <span className="text-sm font-medium text-slate-900 dark:text-[#EEF2F6]">
+                  Глубокая очистка
+                </span>
+              </span>
             </button>
 
             <button
@@ -762,10 +871,167 @@ const SystemScreen: React.FC = () => {
         </div>
       </div>
 
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        {/* Диски */}
+        <div className="surface-card animate-card-enter rounded-[22px] p-5">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">Диски</h2>
+          <div className="mt-3 space-y-3">
+            {(disksQuery.data?.volumes ?? []).map((volume) => (
+              <div key={volume.mount}>
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="truncate font-mono-data text-[13px] text-slate-900 dark:text-[#EEF2F6]">
+                    {volume.mount}
+                  </span>
+                  <span className="shrink-0 text-slate-500 tabular-nums dark:text-slate-400">
+                    {volume.usedGb} из {volume.totalGb} ГБ
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/[0.08]">
+                  <div
+                    className={`h-full rounded-full ${volume.percent >= 90 ? 'bg-red-500' : volume.percent >= 75 ? 'bg-amber-500' : 'bg-[#0D9488] dark:bg-[#14B8A6]'}`}
+                    style={{width: `${volume.percent}%`}}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          {(disksQuery.data?.docker.length ?? 0) > 0 && (
+            <dl className="mt-4 divide-y divide-slate-100 text-sm dark:divide-white/[0.06]">
+              {disksQuery.data!.docker.map((item) => (
+                <div key={item.title} className="flex items-baseline justify-between gap-4 py-2.5">
+                  <dt className="text-slate-500 dark:text-slate-400">Docker: {item.title.toLowerCase()}</dt>
+                  <dd className="text-right font-medium tabular-nums text-slate-900 dark:text-[#EEF2F6]">
+                    {item.size}
+                    {item.reclaimable !== '0B' && (
+                      <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-slate-400">
+                        освободится {item.reclaimable}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+
+        {/* Сеть */}
+        <div className="surface-card animate-card-enter rounded-[22px] p-5">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">Сеть</h2>
+          <dl className="mt-2 divide-y divide-slate-100 text-sm dark:divide-white/[0.06]">
+            {(networkQuery.data?.interfaces ?? []).map((net) => (
+              <div key={net.name} className="py-2.5">
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="font-medium text-slate-900 dark:text-[#EEF2F6]">
+                    {net.name}
+                    {net.isDefault && (
+                      <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-slate-400">
+                        основной
+                      </span>
+                    )}
+                  </dt>
+                  <dd className="font-mono-data text-[13px] text-slate-900 dark:text-[#EEF2F6]">
+                    {net.address}
+                  </dd>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                  {net.downKbs !== null && net.upKbs !== null
+                    ? `↓ ${net.downKbs} КБ/с · ↑ ${net.upKbs} КБ/с · `
+                    : ''}
+                  всего ↓ {net.receivedGb ?? '—'} ГБ · ↑ {net.sentGb ?? '—'} ГБ
+                  {net.wifiSignalDbm !== null ? ` · сигнал ${net.wifiSignalDbm} дБм` : ''}
+                </p>
+              </div>
+            ))}
+            <div className="flex items-baseline justify-between gap-4 py-2.5">
+              <dt className="text-slate-500 dark:text-slate-400">До роутера</dt>
+              <dd className="text-right font-medium tabular-nums text-slate-900 dark:text-[#EEF2F6]">
+                {networkQuery.data?.gatewayPingMs != null ? `${networkQuery.data.gatewayPingMs} мс` : 'нет ответа'}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 py-2.5">
+              <dt className="text-slate-500 dark:text-slate-400">До интернета</dt>
+              <dd className="text-right font-medium tabular-nums text-slate-900 dark:text-[#EEF2F6]">
+                {networkQuery.data?.internetPingMs != null ? `${networkQuery.data.internetPingMs} мс` : 'нет ответа'}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        {/* Замер производительности */}
+        <div className="surface-card animate-card-enter flex flex-col rounded-[22px] p-5">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">Производительность</h2>
+          {benchQuery.data && benchQuery.data.length > 0 ? (
+            <>
+              <dl className="mt-2 divide-y divide-slate-100 text-sm dark:divide-white/[0.06]">
+                {[
+                  ['Процессор, одно ядро', `${benchQuery.data[0].cpuMbs} МБ/с`],
+                  ['Память', `${benchQuery.data[0].memoryMbs} МБ/с`],
+                  ['Диск, запись', benchQuery.data[0].diskWriteMbs !== null ? `${benchQuery.data[0].diskWriteMbs} МБ/с` : '—'],
+                  ['Диск, чтение', benchQuery.data[0].diskReadMbs !== null ? `${benchQuery.data[0].diskReadMbs} МБ/с` : '—'],
+                  ['Интернет, загрузка', benchQuery.data[0].downloadMbit !== null ? `${benchQuery.data[0].downloadMbit} Мбит/с` : '—'],
+                  ['Задержка', benchQuery.data[0].pingMs !== null ? `${benchQuery.data[0].pingMs} мс` : '—'],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex items-baseline justify-between gap-4 py-2.5">
+                    <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
+                    <dd className="text-right font-medium tabular-nums text-slate-900 dark:text-[#EEF2F6]">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                Замер от {formatDateTime(benchQuery.data[0].at)}
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Замеров ещё не было.</p>
+          )}
+          <button
+            type="button"
+            onClick={() => openActionSheet('benchmark')}
+            className="mt-4 min-h-[44px] rounded-[12px] bg-slate-100 px-4 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-200/80 dark:bg-white/[0.06] dark:text-[#EEF2F6] dark:hover:bg-white/[0.1]"
+          >
+            Запустить замер
+          </button>
+        </div>
+      </div>
+
+      {/* Оборудование и программы */}
+      {inventoryQuery.data && inventoryQuery.data.length > 0 && (
+        <div className="surface-card animate-card-enter rounded-[22px] p-5">
+          <div className="flex items-center gap-2">
+            <Cpu className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
+            <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">
+              Оборудование и ПО
+            </h2>
+          </div>
+          <div className="mt-2 grid grid-cols-1 gap-x-8 lg:grid-cols-3">
+            {inventoryQuery.data.map((section) => (
+              <div key={section.title} className="mt-3">
+                <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                  {section.title}
+                </h3>
+                <dl className="mt-1 divide-y divide-slate-100 text-sm dark:divide-white/[0.06]">
+                  {section.items.map((row, index) => (
+                    <div
+                      key={`${row.label}-${index}`}
+                      className="flex items-baseline justify-between gap-4 py-2.5"
+                    >
+                      <dt className="shrink-0 text-slate-500 dark:text-slate-400">{row.label}</dt>
+                      <dd className="text-right font-medium break-words text-slate-900 dark:text-[#EEF2F6]">
+                        {row.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {activeConfig && (
         <ConfirmAction
           open={sheetOpen}
-          title={activeConfig.title}
+          title={activeJob ? (jobTitle ?? activeConfig.logTitle) : activeConfig.title}
           description={activeConfig.description}
           confirmLabel={activeConfig.confirmLabel}
           danger={activeConfig.danger}

@@ -11,6 +11,9 @@ import {createJobsModule, createJobStore} from '../../jobs.ts';
 import type {ActionRunner} from './actions.ts';
 import {formatFreed} from './actions.ts';
 import {createHistorySampler} from './history.ts';
+import {parseDd} from './benchmark.ts';
+import {parseDf, parseDockerDf, parsePing, parseWifiSignal} from './resources.ts';
+import {describePower, parseDisks, parseUsb, readInventory} from './inventory.ts';
 import {createSystemModule} from './index.ts';
 
 const roles = new Map<string, Role>([
@@ -49,7 +52,7 @@ const start = async (run: ActionRunner, extra: {freeBytes?: () => Promise<number
     }
     throw new Error('задача не завершилась');
   };
-  return {call, waitJob, close: () => new Promise((resolve) => server.close(resolve))};
+  return {call, waitJob, url: (path: string) => `${base}${path}`, close: () => new Promise((resolve) => server.close(resolve))};
 };
 
 describe('действия «Системы»', () => {
@@ -95,27 +98,48 @@ describe('действия «Системы»', () => {
     }
   });
 
-  test('очистка считает освобождённое место и не трогает образы с именами', async () => {
+  test('варианты очистки: команды и подсчёт освобождённого места', async () => {
     const calls: string[] = [];
     let free = 10 * 1024 ** 3;
     const api = await start(
       async (command, args) => {
         calls.push([command, ...args].join(' '));
-        free += 256 * 1024 ** 2;
+        free += 512 * 1024 ** 2;
       },
       {freeBytes: async () => free}
     );
+    const clean = async (mode?: string) => {
+      calls.length = 0;
+      const res = await fetch(api.url('/system/clean-disk'), {
+        method: 'POST',
+        headers: {authorization: 'Bearer owner', 'content-type': 'application/json'},
+        body: mode ? JSON.stringify({mode}) : undefined,
+      });
+      if (res.status !== 202) return {status: res.status, message: '', calls: [...calls]};
+      const job = await api.waitJob((await res.json()).jobId);
+      return {status: 202, message: job.message, calls: [...calls]};
+    };
     try {
-      const {jobId} = await (await api.call('POST', '/system/clean-disk')).json();
-      const job = await api.waitJob(jobId);
-      assert.equal(job.message, 'Очистка завершена. Освобождено 1.0 ГБ.');
-      assert.deepEqual(calls, [
-        'sudo -n apt-get clean',
-        'sudo -n journalctl --vacuum-time=14d',
+      const quick = await clean();
+      assert.equal(quick.message, 'Очистка завершена. Освобождено 1.0 ГБ.');
+      assert.deepEqual(quick.calls, ['sudo -n apt-get clean', 'sudo -n journalctl --vacuum-time=14d']);
+      assert.deepEqual((await clean('docker')).calls, [
         'docker image prune --force',
         'docker builder prune --force',
       ]);
-      assert.ok(!calls.some((call) => call.includes('--all') || call.includes('volume')));
+      const deep = await clean('deep');
+      assert.deepEqual(deep.calls, [
+        'sudo -n apt-get clean',
+        'sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -y autoremove',
+        'sudo -n journalctl --vacuum-time=7d',
+        'docker image prune --all --force',
+        'docker builder prune --force',
+      ]);
+      // Тома и контейнеры не трогает ни один вариант.
+      for (const result of [quick, deep]) {
+        assert.ok(!result.calls.some((c) => /volume|system prune|container|rm /.test(c)));
+      }
+      assert.equal((await clean('everything')).status, 400);
     } finally {
       await api.close();
     }
@@ -211,6 +235,32 @@ describe('задачи после перезапуска сервера', () => 
 });
 
 describe('история нагрузки', () => {
+  test('переживает перезапуск, устаревшие точки отбрасываются', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'pi-control-history-'));
+    const file = path.join(dir, 'history.json');
+    try {
+      const clock = {now: new Date(2026, 11, 24, 9, 0).getTime()};
+      const make = () =>
+        createHistorySampler({
+          read: async () => ({cpu: 10, temp: 50}),
+          intervalMs: 5 * 60_000,
+          size: 12,
+          filePath: file,
+          now: () => new Date(clock.now),
+        });
+      make().start();
+      await sleep(30);
+      clock.now += 10 * 60_000;
+      const afterRestart = make();
+      assert.deepEqual(afterRestart.points(), [{time: '09:00', cpu: 10, temp: 50}]);
+      clock.now += 2 * 60 * 60_000;
+      assert.deepEqual(make().points(), [], 'после долгого простоя история пустая');
+    } finally {
+      await rm(dir, {recursive: true, force: true});
+    }
+  });
+
+
   test('копит точки и держит только последние', async () => {
     let value = 0;
     const sampler = createHistorySampler({
@@ -231,5 +281,61 @@ describe('история нагрузки', () => {
     assert.equal(points.length, 3);
     assert.deepEqual(points[0], {time: '09:05', cpu: points[0].cpu, temp: null});
     assert.ok((points[2].cpu as number) > (points[0].cpu as number));
+  });
+});
+
+describe('оборудование и программы', () => {
+  test('питание', () => {
+    assert.equal(describePower('throttled=0x0'), 'В норме, просадок не было');
+    assert.equal(describePower('throttled=0x50005'), 'Сейчас: низкое напряжение, процессор замедлен');
+    assert.equal(describePower('throttled=0x50000'), 'С момента включения было: низкое напряжение, замедление процессора');
+    assert.equal(describePower(null), null);
+  });
+
+  test('диски и USB', () => {
+    assert.deepEqual(parseDisks('mmcblk0 119.4G \nzram0 3.8G \nsda 931.5G Samsung T7\n'), [
+      'SD-карта, 119.4 ГБ',
+      'Samsung T7, 931.5 ГБ',
+    ]);
+    assert.deepEqual(
+      parseUsb(
+        'Bus 002 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub\n' +
+          'Bus 001 Device 006: ID 1b3f:2008 Generalplus Technology Inc. USB Audio Device\n' +
+          'Bus 001 Device 005: ID 214b:7250 Huasheng Electronics USB2.0 HUB\n'
+      ),
+      ['Generalplus Technology Inc. USB Audio Device']
+    );
+  });
+
+  test('недоступные команды не ломают ответ', async () => {
+    const sections = await readInventory(async () => null, '1.2.3');
+    const programs = sections.find((section) => section.title === 'Программы');
+    assert.ok(programs?.items.some((item) => item.label === 'Pi Control' && item.value === '1.2.3'));
+    assert.ok(!sections.some((section) => section.title === 'USB-устройства'));
+  });
+});
+
+describe('диски, сеть, замеры', () => {
+  test('разделы и место Docker', () => {
+    const df = 'Filesystem Type 1B-blocks Used Avail Mounted on\n/dev/mmcblk0p2 ext4 125567021056 43725131776 75443347456 /\n/dev/mmcblk0p1 vfat 534763520 48762880 486000640 /boot/firmware\n';
+    assert.deepEqual(parseDf(df)[0], {
+      device: '/dev/mmcblk0p2', type: 'ext4', mount: '/', totalGb: 116.9, usedGb: 40.7, freeGb: 70.3, percent: 37,
+    });
+    assert.equal(parseDf(df)[1].totalGb, 0.5);
+    assert.deepEqual(parseDf(null), []);
+    assert.deepEqual(
+      parseDockerDf('{"Reclaimable":"1.481GB (73%)","Size":"2.023GB","Type":"Build Cache"}\nмусор\n{"Type":"Other"}'),
+      [{title: 'Кэш сборки', size: '2.023GB', reclaimable: '1.481GB'}]
+    );
+  });
+
+  test('задержка, сигнал Wi-Fi, скорость dd', () => {
+    assert.equal(parsePing('64 bytes from 1.1.1.1: icmp_seq=1 ttl=57 time=23.46 ms'), 23.5);
+    assert.equal(parsePing('100% packet loss'), null);
+    assert.equal(parseWifiSignal(' wlan0: 0000   70.  -17.  -256        0', 'wlan0'), -17);
+    assert.equal(parseWifiSignal('', 'wlan0'), null);
+    assert.equal(parseDd('64+0 records out\n67108864 bytes (67 MB, 64 MiB) copied, 1.5 s, 44.7 MB/s'), 44.7);
+    assert.equal(parseDd('copied, 0.03 s, 2.1 GB/s'), 2100);
+    assert.equal(parseDd('ошибка'), null);
   });
 });

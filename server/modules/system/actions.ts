@@ -79,21 +79,69 @@ export function formatFreed(bytes: number): string {
   return `${Math.round(freed / 1024 ** 2)} МБ`;
 }
 
+export type CleanMode = 'quick' | 'docker' | 'deep';
+
+export function isCleanMode(value: unknown): value is CleanMode {
+  return value === 'quick' || value === 'docker' || value === 'deep';
+}
+
+type Step = {message: string; command: [string, string[]]; timeoutMs: number};
+
 /**
- * Очистка диска: кэш пакетов, старые системные журналы, неиспользуемые слои Docker.
- * Личные файлы, временные папки и образы с именами не трогаются.
+ * Варианты очистки. Личные файлы, тома и работающие контейнеры не трогает ни один.
+ * - quick: кэш пакетов и системные журналы старше 14 дней;
+ * - docker: слои без имени и кэш сборки;
+ * - deep: всё перечисленное, ненужные пакеты, журналы старше 7 дней и все образы,
+ *   которыми не пользуется ни один контейнер (их придётся скачать заново).
  */
-export function cleanDiskTask(deps: ActionDeps): JobTask {
+export function cleanSteps(mode: CleanMode): Step[] {
+  const aptClean: Step = {
+    message: 'Очистка кэша пакетов...',
+    command: sudo('apt-get', 'clean'),
+    timeoutMs: 5 * MINUTE,
+  };
+  const journal = (days: number): Step => ({
+    message: `Очистка системных журналов старше ${days} дней...`,
+    command: sudo('journalctl', `--vacuum-time=${days}d`),
+    timeoutMs: 5 * MINUTE,
+  });
+  const builder: Step = {
+    message: 'Очистка кэша сборки Docker...',
+    command: ['docker', ['builder', 'prune', '--force']],
+    timeoutMs: 10 * MINUTE,
+  };
+  const dangling: Step = {
+    message: 'Удаление слоёв Docker без имени...',
+    command: ['docker', ['image', 'prune', '--force']],
+    timeoutMs: 10 * MINUTE,
+  };
+  if (mode === 'quick') return [aptClean, journal(14)];
+  if (mode === 'docker') return [dangling, builder];
+  return [
+    aptClean,
+    {
+      message: 'Удаление ненужных пакетов...',
+      command: sudo('env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', '-y', 'autoremove'),
+      timeoutMs: 15 * MINUTE,
+    },
+    journal(7),
+    {
+      message: 'Удаление образов Docker, которыми не пользуется ни один контейнер...',
+      command: ['docker', ['image', 'prune', '--all', '--force']],
+      timeoutMs: 15 * MINUTE,
+    },
+    builder,
+  ];
+}
+
+export function cleanDiskTask(deps: ActionDeps, mode: CleanMode = 'quick'): JobTask {
   const freeBytes = deps.freeBytes ?? rootFreeBytes;
   return async (progress) => {
     const before = await freeBytes();
-    progress('Очистка кэша пакетов...');
-    await deps.run(...sudo('apt-get', 'clean'), 5 * MINUTE);
-    progress('Очистка системных журналов старше 14 дней...');
-    await deps.run(...sudo('journalctl', '--vacuum-time=14d'), 5 * MINUTE);
-    progress('Удаление неиспользуемых слоёв Docker...');
-    await deps.run('docker', ['image', 'prune', '--force'], 10 * MINUTE);
-    await deps.run('docker', ['builder', 'prune', '--force'], 10 * MINUTE);
+    for (const step of cleanSteps(mode)) {
+      progress(step.message);
+      await deps.run(...step.command, step.timeoutMs);
+    }
     const after = await freeBytes();
     return `Очистка завершена. Освобождено ${formatFreed(after - before)}.`;
   };

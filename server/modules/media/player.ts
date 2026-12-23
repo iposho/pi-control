@@ -39,13 +39,17 @@ const STOP_MARKERS = [
   'could not initialize spirc',
 ];
 
-const LOADING = /Loading <(.*)> from <(.*)> with Spotify URI <spotify:track:[A-Za-z0-9]+>/;
+const LOADING = /Loading <(.*)> from <(.*)> with Spotify URI <spotify:track:([A-Za-z0-9]+)>/;
 
 /**
  * Разбирает хвост журнала librespot с конца: первая найденная отметка важнее старых.
  * Возвращает трек, если последняя отметка — загрузка трека, иначе null.
  */
-export function parsePlayback(logs: string): {isPlaying: boolean; track: MediaTrack | null} {
+export function parsePlayback(logs: string): {
+  isPlaying: boolean;
+  track: MediaTrack | null;
+  trackId?: string;
+} {
   const lines = logs.split('\n');
   for (let index = lines.length - 1; index >= 0; index--) {
     const line = lines[index];
@@ -57,6 +61,7 @@ export function parsePlayback(logs: string): {isPlaying: boolean; track: MediaTr
         isPlaying: true,
         // Альбома и обложки в журнале нет.
         track: {title: match[1], artist: match[2] || null, album: null, coverUrl: null},
+        trackId: match[3],
       };
     }
   }
@@ -77,7 +82,44 @@ async function readMixer(run: CommandRunner): Promise<{volume: number; muted: bo
   return mixer;
 }
 
-export async function readMediaState(run: CommandRunner): Promise<MediaState> {
+/** Ищет обложку трека по его номеру в Spotify; null — не нашлась. */
+export type CoverFinder = (trackId: string) => Promise<string | null>;
+
+/**
+ * Обложка через открытый адрес Spotify (oEmbed): ключ не нужен, наружу уходит
+ * только номер трека. Ответы запоминаются, чтобы не спрашивать на каждый опрос.
+ */
+export function createSpotifyCoverFinder(doFetch: typeof fetch = fetch): CoverFinder {
+  const known = new Map<string, string | null>();
+  return async (trackId) => {
+    if (known.has(trackId)) return known.get(trackId) ?? null;
+    let cover: string | null = null;
+    try {
+      const response = await doFetch(
+        `https://open.spotify.com/oembed?url=spotify:track:${encodeURIComponent(trackId)}`,
+        {signal: AbortSignal.timeout(5_000)}
+      );
+      if (response.ok) {
+        const url = ((await response.json()) as {thumbnail_url?: unknown}).thumbnail_url;
+        // В приложение попадает только картинка с серверов Spotify.
+        if (typeof url === 'string' && /^https:\/\/[a-z0-9.-]+\.(scdn\.co|spotifycdn\.com)\//.test(url)) {
+          cover = url;
+        }
+      }
+    } catch {
+      return null; // Сеть подвела — в следующий раз спросим снова.
+    }
+    if (known.size > 200) known.clear();
+    known.set(trackId, cover);
+    return cover;
+  };
+}
+
+export async function readMediaState(
+  run: CommandRunner,
+  findCover?: CoverFinder,
+  findTrack?: (trackId: string) => Promise<{album: string | null; coverUrl: string | null} | null>
+): Promise<MediaState> {
   const [active, mixer] = await Promise.all([
     run('systemctl', ['is-active', SERVICE]),
     readMixer(run),
@@ -89,7 +131,17 @@ export async function readMediaState(run: CommandRunner): Promise<MediaState> {
     const journal = await run('journalctl', ['-u', SERVICE, '-n', '200', '--no-pager']);
     if (journal.ok) playback = parsePlayback(journal.stdout);
   }
-  return {isRunning, ...playback, ...mixer};
+  const {trackId, ...rest} = playback;
+  if (rest.track && trackId) {
+    // С ключом Spotify известны и альбом, и обложка; без него — только обложка.
+    const info = (await findTrack?.(trackId)) ?? null;
+    rest.track = {
+      ...rest.track,
+      album: info?.album ?? null,
+      coverUrl: info?.coverUrl ?? (findCover ? await findCover(trackId) : null),
+    };
+  }
+  return {isRunning, ...rest, ...mixer};
 }
 
 export async function setVolume(run: CommandRunner, volume: number): Promise<number> {

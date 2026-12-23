@@ -17,6 +17,15 @@ export interface ServerConfig {
   roles: ReadonlyMap<string, Role>;
   /** Папка с собранным фронтендом; null — сервер отдаёт только API. */
   staticDir: string | null;
+  /** Оценка расхода электричества: модель мощности и тариф. */
+  energy: {
+    model: {idleWatts: number; fullWatts: number; extraWatts: number};
+    tariff: {day: number; night: number; dayStartsAt: number; nightStartsAt: number; currency: string};
+  };
+  /** Кормушка: адрес шлюза ESP32 и его токен; null — раздел выключен. */
+  birdfeeder: {url: string; token: string} | null;
+  /** Публичный адрес сайта (https://…); нужен для push-уведомлений. null — они выключены. */
+  publicUrl: string | null;
   /** Папка для служебных данных сервера (состояние задач). */
   dataDir: string;
   camera: {
@@ -68,6 +77,28 @@ function readInt(
   return value;
 }
 
+function readNumber(raw: string | undefined, name: string, fallback: number): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const value = Number(raw.replace(',', '.'));
+  if (!Number.isFinite(value) || value < 0 || value > 100_000) {
+    throw new ConfigError(`${name} должен быть неотрицательным числом`);
+  }
+  return value;
+}
+
+function readPublicUrl(raw: string | undefined): string | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ConfigError('PUBLIC_URL должен быть адресом вида https://example.com');
+  }
+  if (url.protocol !== 'https:') throw new ConfigError('PUBLIC_URL должен начинаться с https://');
+  return url.origin;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
   const supabaseUrl = requireValue(env, 'SUPABASE_URL').replace(/\/+$/, '');
   const supabaseAnonKey = requireValue(env, 'SUPABASE_ANON_KEY');
@@ -98,6 +129,25 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
     supabaseAnonKey,
     roles,
     staticDir: env.STATIC_DIR?.trim() || 'dist',
+    energy: {
+      model: {
+        idleWatts: readNumber(env.ENERGY_IDLE_WATTS, 'ENERGY_IDLE_WATTS', 2.7),
+        fullWatts: readNumber(env.ENERGY_FULL_WATTS, 'ENERGY_FULL_WATTS', 6.4),
+        extraWatts: readNumber(env.ENERGY_EXTRA_WATTS, 'ENERGY_EXTRA_WATTS', 1.5),
+      },
+      tariff: {
+        day: readNumber(env.ENERGY_PRICE_DAY, 'ENERGY_PRICE_DAY', 46.48),
+        night: readNumber(env.ENERGY_PRICE_NIGHT, 'ENERGY_PRICE_NIGHT', 36.48),
+        dayStartsAt: readInt(env.ENERGY_DAY_STARTS_AT, 'ENERGY_DAY_STARTS_AT', 7, 0, 23),
+        nightStartsAt: readInt(env.ENERGY_NIGHT_STARTS_AT, 'ENERGY_NIGHT_STARTS_AT', 23, 0, 23),
+        currency: env.ENERGY_CURRENCY?.trim() || '֏',
+      },
+    },
+    birdfeeder:
+      env.BIRDFEEDER_URL?.trim() && env.BIRDFEEDER_TOKEN?.trim()
+        ? {url: env.BIRDFEEDER_URL.trim(), token: env.BIRDFEEDER_TOKEN.trim()}
+        : null,
+    publicUrl: readPublicUrl(env.PUBLIC_URL),
     dataDir: env.DATA_DIR?.trim() || 'data',
     camera: {
       snapshotsDir:

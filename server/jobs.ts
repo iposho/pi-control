@@ -6,7 +6,7 @@ import type {JobInfo} from '../src/api/client.ts';
 import {sendError} from './errors.ts';
 import type {ServerModule} from './modules/types.ts';
 
-export type JobKind = 'reboot' | 'update' | 'clean';
+export type JobKind = 'reboot' | 'update' | 'clean' | 'benchmark';
 
 interface StoredJob extends JobInfo {
   kind: JobKind;
@@ -19,6 +19,8 @@ export interface JobStore {
   /** Запускает задачу. null — уже выполняется другая: долгие действия идут по одному. */
   start(kind: JobKind, firstMessage: string, task: JobTask): JobInfo | null;
   get(id: string): JobInfo | null;
+  /** Задача, которая идёт сейчас, и её вид. */
+  active(): (JobInfo & {kind: JobKind}) | null;
 }
 
 const KEEP_JOBS = 20;
@@ -112,6 +114,13 @@ export function createJobStore(filePath: string | null): JobStore {
       const job = jobs.get(id);
       return job ? toInfo(job) : null;
     },
+
+    active() {
+      for (const job of jobs.values()) {
+        if (job.status === 'queued' || job.status === 'running') return {...toInfo(job), kind: job.kind};
+      }
+      return null;
+    },
   };
 }
 
@@ -123,6 +132,10 @@ export function createJobsModule(store: JobStore): ServerModule {
     internal: true,
     createRouter() {
       const router = Router();
+      /** GET /api/v1/jobs/active — идущая задача или null: по ней экран возвращается к задаче. */
+      router.get('/active', (_req, res) => {
+        res.json(store.active());
+      });
       router.get('/:id', (req, res) => {
         const job = store.get(req.params.id);
         if (!job) {

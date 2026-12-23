@@ -131,3 +131,98 @@ describe('API Docker', () => {
     }
   });
 });
+
+describe('управление контейнерами', () => {
+  const PS_ALL = [
+    JSON.stringify({ID: 'bbbbbbbbbbbb', Names: 'web', Image: 'nginx', State: 'running', Status: 'Up', Ports: ''}),
+    JSON.stringify({ID: 'cccccccccccc', Names: 'supabase-auth', Image: 'gotrue', State: 'running', Status: 'Up', Ports: ''}),
+  ].join('\n');
+
+  const start = async (calls: string[][], fail = false) => {
+    const run: DockerRunner = async (args) => {
+      calls.push(args);
+      if (args[0] === 'ps') return {stdout: PS_ALL, stderr: ''};
+      if (args[0] === 'stats') return {stdout: '', stderr: ''};
+      if (fail) throw new DockerError('permission denied /var/run/docker.sock');
+      return {stdout: '', stderr: ''};
+    };
+    const app = createApp({
+      verifier: async (token) =>
+        token === 'owner' || token === 'admin' ? {id: token, email: `${token}@b.test`} : null,
+      gateway: {signIn: async () => null, refresh: async () => null, signOut: async () => {}},
+      roles: new Map([
+        ['owner@b.test', 'superuser' as const],
+        ['admin@b.test', 'admin' as const],
+      ]),
+      modules: [createDockerModule(run)],
+      staticDir: null,
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/docker`;
+    return {
+      post: (path: string, token = 'admin') =>
+        fetch(`${base}${path}`, {method: 'POST', headers: {authorization: `Bearer ${token}`}}),
+      close: () => new Promise((resolve) => server.close(resolve)),
+    };
+  };
+  const actions = (calls: string[][]) => calls.filter((c) => c[0] !== 'ps' && c[0] !== 'stats');
+
+  test('запуск, остановка и перезапуск обычного контейнера', async () => {
+    const calls: string[][] = [];
+    const api = await start(calls);
+    try {
+      for (const action of ['restart', 'stop', 'start']) {
+        const res = await api.post(`/containers/bbbbbbbbbbbb/${action}`);
+        assert.equal(res.status, 200, action);
+        assert.match((await res.json()).message, /^web: /);
+      }
+      assert.deepEqual(actions(calls), [
+        ['restart', 'bbbbbbbbbbbb'],
+        ['stop', 'bbbbbbbbbbbb'],
+        ['start', 'bbbbbbbbbbbb'],
+      ]);
+    } finally {
+      await api.close();
+    }
+  });
+
+  test('чужие команды и неизвестные контейнеры до Docker не доходят', async () => {
+    const calls: string[][] = [];
+    const api = await start(calls);
+    try {
+      assert.equal((await api.post('/containers/bbbbbbbbbbbb/rm')).status, 400);
+      assert.equal((await api.post('/containers/bbbbbbbbbbbb/kill')).status, 400);
+      assert.equal((await api.post('/containers/web;reboot/stop')).status, 400);
+      assert.equal((await api.post('/containers/dddddddddddd/stop')).status, 404);
+      assert.equal((await api.post('/containers/bbbbbbbbbbbb/stop', 'nobody')).status, 401);
+      assert.deepEqual(actions(calls), []);
+    } finally {
+      await api.close();
+    }
+  });
+
+  test('контейнер входа: остановить нельзя никому, перезапустить — только суперпользователю', async () => {
+    const calls: string[][] = [];
+    const api = await start(calls);
+    try {
+      assert.equal((await api.post('/containers/cccccccccccc/stop', 'owner')).status, 403);
+      assert.equal((await api.post('/containers/cccccccccccc/restart', 'admin')).status, 403);
+      assert.equal((await api.post('/containers/cccccccccccc/restart', 'owner')).status, 200);
+      assert.deepEqual(actions(calls), [['restart', 'cccccccccccc']]);
+    } finally {
+      await api.close();
+    }
+  });
+
+  test('сбой Docker — 502 без подробностей', async () => {
+    const api = await start([], true);
+    try {
+      const res = await api.post('/containers/bbbbbbbbbbbb/stop');
+      assert.equal(res.status, 502);
+      assert.ok(!JSON.stringify(await res.json()).includes('docker.sock'));
+    } finally {
+      await api.close();
+    }
+  });
+});

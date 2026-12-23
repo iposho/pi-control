@@ -19,6 +19,12 @@ const serverModules = createServerModules({
     keepSnapshots: 10,
   },
   dataDir: null,
+  publicUrl: null,
+  birdfeeder: null,
+  energy: {
+    model: {idleWatts: 2.7, fullWatts: 6.4, extraWatts: 1.5},
+    tariff: {day: 46.48, night: 36.48, dayStartsAt: 7, nightStartsAt: 23, currency: '֏'},
+  },
 });
 import {
   buildSystemStatus,
@@ -137,7 +143,9 @@ describe('API', () => {
       {id: 'docker', title: 'Docker'},
       {id: 'climate', title: 'Климат'},
       {id: 'camera', title: 'Камера'},
+      {id: 'assistant', title: 'Помощник'},
       {id: 'media', title: 'Медиа'},
+      {id: 'energy', title: 'Энергия'},
     ]);
   });
 

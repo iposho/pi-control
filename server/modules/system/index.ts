@@ -1,14 +1,20 @@
 import {readFileSync} from 'node:fs';
-import {Router} from 'express';
+import os from 'node:os';
+import path from 'node:path';
+import express, {Router} from 'express';
 import type {Response} from 'express';
 import {requireSuperuser} from '../../auth.ts';
 import {sendError} from '../../errors.ts';
 import type {JobKind, JobStore, JobTask} from '../../jobs.ts';
 import type {ServerModule} from '../types.ts';
-import {cleanDiskTask, rebootTask, runAction, updateTask} from './actions.ts';
+import {cleanDiskTask, isCleanMode, rebootTask, runAction, updateTask} from './actions.ts';
 import type {ActionDeps} from './actions.ts';
+import {benchmarkTask, createBenchmarkStore} from './benchmark.ts';
 import {createHistorySampler} from './history.ts';
+import {createNetworkReader, readDisks} from './resources.ts';
 import type {HistorySampler} from './history.ts';
+import {readInventory, runInfo} from './inventory.ts';
+import type {InfoRunner} from './inventory.ts';
 import {buildSystemStatus, readSystemMetrics} from './status.ts';
 
 function readAppVersion(): string {
@@ -25,6 +31,11 @@ export interface SystemModuleOptions {
   jobs: JobStore;
   actions?: ActionDeps;
   sampler?: HistorySampler;
+  info?: InfoRunner;
+  /** Файл, где история нагрузки переживает перезапуск сервера. */
+  historyFile?: string | null;
+  /** Папка для результатов замеров и временного файла теста диска. */
+  dataDir?: string | null;
 }
 
 export function createSystemModule(options: SystemModuleOptions): ServerModule {
@@ -38,6 +49,7 @@ export function createSystemModule(options: SystemModuleOptions): ServerModule {
       const sampler =
         options.sampler ??
         createHistorySampler({
+          filePath: options.historyFile ?? null,
           read: async () => {
             const status = buildSystemStatus(await readSystemMetrics(appVersion));
             return {cpu: status.cpuLoad, temp: status.cpuTemp};
@@ -53,6 +65,47 @@ export function createSystemModule(options: SystemModuleOptions): ServerModule {
       /** GET /api/v1/system/history — нагрузка и температура за последний час */
       router.get('/history', (_req, res) => {
         res.json(sampler.points());
+      });
+
+      // Оборудование и версии меняются редко: ответ держится пять минут.
+      let inventory: {at: number; value: ReturnType<typeof readInventory>} | null = null;
+      /** GET /api/v1/system/inventory — оборудование и программы */
+      router.get('/inventory', async (_req, res) => {
+        if (!inventory || Date.now() - inventory.at > 5 * 60_000) {
+          inventory = {at: Date.now(), value: readInventory(options.info ?? runInfo, appVersion)};
+        }
+        res.json(await inventory.value);
+      });
+
+      const info = options.info ?? runInfo;
+
+      /** GET /api/v1/system/disks — разделы и место, занятое Docker */
+      router.get('/disks', async (_req, res) => {
+        res.json(await readDisks(info));
+      });
+
+      const readNetwork = createNetworkReader(info);
+      /** GET /api/v1/system/network — интерфейсы, скорость, задержка */
+      router.get('/network', async (_req, res) => {
+        res.json(await readNetwork());
+      });
+
+      const benchmarks = createBenchmarkStore(
+        options.dataDir ? path.join(options.dataDir, 'benchmarks.json') : null
+      );
+      /** GET /api/v1/system/benchmarks — прошлые замеры, новые первыми */
+      router.get('/benchmarks', (_req, res) => {
+        res.json(benchmarks.list());
+      });
+
+      /** POST /api/v1/system/benchmark — запустить замер (около минуты) */
+      router.post('/benchmark', (_req, res) => {
+        startJob(
+          res,
+          'benchmark',
+          'Подготовка к замеру...',
+          benchmarkTask(benchmarks, options.dataDir ?? os.tmpdir())
+        );
       });
 
       const startJob = (res: Response, kind: JobKind, firstMessage: string, task: JobTask) => {
@@ -75,9 +128,14 @@ export function createSystemModule(options: SystemModuleOptions): ServerModule {
         startJob(res, 'update', 'Подготовка к обновлению...', updateTask(actions));
       });
 
-      /** POST /api/v1/system/clean-disk */
-      router.post('/clean-disk', requireSuperuser, (_req, res) => {
-        startJob(res, 'clean', 'Подготовка к очистке диска...', cleanDiskTask(actions));
+      /** POST /api/v1/system/clean-disk {mode: quick | docker | deep} */
+      router.post('/clean-disk', requireSuperuser, express.json({limit: '1kb'}), (req, res) => {
+        const mode = (req.body as {mode?: unknown} | undefined)?.mode ?? 'quick';
+        if (!isCleanMode(mode)) {
+          sendError(res, 400, 'BAD_REQUEST', 'Неизвестный вариант очистки');
+          return;
+        }
+        startJob(res, 'clean', 'Подготовка к очистке диска...', cleanDiskTask(actions, mode));
       });
 
       return router;

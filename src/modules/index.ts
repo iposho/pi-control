@@ -4,6 +4,9 @@ import {climateModule} from './climate';
 import {cameraModule} from './camera';
 import {dockerModule} from './docker';
 import {mediaModule} from './media';
+import {birdfeederModule} from './birdfeeder';
+import {energyModule} from './energy';
+import {assistantModule} from './assistant';
 
 /**
  * Единственный реестр модулей приложения.
@@ -16,4 +19,7 @@ export const modules: AppModule[] = [
   cameraModule,
   dockerModule,
   mediaModule,
+  birdfeederModule,
+  energyModule,
+  assistantModule,
 ];

@@ -202,7 +202,7 @@ export const ConfirmAction: React.FC<ConfirmActionProps> = ({
               </p>
             </div>
 
-            <div className="mt-6">
+            <div className="mt-6 pb-5">
               <button
                 type="button"
                 onClick={onClose}

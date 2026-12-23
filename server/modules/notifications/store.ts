@@ -1,0 +1,105 @@
+import {chmodSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
+import type {NotificationSettings} from '../../../src/context/AppContext.tsx';
+import {INITIAL_STATE} from './rules.ts';
+import type {RuleState} from './rules.ts';
+
+export interface PushSubscriptionData {
+  endpoint: string;
+  keys: {p256dh: string; auth: string};
+}
+
+export interface StoredSubscription extends PushSubscriptionData {
+  userId: string;
+  prefs: NotificationSettings;
+  createdAt: string;
+}
+
+export interface VapidKeys {
+  publicKey: string;
+  privateKey: string;
+}
+
+interface FileShape {
+  vapid: VapidKeys | null;
+  subscriptions: StoredSubscription[];
+  rules: RuleState;
+}
+
+export interface PushStore {
+  /** Ключи сервера для push: создаются один раз и хранятся в файле. */
+  vapid(generate: () => VapidKeys): VapidKeys;
+  list(): StoredSubscription[];
+  listFor(userId: string): StoredSubscription[];
+  upsert(subscription: StoredSubscription): void;
+  remove(endpoint: string, userId?: string): boolean;
+  rules(): RuleState;
+  setRules(state: RuleState): void;
+}
+
+export const MAX_SUBSCRIPTIONS_PER_USER = 10;
+
+/** Хранилище в файле; filePath = null — только в памяти (тесты). */
+export function createPushStore(filePath: string | null): PushStore {
+  let data: FileShape = {vapid: null, subscriptions: [], rules: {...INITIAL_STATE}};
+
+  if (filePath) {
+    try {
+      const stored = JSON.parse(readFileSync(filePath, 'utf8')) as Partial<FileShape>;
+      data = {
+        vapid: stored.vapid ?? null,
+        subscriptions: Array.isArray(stored.subscriptions) ? stored.subscriptions : [],
+        rules: {...INITIAL_STATE, ...(stored.rules ?? {})},
+      };
+    } catch {
+      // Файла ещё нет — начинаем с пустого.
+    }
+  }
+
+  const save = () => {
+    if (!filePath) return;
+    try {
+      mkdirSync(path.dirname(filePath), {recursive: true});
+      // В файле закрытый ключ сервера: доступ только владельцу.
+      writeFileSync(filePath, JSON.stringify(data), {mode: 0o600});
+      chmodSync(filePath, 0o600);
+    } catch (error) {
+      console.error('[notifications] не удалось сохранить данные:', error);
+    }
+  };
+
+  return {
+    vapid(generate) {
+      if (!data.vapid) {
+        data.vapid = generate();
+        save();
+      }
+      return data.vapid;
+    },
+    list: () => [...data.subscriptions],
+    listFor: (userId) => data.subscriptions.filter((s) => s.userId === userId),
+    upsert(subscription) {
+      data.subscriptions = data.subscriptions.filter((s) => s.endpoint !== subscription.endpoint);
+      data.subscriptions.push(subscription);
+      // У одного человека остаются самые новые подписки.
+      const own = data.subscriptions.filter((s) => s.userId === subscription.userId);
+      const extra = own.slice(0, Math.max(0, own.length - MAX_SUBSCRIPTIONS_PER_USER));
+      data.subscriptions = data.subscriptions.filter((s) => !extra.includes(s));
+      save();
+    },
+    remove(endpoint, userId) {
+      const before = data.subscriptions.length;
+      data.subscriptions = data.subscriptions.filter(
+        (s) => !(s.endpoint === endpoint && (userId === undefined || s.userId === userId))
+      );
+      if (data.subscriptions.length === before) return false;
+      save();
+      return true;
+    },
+    rules: () => data.rules,
+    setRules(state) {
+      data.rules = state;
+      save();
+    },
+  };
+}

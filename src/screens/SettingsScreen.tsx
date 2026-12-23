@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {useAuth} from '../context/AuthContext';
 import {
   Bell,
@@ -13,6 +13,16 @@ import {
   Sun,
 } from 'lucide-react';
 import {api, type ApiErrorCode, type DebugConfig} from '../api/client';
+import {
+  disablePush,
+  enablePush,
+  getPushState,
+  sendTestPush,
+  syncPushPrefs,
+  type PushState,
+} from '../api/push';
+import {AssistantSettings} from '../components/AssistantSettings';
+import {SpotifySettings} from '../components/SpotifySettings';
 import {PWAInstallButton} from '../components/PWAInstallButton';
 import {
   useApp,
@@ -57,12 +67,12 @@ const NOTIFICATION_ITEMS: {
   {
     key: 'containerStopped',
     title: 'События Docker',
-    description: 'Сообщать об остановке или перезапуске контейнеров',
+    description: 'Сообщать, если работавший контейнер остановился',
   },
   {
     key: 'systemUpdates',
     title: 'Обновления системы',
-    description: 'Напоминать о доступных пакетах Raspberry Pi OS',
+    description: 'Сообщать, когда появляются обновления пакетов',
   },
 ];
 
@@ -131,6 +141,86 @@ export const SettingsScreen: React.FC = () => {
 
   const {state: authState, signOut} = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [pushState, setPushState] = useState<PushState | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void getPushState().then((state) => {
+      if (alive) setPushState(state);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const togglePush = async () => {
+    if (pushBusy || pushState === null) return;
+    setPushBusy(true);
+    try {
+      if (pushState === 'on') {
+        await disablePush();
+        setPushState('off');
+        showToast({title: 'Уведомления на этом устройстве выключены', variant: 'info'});
+      } else {
+        const next = await enablePush(settings.notifications);
+        setPushState(next);
+        if (next === 'on') {
+          showToast({title: 'Уведомления включены', variant: 'success'});
+        } else if (next === 'denied') {
+          showToast({
+            title: 'Уведомления запрещены',
+            description: 'Разрешите их для этого сайта в настройках браузера.',
+            variant: 'error',
+          });
+        }
+      }
+    } catch (err) {
+      showToast({
+        title: 'Не удалось изменить уведомления',
+        description: err instanceof Error ? err.message : undefined,
+        variant: 'error',
+      });
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const testPush = async () => {
+    setPushBusy(true);
+    try {
+      await sendTestPush();
+      showToast({title: 'Проверочное уведомление отправлено', variant: 'success'});
+    } catch (err) {
+      showToast({
+        title: 'Не удалось отправить',
+        description: err instanceof Error ? err.message : undefined,
+        variant: 'error',
+      });
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const changeNotification = (key: keyof NotificationSettings, value: boolean) => {
+    updateNotification(key, value);
+    void syncPushPrefs({...settings.notifications, [key]: value}).catch(() => {
+      showToast({
+        title: 'Выбор не сохранён на сервере',
+        description: 'Проверьте связь и переключите ещё раз.',
+        variant: 'error',
+      });
+    });
+  };
+
+  const pushHint =
+    pushState === 'on'
+      ? 'Приходят, даже когда приложение закрыто'
+      : pushState === 'denied'
+        ? 'Запрещены в настройках браузера для этого сайта'
+        : pushState === 'unsupported'
+          ? 'Недоступны в этом браузере. На iPhone сначала установите приложение на экран «Домой»'
+          : 'Выключены на этом устройстве';
   const [debugOpen, setDebugOpen] = useState(false);
   const [debugState, setDebugState] = useState<DebugConfig>(() => api.debug.getConfig());
 
@@ -227,7 +317,33 @@ export const SettingsScreen: React.FC = () => {
           </h2>
         </div>
 
-        <div className="mt-3 divide-y divide-slate-100 dark:divide-white/[0.06]">
+        <div className="mt-3 flex min-h-[64px] items-center justify-between gap-4 border-b border-slate-100 py-3 dark:border-white/[0.06]">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-slate-900 dark:text-[#EEF2F6]">
+              Уведомления на этом устройстве
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{pushHint}</p>
+            {pushState === 'on' && (
+              <button
+                type="button"
+                onClick={() => void testPush()}
+                disabled={pushBusy}
+                className="mt-1 min-h-[32px] text-xs font-medium text-[#0D9488] disabled:opacity-50 dark:text-[#2DD4BF]"
+              >
+                Отправить проверочное
+              </button>
+            )}
+          </div>
+          {(pushState === 'on' || pushState === 'off') && (
+            <ToggleSwitch
+              checked={pushState === 'on'}
+              label="Уведомления на этом устройстве"
+              onChange={() => void togglePush()}
+            />
+          )}
+        </div>
+
+        <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
           {NOTIFICATION_ITEMS.map((item) => {
             const checked = settings.notifications[item.key];
             return (
@@ -247,7 +363,7 @@ export const SettingsScreen: React.FC = () => {
                 <ToggleSwitch
                   checked={checked}
                   label={item.title}
-                  onChange={() => updateNotification(item.key, !checked)}
+                  onChange={() => changeNotification(item.key, !checked)}
                 />
               </div>
             );
@@ -271,6 +387,10 @@ export const SettingsScreen: React.FC = () => {
           <PWAInstallButton />
         </div>
       </section>
+
+      <AssistantSettings />
+
+      <SpotifySettings />
 
       {/* Учётная запись */}
       {authState.status === 'signedIn' && (

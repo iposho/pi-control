@@ -1,3 +1,4 @@
+import {disablePush} from '../api/push';
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
 import {ApiError} from '../api/errors';
 import {sessionApi} from '../api/http';
@@ -99,6 +100,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode; onSignedOut?: ()
 
   const signOut = useCallback(async () => {
     try {
+      // Вышедшему человеку уведомления на это устройство больше не приходят.
+      await disablePush().catch(() => {});
       await sessionApi.logout();
     } finally {
       rememberUser(null);

@@ -2,7 +2,10 @@ import {execFile} from 'node:child_process';
 import type {ContainerStatus, DockerContainer} from '../../../src/api/client.ts';
 
 /** Запускает `docker` с аргументами и возвращает вывод. Подменяется в тестах. */
-export type DockerRunner = (args: string[]) => Promise<{stdout: string; stderr: string}>;
+export type DockerRunner = (
+  args: string[],
+  timeoutMs?: number
+) => Promise<{stdout: string; stderr: string}>;
 
 export class DockerError extends Error {
   constructor(message: string) {
@@ -11,13 +14,13 @@ export class DockerError extends Error {
   }
 }
 
-export const runDocker: DockerRunner = (args) =>
+export const runDocker: DockerRunner = (args, timeoutMs = 15_000) =>
   new Promise((resolve, reject) => {
     // execFile без оболочки: аргументы не интерпретируются как команды.
     execFile(
       'docker',
       args,
-      {timeout: 15_000, maxBuffer: 8 * 1024 * 1024},
+      {timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024},
       (error, stdout, stderr) => {
         if (error) {
           reject(new DockerError(stderr.trim().split('\n')[0] || error.message));

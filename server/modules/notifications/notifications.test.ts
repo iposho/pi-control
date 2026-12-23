@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import {mkdtemp, readFile, rm, stat} from 'node:fs/promises';
+import type {AddressInfo} from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import {describe, test} from 'node:test';
+import {createApp} from '../../app.ts';
+import type {Role} from '../../config.ts';
+import {createNotificationsModule, runCheck} from './index.ts';
+import {parseSubscription} from './push.ts';
+import type {PushPayload, PushSender} from './push.ts';
+import {evaluate, INITIAL_STATE, parseUpgradable} from './rules.ts';
+import type {Snapshot} from './rules.ts';
+import {createPushStore, MAX_SUBSCRIPTIONS_PER_USER} from './store.ts';
+
+const empty: Snapshot = {cpuTemp: null, sensors: null, containers: null, updates: null};
+const allOn = {highCpuTemp: true, highCo2: true, containerStopped: true, systemUpdates: true};
+const KEYS = {p256dh: 'B'.repeat(87), auth: 'a'.repeat(22)};
+const sub = (name: string) => ({endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: KEYS});
+
+describe('правила уведомлений', () => {
+  test('перегрев: одно уведомление, повтор только после остывания', () => {
+    let r = evaluate(INITIAL_STATE, {...empty, cpuTemp: 76});
+    assert.equal(r.events.length, 1);
+    assert.equal(r.events[0].kind, 'highCpuTemp');
+    r = evaluate(r.state, {...empty, cpuTemp: 80});
+    assert.equal(r.events.length, 0);
+    r = evaluate(r.state, {...empty, cpuTemp: 72}); // ещё не остыл
+    r = evaluate(r.state, {...empty, cpuTemp: 76});
+    assert.equal(r.events.length, 0);
+    r = evaluate(r.state, {...empty, cpuTemp: 69});
+    r = evaluate(r.state, {...empty, cpuTemp: 76});
+    assert.equal(r.events.length, 1);
+  });
+
+  test('CO₂ считается по каждому датчику отдельно', () => {
+    let r = evaluate(INITIAL_STATE, {
+      ...empty,
+      sensors: [
+        {name: 'Квартира', co2: 1200},
+        {name: 'Спальня', co2: null},
+      ],
+    });
+    assert.deepEqual(r.events.map((e) => e.title), ['Душно: Квартира']);
+    r = evaluate(r.state, {...empty, sensors: [{name: 'Квартира', co2: 1300}]});
+    assert.equal(r.events.length, 0);
+    // Датчик замолчал — состояние не сбрасывается и не шумит.
+    r = evaluate(r.state, {...empty, sensors: [{name: 'Квартира', co2: null}]});
+    assert.deepEqual(r.state.highCo2, ['Квартира']);
+  });
+
+  test('контейнер: сообщаем, только если не поднялся к следующей проверке', () => {
+    const run = (status: string) => ({...empty, containers: [{name: 'n8n', status}]});
+    let r = evaluate(INITIAL_STATE, run('exited'));
+    assert.equal(r.events.length, 0, 'остановленный до запуска сервера — не событие');
+    r = evaluate(r.state, run('running'));
+    r = evaluate(r.state, run('exited'));
+    assert.equal(r.events.length, 0, 'первый раз — только подозрение');
+    const recovered = evaluate(r.state, run('running'));
+    assert.equal(recovered.events.length, 0, 'перезапуск не шумит');
+    r = evaluate(r.state, run('exited'));
+    assert.deepEqual(r.events.map((e) => e.body), ['n8n больше не работает.']);
+    r = evaluate(r.state, run('exited'));
+    assert.equal(r.events.length, 0, 'повторно не сообщаем');
+  });
+
+  test('обновления: при появлении и при изменении числа', () => {
+    let r = evaluate(INITIAL_STATE, {...empty, updates: 0});
+    assert.equal(r.events.length, 0);
+    r = evaluate(r.state, {...empty, updates: 3});
+    assert.equal(r.events[0].body, '3 пакета ждут обновления.');
+    r = evaluate(r.state, {...empty, updates: 3});
+    assert.equal(r.events.length, 0);
+    r = evaluate(r.state, {...empty, updates: 21});
+    assert.equal(r.events[0].body, '21 пакет ждёт обновления.');
+    assert.equal(parseUpgradable('x\n5 upgraded, 0 newly installed, 0 to remove\n'), 5);
+    assert.equal(parseUpgradable('ошибка'), null);
+  });
+
+  test('источник не ответил — ничего не происходит', () => {
+    const state = {...INITIAL_STATE, hotCpu: true, running: ['n8n']};
+    assert.deepEqual(evaluate(state, empty), {state: {...state, highCo2: [], suspects: []}, events: []});
+  });
+});
+
+describe('адрес подписки', () => {
+  test('принимаются только службы доставки браузеров', () => {
+    assert.ok(parseSubscription(sub('abc')));
+    assert.ok(parseSubscription({endpoint: 'https://web.push.apple.com/QABC', keys: KEYS}));
+    assert.ok(
+      parseSubscription({endpoint: 'https://updates.push.services.mozilla.com/wpush/v2/x', keys: KEYS})
+    );
+    for (const endpoint of [
+      'http://fcm.googleapis.com/fcm/send/x',
+      'https://192.168.1.1/admin',
+      'https://localhost:8008/rest/v1/',
+      'https://fcm.googleapis.com.evil.test/x',
+      'https://evil.test/fcm.googleapis.com',
+      'https://user@fcm.googleapis.com/x',
+      'https://fcm.googleapis.com:8443/x',
+      'не адрес',
+    ]) {
+      assert.equal(parseSubscription({endpoint, keys: KEYS}), null, endpoint);
+    }
+    assert.equal(parseSubscription({endpoint: sub('a').endpoint, keys: {p256dh: 'x', auth: 'y'}}), null);
+    assert.equal(parseSubscription(null), null);
+  });
+});
+
+describe('хранилище подписок', () => {
+  test('файл закрыт для других, ключи создаются один раз, лишние подписки вытесняются', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'pi-control-push-'));
+    const file = path.join(dir, 'push.json');
+    try {
+      const store = createPushStore(file);
+      let generated = 0;
+      const gen = () => ({publicKey: `pub${++generated}`, privateKey: 'priv'});
+      assert.equal(store.vapid(gen).publicKey, 'pub1');
+      assert.equal(createPushStore(file).vapid(gen).publicKey, 'pub1');
+      assert.equal((await stat(file)).mode & 0o777, 0o600);
+
+      for (let i = 0; i < MAX_SUBSCRIPTIONS_PER_USER + 2; i++) {
+        store.upsert({...sub(`d${i}`), userId: 'u1', prefs: allOn, createdAt: ''});
+      }
+      store.upsert({...sub('other'), userId: 'u2', prefs: allOn, createdAt: ''});
+      assert.equal(store.listFor('u1').length, MAX_SUBSCRIPTIONS_PER_USER);
+      assert.ok(!store.listFor('u1').some((s) => s.endpoint.endsWith('/d0')));
+      assert.equal(store.remove(sub('other').endpoint, 'u1'), false, 'чужую удалить нельзя');
+      assert.equal(store.listFor('u2').length, 1);
+      assert.ok((await readFile(file, 'utf8')).includes('"rules"'));
+    } finally {
+      await rm(dir, {recursive: true, force: true});
+    }
+  });
+});
+
+describe('API уведомлений', () => {
+  const roles = new Map<string, Role>([
+    ['owner@b.test', 'superuser'],
+    ['admin@b.test', 'admin'],
+  ]);
+
+  const start = async (send: PushSender, publicKey: string | null = 'PUBLIC') => {
+    const store = createPushStore(null);
+    const snapshot = {current: empty};
+    const app = createApp({
+      verifier: async (token) =>
+        token === 'owner' || token === 'admin' ? {id: token, email: `${token}@b.test`} : null,
+      gateway: {signIn: async () => null, refresh: async () => null, signOut: async () => {}},
+      roles,
+      modules: [
+        createNotificationsModule({
+          store,
+          publicKey,
+          send,
+          readSnapshot: async () => snapshot.current,
+          checkEveryMs: 0,
+        }),
+      ],
+      staticDir: null,
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/notifications`;
+    const call = (method: string, url: string, body?: unknown, token = 'owner') =>
+      fetch(`${base}${url}`, {
+        method,
+        headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    return {
+      call,
+      store,
+      snapshot,
+      check: () => runCheck({store, send, readSnapshot: async () => snapshot.current}),
+      close: () => new Promise((resolve) => server.close(resolve)),
+    };
+  };
+
+  test('подписка, выбор событий, проверка, отписка', async () => {
+    const sent: {endpoint: string; payload: PushPayload}[] = [];
+    const api = await start(async (subscription, payload) => {
+      sent.push({endpoint: subscription.endpoint, payload});
+      return 'ok';
+    });
+    try {
+      assert.deepEqual(await (await api.call('GET', '/config')).json(), {publicKey: 'PUBLIC'});
+      assert.equal((await api.call('POST', '/test')).status, 400, 'без подписки проверять нечего');
+      assert.equal(
+        (await api.call('POST', '/subscribe', {subscription: {endpoint: 'https://192.168.1.1/x', keys: KEYS}, prefs: allOn})).status,
+        400
+      );
+      assert.equal((await api.call('POST', '/subscribe', {subscription: sub('o'), prefs: {}})).status, 400);
+
+      assert.equal((await api.call('POST', '/subscribe', {subscription: sub('o'), prefs: allOn})).status, 200);
+      await api.call('POST', '/subscribe', {subscription: sub('a'), prefs: {...allOn, highCpuTemp: false}}, 'admin');
+
+      assert.equal((await api.call('POST', '/test')).status, 200);
+      assert.deepEqual(sent.map((s) => s.endpoint), [sub('o').endpoint], 'проверка — только на свои устройства');
+
+      sent.length = 0;
+      api.snapshot.current = {...empty, cpuTemp: 81.26};
+      assert.equal(await api.check(), 1);
+      assert.deepEqual(sent.map((s) => s.endpoint), [sub('o').endpoint], 'админ перегрев отключил');
+      assert.equal(sent[0].payload.body, 'Температура 81.3 °C — выше 75 °C.');
+      assert.equal(await api.check(), 0, 'повторно не шлём');
+
+      await api.call('POST', '/unsubscribe', {endpoint: sub('o').endpoint}, 'admin');
+      assert.equal(api.store.listFor('owner').length, 1, 'чужую подписку не снять');
+      await api.call('POST', '/unsubscribe', {endpoint: sub('o').endpoint});
+      assert.equal(api.store.listFor('owner').length, 0);
+    } finally {
+      await api.close();
+    }
+  });
+
+  test('исчезнувшая подписка удаляется, сбой отправки не роняет проверку', async () => {
+    const api = await start(async (subscription) => {
+      if (subscription.endpoint.endsWith('/gone')) return 'gone';
+      throw new Error('служба недоступна');
+    });
+    try {
+      await api.call('POST', '/subscribe', {subscription: sub('gone'), prefs: allOn});
+      await api.call('POST', '/subscribe', {subscription: sub('down'), prefs: allOn});
+      assert.equal((await api.call('POST', '/test')).status, 502);
+      assert.deepEqual(api.store.list().map((s) => s.endpoint), [sub('down').endpoint]);
+      api.snapshot.current = {...empty, updates: 2};
+      assert.equal(await api.check(), 1);
+    } finally {
+      await api.close();
+    }
+  });
+
+  test('без входа и без настройки', async () => {
+    const api = await start(async () => 'ok', null);
+    try {
+      assert.equal((await api.call('GET', '/config', undefined, 'nobody')).status, 401);
+      assert.equal((await api.call('POST', '/subscribe', {subscription: sub('o'), prefs: allOn})).status, 503);
+    } finally {
+      await api.close();
+    }
+  });
+});

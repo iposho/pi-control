@@ -1,0 +1,68 @@
+import {Router} from 'express';
+import type {Response} from 'express';
+import {sendError} from '../../errors.ts';
+import type {ServerModule} from '../types.ts';
+import {ClimateSourceError, isSensorId, readHistory, readSensors} from './sensors.ts';
+import type {RowReader} from './sensors.ts';
+
+const SENSORS_TTL_MS = 15_000;
+const HISTORY_TTL_MS = 5 * 60_000;
+
+/** Запоминает результат на время; ошибка не запоминается. */
+function createCache<T>(ttlMs: number) {
+  const entries = new Map<string, {at: number; value: Promise<T>}>();
+  return (key: string, load: () => Promise<T>): Promise<T> => {
+    const entry = entries.get(key);
+    if (entry && Date.now() - entry.at <= ttlMs) return entry.value;
+    const value = load();
+    entries.set(key, {at: Date.now(), value});
+    value.catch(() => {
+      if (entries.get(key)?.value === value) entries.delete(key);
+    });
+    return value;
+  };
+}
+
+export function createClimateModule(read: RowReader): ServerModule {
+  return {
+    id: 'climate',
+    title: 'Климат',
+    createRouter() {
+      const router = Router();
+      const sensorsCache = createCache<Awaited<ReturnType<typeof readSensors>>>(SENSORS_TTL_MS);
+      const historyCache = createCache<Awaited<ReturnType<typeof readHistory>>>(HISTORY_TTL_MS);
+
+      const sourceFailed = (res: Response, error: unknown) => {
+        console.error('[climate]', error instanceof Error ? error.message : error);
+        sendError(res, 502, 'SERVER', 'База показаний не ответила');
+      };
+
+      /** GET /api/v1/climate/sensors */
+      router.get('/sensors', async (_req, res) => {
+        try {
+          res.json(await sensorsCache('all', () => readSensors(read)));
+        } catch (error) {
+          if (!(error instanceof ClimateSourceError)) throw error;
+          sourceFailed(res, error);
+        }
+      });
+
+      /** GET /api/v1/climate/sensors/:id/history — 24 часа, по точке на час */
+      router.get('/sensors/:id/history', async (req, res) => {
+        const id = req.params.id;
+        if (!isSensorId(id)) {
+          sendError(res, 404, 'NOT_FOUND', 'Датчик не найден');
+          return;
+        }
+        try {
+          res.json(await historyCache(id, () => readHistory(read, id)));
+        } catch (error) {
+          if (!(error instanceof ClimateSourceError)) throw error;
+          sourceFailed(res, error);
+        }
+      });
+
+      return router;
+    },
+  };
+}

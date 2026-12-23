@@ -36,7 +36,7 @@ const ALL_METRICS: {
 }[] = [
   {key: 'temperature', label: 'Температура', shortLabel: 'Темп.', unit: '°C'},
   {key: 'humidity', label: 'Влажность', shortLabel: 'Влажн.', unit: '%'},
-  {key: 'pressure', label: 'Давление', shortLabel: 'Давл.', unit: 'гПа'},
+  {key: 'pressure', label: 'Давление', shortLabel: 'Давл.', unit: 'мм рт. ст.'},
   {key: 'co2', label: 'CO₂', shortLabel: 'CO₂', unit: 'ppm'},
   {key: 'pm25', label: 'PM2.5', shortLabel: 'PM2.5', unit: 'мкг/м³'},
   {key: 'pm10', label: 'PM10', shortLabel: 'PM10', unit: 'мкг/м³'},
@@ -293,7 +293,7 @@ const ClimateScreen: React.FC = () => {
     {
       label: 'Давление',
       value: activeSensor.pressure !== null ? String(activeSensor.pressure) : '—',
-      unit: activeSensor.pressure !== null ? 'гПа' : undefined,
+      unit: activeSensor.pressure !== null ? 'мм рт. ст.' : undefined,
       isMissing: activeSensor.pressure === null,
     },
     {
@@ -514,7 +514,7 @@ const ClimateScreen: React.FC = () => {
             const selected = sensor.id === activeSensor.id;
             const secondaryParts: string[] = [];
             if (sensor.humidity !== null) secondaryParts.push(`${sensor.humidity}%`);
-            if (sensor.pressure !== null) secondaryParts.push(`${sensor.pressure} гПа`);
+            if (sensor.pressure !== null) secondaryParts.push(`${sensor.pressure} мм рт. ст.`);
             if (sensor.co2 !== null) secondaryParts.push(`${sensor.co2} ppm`);
             if (sensor.pm25 !== null) secondaryParts.push(`PM2.5 ${sensor.pm25.toFixed(1)}`);
 

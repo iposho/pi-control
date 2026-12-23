@@ -413,7 +413,8 @@ const DockerScreen: React.FC = () => {
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center gap-2">
-                  {isRunning ? (
+                  {api.docker.canControl && (
+                    isRunning ? (
                     <>
                       <button
                         type="button"
@@ -445,6 +446,7 @@ const DockerScreen: React.FC = () => {
                       <Play className="h-3.5 w-3.5" />
                       {isBusy ? 'Запуск...' : 'Запустить'}
                     </button>
+                  )
                   )}
 
                   <button

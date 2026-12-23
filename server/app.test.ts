@@ -6,7 +6,13 @@ import {AuthServiceError, createSupabaseVerifier} from './auth.ts';
 import type {TokenVerifier} from './auth.ts';
 import {ConfigError, loadConfig} from './config.ts';
 import type {Role} from './config.ts';
-import {serverModules} from './modules/index.ts';
+import {createServerModules} from './modules/index.ts';
+
+// Адрес Supabase здесь не используется: тесты не обращаются к модулю «Климат».
+const serverModules = createServerModules({
+  supabaseUrl: 'http://supabase.invalid',
+  supabaseAnonKey: 'anon',
+});
 import {
   buildSystemStatus,
   cpuUsageBetween,
@@ -119,7 +125,11 @@ describe('API', () => {
   test('modules отдаёт реестр', async () => {
     const res = await get('/api/v1/modules', 'admin-token');
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), [{id: 'system', title: 'Система'}]);
+    assert.deepEqual(await res.json(), [
+      {id: 'system', title: 'Система'},
+      {id: 'docker', title: 'Docker'},
+      {id: 'climate', title: 'Климат'},
+    ]);
   });
 
   test('system/status отдаёт все поля SystemStatus нужных типов', async () => {

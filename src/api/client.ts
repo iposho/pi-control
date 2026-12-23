@@ -1,7 +1,8 @@
 /**
  * Слой данных Pi Control.
  * Сигнатуры и структуры данных приведены к реальному ответу сервера `/api/v1/<module>/...`.
- * `system.getStatus()` ходит на настоящий сервер; остальные методы пока отдают
+ * `system.getStatus()`, разделы `docker` (чтение) и `climate` ходят на настоящий сервер;
+ * остальные методы пока отдают
  * подставные данные с имитацией сетевой задержки и дрейфа.
  */
 
@@ -44,7 +45,7 @@ export interface ClimateSensor {
   name: string;
   temperature: number | null; // °C
   humidity: number | null; // %
-  pressure: number | null; // гПа
+  pressure: number | null; // мм рт. ст.
   co2: number | null; // ppm
   pm25: number | null; // мкг/м³
   pm10: number | null; // мкг/м³
@@ -582,55 +583,6 @@ function advanceServerClock() {
   }
 }
 
-const LOG_TEMPLATES: Record<string, string[]> = {
-  'supabase-db': [
-    'LOG:  checkpoint starting: time',
-    'LOG:  checkpoint complete: wrote 42 buffers (0.3%); 0 WAL file(s) added',
-    'LOG:  autovacuum launcher started — connections active: 9/100',
-    'INFO: healthcheck passed (12ms)',
-  ],
-  n8n: [
-    'INFO: Workflow "Утренний отчёт климата" completed in 420ms',
-    'INFO: Webhook listener ready on port 5678',
-    'INFO: Execution #1482 pruned from history',
-    'INFO: MQTT trigger received payload from sensors/apartment',
-  ],
-  'uptime-kuma': [
-    'INFO: [Monitor] pi-gateway — UP (4ms)',
-    'INFO: [Monitor] homeassistant — UP (19ms)',
-    'INFO: [Monitor] router-lan — UP (2ms)',
-    'INFO: Heartbeat batch committed to SQLite',
-  ],
-  portainer: [
-    'INFO: Docker socket ping OK (v26.1.4)',
-    'INFO: Environment "local-pi4" snapshot refreshed',
-    'INFO: TLS certificate valid for 82 days',
-  ],
-  'esp32-admin': [
-    'INFO: Node esp32-balcony telemetry synced (RSSI -61 dBm)',
-    'INFO: Node esp32-bedroom telemetry synced (RSSI -54 dBm)',
-    'INFO: OTA firmware index verified — all nodes up to date',
-  ],
-  mosquitto: [
-    'INFO: New client connected from 192.168.1.108 as esp32-climate-02',
-    'INFO: Topic home/climate/apartment QoS 0 published',
-    'INFO: Keepalive check passed for 14 active clients',
-  ],
-  'node-red': [
-    'INFO: [mqtt-in] Message routed to ventilation-rule',
-    'WARN: Container paused via Docker API',
-  ],
-  homeassistant: [
-    'INFO: [homeassistant.components.mqtt] Discovery payload synced',
-    'INFO: [recorder] Database size 1.14 GB — purge scheduled at 04:12',
-    'INFO: [automation] "Вечерний свет" armed for sunset',
-  ],
-  wireguard: [
-    'INFO: Interface wg0 gracefully shut down by administrator',
-    'INFO: Last peer handshake was 2h ago (10.13.13.2)',
-  ],
-};
-
 // --- Публичный API-клиент ---
 
 export const api = {
@@ -701,51 +653,14 @@ export const api = {
   climate: {
     /** GET /api/v1/climate/sensors */
     async getSensors(): Promise<ClimateSensor[]> {
-      return simulateRequest('/api/v1/climate/sensors', () => {
-        const nowIso = new Date().toISOString();
-        return serverState.sensors.map((s) => {
-          if (s.temperature !== null) {
-            s.temperature = drift(s.temperature, 0.2, s.id === 'balcony' ? -5 : 18, 30, 1);
-          }
-          if (s.humidity !== null) {
-            s.humidity = Math.round(drift(s.humidity, 1.5, 24, 86, 0));
-          }
-          if (s.pressure !== null) {
-            s.pressure = Math.round(drift(s.pressure, 0.8, 980, 1045, 0));
-          }
-          if (s.co2 !== null) {
-            s.co2 = Math.round(drift(s.co2, 22, 400, 1380, 0));
-          }
-          if (s.pm25 !== null) {
-            s.pm25 = drift(s.pm25, 1.1, 2, 46, 1);
-          }
-          if (s.pm10 !== null) {
-            s.pm10 = drift(s.pm10, 1.6, 4, 85, 1);
-          }
-
-          const quality = evaluateAirQuality(s.co2, s.pm25);
-          return {
-            id: s.id,
-            name: s.name,
-            temperature: s.temperature,
-            humidity: s.humidity,
-            pressure: s.pressure,
-            co2: s.co2,
-            pm25: s.pm25,
-            pm10: s.pm10,
-            airQuality: quality?.level ?? null,
-            airQualityLabel: quality?.label ?? null,
-            updatedAt: nowIso,
-          };
-        });
-      });
+      throwForcedDebugError();
+      return request<ClimateSensor[]>('GET', '/climate/sensors');
     },
 
     /** GET /api/v1/climate/sensors/:id/history */
     async getHistory(sensorId: ClimateSensor['id']): Promise<ClimateHistoryPoint[]> {
-      return simulateRequest(`/api/v1/climate/sensors/${sensorId}/history`, () =>
-        buildClimateHistory(sensorId)
-      );
+      throwForcedDebugError();
+      return request<ClimateHistoryPoint[]>('GET', `/climate/sensors/${sensorId}/history`);
     },
   },
 
@@ -801,16 +716,15 @@ export const api = {
   docker: {
     /** GET /api/v1/docker/containers */
     async list(): Promise<DockerContainer[]> {
-      return simulateRequest('/api/v1/docker/containers', () =>
-        serverState.containers.map((c) => {
-          if (c.status === 'running') {
-            c.cpuPercent = drift(c.cpuPercent ?? 1.5, 0.9, 0.2, 24, 1);
-            c.memoryMb = Math.round(drift(c.memoryMb ?? 96, 8, 24, 1024, 0));
-          }
-          return {...c};
-        })
-      );
+      throwForcedDebugError();
+      return request<DockerContainer[]>('GET', '/docker/containers');
     },
+
+    /**
+     * Запуск, остановка и перезапуск на сервере ещё не сделаны.
+     * Пока значение false, экран не показывает кнопки управления.
+     */
+    canControl: false,
 
     /** POST /api/v1/docker/containers/:id/start */
     async start(id: string): Promise<ActionResult> {
@@ -866,24 +780,8 @@ export const api = {
 
     /** GET /api/v1/docker/containers/:id/logs */
     async logs(id: string): Promise<string[]> {
-      return simulateRequest(`/api/v1/docker/containers/${id}/logs`, () => {
-        const container = serverState.containers.find((c) => c.id === id);
-        if (!container) throw new ApiError('Контейнер не найден', 'SERVER');
-        const baseLines = LOG_TEMPLATES[container.name] ?? [
-          'INFO: Service healthy',
-          'INFO: Listening on configured port',
-        ];
-        const now = Date.now();
-        return baseLines.map((line, idx) => {
-          const ts = new Date(now - (baseLines.length - idx) * 19000);
-          const timeStr = ts.toLocaleTimeString('ru-RU', {
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-          });
-          return `[${timeStr}] ${line}`;
-        });
-      });
+      throwForcedDebugError();
+      return request<string[]>('GET', `/docker/containers/${encodeURIComponent(id)}/logs`);
     },
   },
 

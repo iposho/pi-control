@@ -1,7 +1,7 @@
 import {createApp} from './app.ts';
 import {createSupabaseVerifier} from './auth.ts';
 import {ConfigError, loadConfig} from './config.ts';
-import {serverModules} from './modules/index.ts';
+import {createServerModules} from './modules/index.ts';
 import {createSupabaseGateway} from './session.ts';
 
 function main(): void {
@@ -16,6 +16,7 @@ function main(): void {
     throw error;
   }
 
+  const serverModules = createServerModules(config);
   const app = createApp({
     verifier: createSupabaseVerifier({
       supabaseUrl: config.supabaseUrl,

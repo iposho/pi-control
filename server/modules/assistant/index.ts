@@ -6,7 +6,9 @@ import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
 import {buildContent} from './attachments.ts';
 import {createPriceBook, isModel} from './prices.ts';
-import type {PriceBook} from './prices.ts';
+import type {PriceBook, ProviderId} from './prices.ts';
+import {createProviderClients, explain, isProvider, providerInfo, PROVIDERS} from './providers.ts';
+import type {ModelClient} from './providers.ts';
 import {createSessionStore} from './sessions.ts';
 import type {Session, SessionStore} from './sessions.ts';
 import {createSettingsStore, EFFORTS, isEffort, validLimit, validSteps} from './settings.ts';
@@ -14,52 +16,13 @@ import type {AssistantSettings, SettingsStore} from './settings.ts';
 import {realExec, TOOLS} from './tools.ts';
 import type {AssistantTool, Exec} from './tools.ts';
 import {createUsageMeter} from './usage.ts';
-import type {TokenUsage, UsageMeter} from './usage.ts';
+import type {UsageMeter} from './usage.ts';
 
-type Params = Anthropic.Beta.MessageCreateParamsNonStreaming;
 type MessageParam = Anthropic.Beta.BetaMessageParam;
 type ToolResult = Anthropic.Beta.BetaToolResultBlockParam;
 
-export interface ModelReply {
-  content: Anthropic.Beta.BetaContentBlock[];
-  stop_reason: string | null;
-  usage: TokenUsage;
-}
-
-/**
- * Обращение к модели у одного провайдера. Сейчас провайдер один — Anthropic;
- * другие подключаются своей реализацией этого интерфейса (см. docs/assistant-providers.md).
- * В тестах подменяется.
- */
-export interface ModelClient {
-  send(apiKey: string, params: Params): Promise<ModelReply>;
-  /** Проверка ключа: бесплатный запрос сведений о модели. */
-  check(apiKey: string, model: string): Promise<void>;
-}
-
-export const anthropicClient: ModelClient = {
-  async send(apiKey, params) {
-    return new Anthropic({apiKey}).beta.messages.create(params);
-  },
-  async check(apiKey, model) {
-    await new Anthropic({apiKey, maxRetries: 0}).models.retrieve(model);
-  },
-};
-
-/** Ошибку API — в слова, которые можно показать человеку. Самих данных запроса в тексте нет. */
-export function explain(error: unknown): string {
-  if (error instanceof Anthropic.AuthenticationError) return 'Anthropic не принял ключ. Проверьте его в настройках помощника.';
-  if (error instanceof Anthropic.PermissionDeniedError) return 'У ключа нет доступа к выбранной модели.';
-  if (error instanceof Anthropic.NotFoundError) return 'Выбранная модель недоступна для этого ключа.';
-  if (error instanceof Anthropic.RateLimitError) return 'Anthropic просит подождать: превышен лимит запросов.';
-  if (error instanceof Anthropic.APIConnectionError) return 'Нет связи с Anthropic. Проверьте интернет на сервере.';
-  if (error instanceof Anthropic.APIError) {
-    return /credit balance/i.test(error.message)
-      ? 'На счёте Anthropic закончились средства.'
-      : `Anthropic ответил ошибкой ${error.status ?? ''}.`.replace(' .', '.');
-  }
-  return 'Помощник не смог ответить. Подробности — в журнале сервера.';
-}
+export {anthropicClient, explain} from './providers.ts';
+export type {ModelClient, ModelReply} from './providers.ts';
 
 const SYSTEM = `Ты помощник в приложении Pi Control — панели управления домашним сервером Raspberry Pi 4 (Debian, Docker, службы systemd). С тобой говорит владелец сервера или второй администратор. Отвечай по-русски, коротко и по делу, без разметки Markdown: ответ показывается простым текстом.
 
@@ -83,7 +46,10 @@ export function createAssistantModule(options: {
   usageFile: string | null;
   sessionsDir?: string | null;
   pricesFile?: string | null;
+  /** Клиент Anthropic; в тестах подменяется. */
   client?: ModelClient;
+  /** Клиенты остальных провайдеров; в тестах подменяются. */
+  clients?: Partial<Record<ProviderId, ModelClient>>;
   exec?: Exec;
   settings?: SettingsStore;
   usage?: UsageMeter;
@@ -94,7 +60,12 @@ export function createAssistantModule(options: {
   const usage = options.usage ?? createUsageMeter(options.usageFile);
   const prices = options.prices ?? createPriceBook({filePath: options.pricesFile ?? null});
   const sessions = options.sessions ?? createSessionStore(options.sessionsDir ?? null);
-  const client = options.client ?? anthropicClient;
+  const clients: Record<ProviderId, ModelClient> = {
+    ...createProviderClients((model) => prices.get(model).vision),
+    ...(options.client ? {anthropic: options.client} : {}),
+    ...options.clients,
+  };
+  const providerOf = (model: string): ProviderId => prices.get(model).provider;
   const exec = options.exec ?? realExec;
   let counter = 0;
   const nextId = () => `i${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -108,7 +79,7 @@ export function createAssistantModule(options: {
     status: session.status,
     items: session.items,
     error: session.error,
-    configured: settings.get().apiKey !== null,
+    configured: settings.get().keys[providerOf(session.model)] !== null,
   });
 
   const add = (session: Session, item: Omit<AssistantItem, 'id'>) => {
@@ -122,13 +93,15 @@ export function createAssistantModule(options: {
     const current: AssistantSettings = settings.get();
     try {
       for (let step = 0; step < current.maxSteps; step++) {
-        if (!current.apiKey) throw new Error('no key');
+        const provider = providerOf(session.model);
+        const apiKey = current.keys[provider];
+        if (!apiKey) throw new Error('no key');
         if (current.monthlyLimitUsd > 0 && usage.monthCostUsd() >= current.monthlyLimitUsd) {
           add(session, {kind: 'note', text: `Достигнут месячный потолок расхода (${current.monthlyLimitUsd} $). Его можно поднять в настройках помощника.`});
           session.status = 'idle';
           return;
         }
-        const reply = await client.send(current.apiKey, {
+        const reply = await clients[provider].send(apiKey, {
           model: session.model,
           max_tokens: 16000,
           system: SYSTEM,
@@ -143,7 +116,7 @@ export function createAssistantModule(options: {
             ? {betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const}
             : {}),
         });
-        usage.record(prices.get(session.model), reply.usage);
+        usage.record(prices.get(session.model), reply.usage, provider);
         // Ответ возвращается модели целиком, вместе с её служебными блоками.
         session.messages.push({role: 'assistant', content: reply.content as Anthropic.Beta.BetaContentBlockParam[]});
         for (const block of reply.content) {
@@ -254,6 +227,10 @@ export function createAssistantModule(options: {
         if (body.title !== undefined && (typeof body.title !== 'string' || !body.title.trim() || body.title.length > 80)) {
           return sendError(res, 400, 'BAD_REQUEST', 'Название — от 1 до 80 символов');
         }
+        if (isModel(body.model) && session.messages.length > 0 && providerOf(body.model) !== providerOf(session.model)) {
+          // Разговор хранится с рассуждениями своего провайдера; другому они не подойдут.
+          return sendError(res, 409, 'BAD_REQUEST', 'Это модель другого провайдера — начните с ней новый разговор');
+        }
         if (isModel(body.model)) session.model = body.model;
         if (isEffort(body.effort)) session.effort = body.effort;
         if (typeof body.title === 'string') session.title = body.title.trim();
@@ -265,8 +242,9 @@ export function createAssistantModule(options: {
       router.post('/sessions/:id/message', (req, res) => {
         const session = find(req, res);
         if (!session) return;
-        if (!settings.get().apiKey) {
-          return sendError(res, 400, 'BAD_REQUEST', 'Сначала задайте ключ Anthropic в настройках помощника');
+        const provider = providerOf(session.model);
+        if (!settings.get().keys[provider]) {
+          return sendError(res, 400, 'BAD_REQUEST', `Сначала задайте ключ ${providerInfo(provider).title} в настройках помощника`);
         }
         if (session.status === 'working' || session.status === 'waiting') {
           return sendError(res, 409, 'BAD_REQUEST', session.status === 'waiting' ? 'Сначала решите, выполнять ли предложенные действия' : 'Помощник ещё отвечает');
@@ -347,16 +325,25 @@ export function createAssistantModule(options: {
         const credit = settings.get().monthlyCreditUsd;
         const summary = usage.summary();
         // Остаток — расчёт по учёту этого приложения: баланс у Anthropic ключ узнать не позволяет.
+        // Кредиты — это счёт Anthropic: расход у других провайдеров их не уменьшает.
+        const spent = summary.month.costBy?.anthropic ?? 0;
         res.json({
           ...summary,
           creditUsd: credit,
-          remainingUsd: credit > 0 ? Math.max(0, credit - summary.month.costUsd) : null,
+          remainingUsd: credit > 0 ? Math.max(0, credit - spent) : null,
+          providers: PROVIDERS.map(({id, title}) => ({id, title, monthCostUsd: summary.month.costBy?.[id] ?? 0})),
         });
       });
 
       /** GET /models — модели и их тарифы; тарифы обновляются раз в сутки */
       router.get('/models', (_req, res) => {
-        res.json({models: prices.list(), efforts: EFFORTS, ...prices.info()});
+        const keys = settings.get().keys;
+        res.json({
+          models: prices.list().map(({priceKey: _priceKey, ...model}) => model),
+          providers: PROVIDERS.map(({id, title}) => ({id, title, configured: keys[id] !== null})),
+          efforts: EFFORTS,
+          ...prices.info(),
+        });
       });
 
       /** POST /models/refresh — обновить тарифы сейчас */
@@ -368,10 +355,11 @@ export function createAssistantModule(options: {
       const settingsView = (canEdit: boolean): AssistantSettingsView => {
         const current = settings.get();
         return {
-          provider: current.provider,
-          configured: current.apiKey !== null,
-          // Сам ключ в приложение не возвращается.
-          keyHint: current.apiKey ? `…${current.apiKey.slice(-4)}` : null,
+          // Сами ключи в приложение не возвращаются.
+          providers: PROVIDERS.map(({id, title, keyExample, keyUrl}) => {
+            const key = current.keys[id];
+            return {id, title, keyExample, keyUrl, configured: key !== null, keyHint: key ? `…${key.slice(-4)}` : null};
+          }),
           model: current.model,
           effort: current.effort,
           showThinking: current.showThinking,
@@ -413,28 +401,38 @@ export function createAssistantModule(options: {
           if (!validSteps(body.maxSteps)) return sendError(res, 400, 'BAD_REQUEST', 'Число шагов — от 1 до 30');
           patch.maxSteps = body.maxSteps;
         }
-        if (body.apiKey === null) patch.apiKey = null;
-        else if (body.apiKey !== undefined) {
-          const key = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-          if (!/^sk-ant-[\w-]{20,300}$/.test(key)) return sendError(res, 400, 'BAD_REQUEST', 'Ключ Anthropic начинается с sk-ant-');
-          try {
-            // Сохраняется только ключ, который Anthropic принял.
-            await client.check(key, patch.model ?? settings.get().model);
-          } catch (error) {
-            return sendError(res, 400, 'BAD_REQUEST', explain(error));
+        if (body.apiKey !== undefined) {
+          const provider = body.provider ?? 'anthropic';
+          if (!isProvider(provider)) return sendError(res, 400, 'BAD_REQUEST', 'Неизвестный провайдер');
+          const info = providerInfo(provider);
+          let key: string | null = null;
+          if (body.apiKey !== null) {
+            key = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+            if (!info.keyPattern.test(key)) return sendError(res, 400, 'BAD_REQUEST', `Ключ ${info.title} выглядит как ${info.keyExample}`);
+            try {
+              // Сохраняется только ключ, который провайдер принял.
+              const model = patch.model ?? settings.get().model;
+              await clients[provider].check(key, providerOf(model) === provider ? model : 'claude-haiku-5-5');
+            } catch (error) {
+              return sendError(res, 400, 'BAD_REQUEST', explain(error));
+            }
           }
-          patch.apiKey = key;
+          patch.keys = {...settings.get().keys, [provider]: key};
         }
         settings.update(patch);
         res.json({ok: true, message: 'Настройки помощника сохранены'});
       });
 
-      router.post('/settings/test', requireSuperuser, async (_req, res) => {
+router.post('/settings/test', requireSuperuser, async (req, res) => {
+        const provider: unknown = (req.body as {provider?: unknown} | undefined)?.provider ?? 'anthropic';
+        if (!isProvider(provider)) return sendError(res, 400, 'BAD_REQUEST', 'Неизвестный провайдер');
         const current = settings.get();
-        if (!current.apiKey) return sendError(res, 400, 'BAD_REQUEST', 'Ключ ещё не задан');
+        const key = current.keys[provider];
+        const {title} = providerInfo(provider);
+        if (!key) return sendError(res, 400, 'BAD_REQUEST', `Ключ ${title} ещё не задан`);
         try {
-          await client.check(current.apiKey, current.model);
-          res.json({ok: true, message: 'Связь с Anthropic есть, ключ действует'});
+          await clients[provider].check(key, providerOf(current.model) === provider ? current.model : 'claude-haiku-5-5');
+          res.json({ok: true, message: `Связь с ${title} есть, ключ действует`});
         } catch (error) {
           sendError(res, 502, 'SERVER', explain(error));
         }

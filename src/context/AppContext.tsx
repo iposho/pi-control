@@ -16,6 +16,7 @@ export interface NotificationSettings {
   highCo2: boolean;
   containerStopped: boolean;
   systemUpdates: boolean;
+  serverLifecycle: boolean;
 }
 
 export interface AppSettings {
@@ -53,6 +54,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     highCo2: true,
     containerStopped: true,
     systemUpdates: false,
+    serverLifecycle: true,
   },
 };
 

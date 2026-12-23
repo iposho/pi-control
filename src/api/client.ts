@@ -186,7 +186,9 @@ export interface AssistantAttachment {
 
 export interface AssistantModels {
   /** Цены — доллары за миллион токенов. */
-  models: {id: string; title: string; provider: string; input: number; output: number; cacheRead: number; cacheWrite: number}[];
+  models: {id: string; title: string; provider: string; vision: boolean; input: number; output: number; cacheRead: number; cacheWrite: number}[];
+  /** Провайдеры и подключён ли каждый (задан ли ключ). */
+  providers: {id: string; title: string; configured: boolean}[];
   efforts: AssistantEffort[];
   updatedAt: string | null;
   source: 'справочник' | 'встроенные';
@@ -209,12 +211,22 @@ export interface AssistantUsage {
   /** Кредиты на месяц и расчётный остаток; null — кредиты не заданы. */
   creditUsd: number;
   remainingUsd: number | null;
+  /** Расход за месяц по провайдерам. Кредиты относятся только к Anthropic. */
+  providers: {id: string; title: string; monthCostUsd: number}[];
+}
+
+export interface AssistantProviderView {
+  id: string;
+  title: string;
+  /** Как выглядит ключ и где его создать. */
+  keyExample: string;
+  keyUrl: string;
+  configured: boolean;
+  keyHint: string | null;
 }
 
 export interface AssistantSettingsView {
-  provider: string;
-  configured: boolean;
-  keyHint: string | null;
+  providers: AssistantProviderView[];
   /** Модель и глубина рассуждений для новых разговоров. */
   model: string;
   effort: AssistantEffort;
@@ -223,6 +235,105 @@ export interface AssistantSettingsView {
   monthlyCreditUsd: number;
   maxSteps: number;
   canEdit: boolean;
+}
+
+export interface WeatherPlace {
+  name: string;
+  /** Регион и страна — чтобы различать одноимённые города. */
+  country?: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface Weather {
+  place: WeatherPlace;
+  current: {
+    temperature: number;
+    feelsLike: number | null;
+    humidity: number | null;
+    /** Ветер, м/с. */
+    wind: number | null;
+    code: number;
+    text: string;
+  };
+  days: {date: string; min: number; max: number; code: number; text: string; precipitation: number | null}[];
+  updatedAt: string;
+}
+
+export interface ExchangeRates {
+  at: string | null;
+  source: string | null;
+  /** Покупка и продажа банком, в драмах. */
+  currencies: {code: string; buy: number; sell: number}[];
+  cross: {pair: string; value: number}[];
+}
+
+export interface TvStatus {
+  reachable: boolean;
+  reason: 'no_answer' | null;
+  address: string | null;
+  on: boolean;
+  homeScreen: boolean;
+  model: string | null;
+  android: string | null;
+  volume: {level: number; max: number; muted: boolean} | null;
+  inputs: {label: string; type: string; state: string}[];
+  xbox: {present: boolean; connected: boolean} | null;
+  memory: {totalMb: number; availableMb: number} | null;
+  storageFreeMb: number | null;
+  wifiRssi: number | null;
+  uptimeSeconds: number | null;
+  checkedAt: string;
+}
+
+export interface PhoneStatus {
+  reachable: boolean;
+  /** Адрес телефона задан в настройках. */
+  configured: boolean;
+  address: string | null;
+  battery: {level: number | null; status: string | null; plugged: string | null; temperature: number | null} | null;
+  network: {ssid: string | null; linkSpeedMbps: number | null; rssi: number | null} | null;
+  checkedAt: string;
+}
+
+export interface DevicesSettings {
+  tvUrl: string;
+  /** Адрес телевизора, найденный поиском в сети. */
+  tvFound: string;
+  phoneUrl: string;
+  canEdit: boolean;
+}
+
+export interface BackupFile {
+  name: string;
+  sizeBytes: number;
+  at: string;
+}
+
+export interface BackupsInfo {
+  local: BackupFile[];
+  /** null — облако не настроено или не ответило. */
+  remote: BackupFile[] | null;
+  quota: {totalBytes: number; usedBytes: number; freeBytes: number} | null;
+  canRun: boolean;
+}
+
+export interface DownloadItem {
+  id: string;
+  url: string;
+  title: string | null;
+  format: 'video' | 'audio';
+  quality: string;
+  status: 'queued' | 'running' | 'done' | 'error';
+  /** Проценты; null — ещё неизвестно. */
+  progress: number | null;
+  message: string;
+  fileName: string | null;
+  sizeBytes: number | null;
+  createdAt: string;
+  finishedAt: string | null;
+  /** Загрузку поставил этот пользователь. */
+  mine: boolean;
 }
 
 export interface SpotifySettings {
@@ -337,7 +448,7 @@ export const api = {
   jobs: {
     /** GET /api/v1/jobs/:id */
     /** GET /api/v1/jobs/active — задача, которая идёт сейчас, или null */
-    async getActive(): Promise<(JobInfo & {kind: 'reboot' | 'update' | 'clean' | 'benchmark'}) | null> {
+    async getActive(): Promise<(JobInfo & {kind: 'reboot' | 'update' | 'clean' | 'benchmark' | 'backup'}) | null> {
       return request('GET', '/jobs/active');
     },
 
@@ -511,6 +622,61 @@ export const api = {
     },
   },
 
+  daily: {
+    async getWeather(): Promise<Weather> {
+      return request<Weather>('GET', '/daily/weather');
+    },
+    async searchPlaces(query: string): Promise<WeatherPlace[]> {
+      return request<WeatherPlace[]>('GET', `/daily/places?query=${encodeURIComponent(query)}`);
+    },
+    async setPlace(place: WeatherPlace): Promise<ActionResult> {
+      return request<ActionResult>('PUT', '/daily/place', place);
+    },
+    async getRates(): Promise<ExchangeRates> {
+      return request<ExchangeRates>('GET', '/daily/rates');
+    },
+  },
+
+  devices: {
+    async getTv(): Promise<TvStatus> {
+      return request<TvStatus>('GET', '/devices/tv');
+    },
+    async getPhone(): Promise<PhoneStatus> {
+      return request<PhoneStatus>('GET', '/devices/phone');
+    },
+    async getSettings(): Promise<DevicesSettings> {
+      return request<DevicesSettings>('GET', '/devices/settings');
+    },
+    async saveSettings(patch: {tvUrl?: string; phoneUrl?: string}): Promise<ActionResult> {
+      return request<ActionResult>('PUT', '/devices/settings', patch);
+    },
+  },
+
+  backups: {
+    async get(): Promise<BackupsInfo> {
+      return request<BackupsInfo>('GET', '/backups');
+    },
+    async run(): Promise<{jobId: string}> {
+      return request<{jobId: string}>('POST', '/backups/run');
+    },
+  },
+
+  downloads: {
+    async list(): Promise<DownloadItem[]> {
+      return request<DownloadItem[]>('GET', '/downloads');
+    },
+    async add(url: string, format: DownloadItem['format'], quality: string): Promise<DownloadItem> {
+      return request<DownloadItem>('POST', '/downloads', {url, format, quality});
+    },
+    async remove(id: string): Promise<ActionResult> {
+      return request<ActionResult>('DELETE', `/downloads/${encodeURIComponent(id)}`);
+    },
+    /** Адрес готового файла: открывается обычной ссылкой, вход проверяется по cookie. */
+    fileUrl(id: string): string {
+      return `/api/v1/downloads/${encodeURIComponent(id)}/file`;
+    },
+  },
+
   assistant: {
     async listSessions(): Promise<AssistantSessionSummary[]> {
       return request<AssistantSessionSummary[]>('GET', '/assistant/sessions');
@@ -552,13 +718,15 @@ export const api = {
     /** Только суперпользователь. Новый ключ сначала проверяется. */
     async saveSettings(
       patch: Partial<Pick<AssistantSettingsView, 'model' | 'effort' | 'showThinking' | 'monthlyLimitUsd' | 'monthlyCreditUsd' | 'maxSteps'>> & {
+        /** Ключ провайдера `provider`; null — удалить. */
         apiKey?: string | null;
+        provider?: string;
       }
     ): Promise<ActionResult> {
       return request<ActionResult>('PUT', '/assistant/settings', patch);
     },
-    async testKey(): Promise<ActionResult> {
-      return request<ActionResult>('POST', '/assistant/settings/test');
+    async testKey(provider: string): Promise<ActionResult> {
+      return request<ActionResult>('POST', '/assistant/settings/test', {provider});
     },
   },
 

@@ -41,7 +41,10 @@ function main(): void {
 
   const shutdown = (signal: string) => {
     console.log(`[server] получен ${signal}, завершаю работу`);
-    server.close(() => process.exit(0));
+    // Модули успевают попрощаться (сообщение об остановке); ждём их не дольше секунды.
+    const farewell = Promise.allSettled(serverModules.map((module) => module.onShutdown?.()));
+    const limit = new Promise((resolve) => setTimeout(resolve, 1000));
+    void Promise.race([farewell, limit]).then(() => server.close(() => process.exit(0)));
     // Если соединения не закрылись сами, выходим принудительно.
     setTimeout(() => process.exit(0), 5000).unref();
   };

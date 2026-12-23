@@ -7,6 +7,9 @@ import {mediaModule} from './media';
 import {birdfeederModule} from './birdfeeder';
 import {energyModule} from './energy';
 import {assistantModule} from './assistant';
+import {dailyModule} from './daily';
+import {devicesModule} from './devices';
+import {downloadsModule} from './downloads';
 
 /**
  * Единственный реестр модулей приложения.
@@ -21,5 +24,8 @@ export const modules: AppModule[] = [
   mediaModule,
   birdfeederModule,
   energyModule,
+  dailyModule,
+  devicesModule,
+  downloadsModule,
   assistantModule,
 ];

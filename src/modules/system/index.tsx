@@ -33,9 +33,10 @@ import {
 } from '../../components/States';
 import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
+import {formatBytes, formatWhen} from '../../utils/format';
 import type {AppModule} from '../../types/module';
 
-type PendingSystemAction = 'reboot' | 'update' | 'clean' | 'cleanDocker' | 'cleanDeep' | 'benchmark' | null;
+type PendingSystemAction = 'reboot' | 'update' | 'clean' | 'cleanDocker' | 'cleanDeep' | 'benchmark' | 'backup' | null;
 
 function getMetricLevel(value: number, warn: number, danger: number) {
   if (value >= danger) {
@@ -179,6 +180,7 @@ const SystemScreen: React.FC = () => {
   const disksQuery = useApiQuery('system_disks', api.system.getDisks);
   const networkQuery = useApiQuery('system_network', api.system.getNetwork);
   const benchQuery = useApiQuery('system_benchmarks', api.system.getBenchmarks);
+  const backupsQuery = useApiQuery('backups', api.backups.get);
   const inventoryQuery = useApiQuery('system_inventory', api.system.getInventory, {
     autoRefresh: false,
   });
@@ -300,6 +302,16 @@ const SystemScreen: React.FC = () => {
       logTitle: 'Замер производительности',
       run: api.system.runBenchmark,
     },
+    backup: {
+      title: 'Сделать резервную копию сейчас?',
+      description:
+        'Запустится тот же скрипт, что и каждое утро: архив домашней папки, базы и томов Docker, затем отправка в облако. Займёт 15–20 минут; n8n на время копирования своего тома останавливается. Другие задачи в это время не запускаются.',
+      confirmLabel: 'Сделать копию',
+      danger: false,
+      requireHold: false,
+      logTitle: 'Резервное копирование',
+      run: api.backups.run,
+    },
     cleanDeep: {
       title: 'Глубокая очистка?',
       description:
@@ -414,6 +426,7 @@ const SystemScreen: React.FC = () => {
       update: 'Обновление системы',
       clean: 'Очистка диска',
       benchmark: 'Замер производительности',
+      backup: 'Резервное копирование',
     }[resumeJob.kind];
     window.setTimeout(() => {
       if (!mountedRef.current) return;
@@ -992,6 +1005,56 @@ const SystemScreen: React.FC = () => {
             Запустить замер
           </button>
         </div>
+
+        {/* Резервные копии */}
+        {backupsQuery.data && (
+          <div className="surface-card animate-card-enter flex flex-col rounded-[22px] p-5">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">Резервные копии</h2>
+            {backupsQuery.data.local.length > 0 ? (
+              <p className="mt-2 text-sm text-slate-700 dark:text-slate-200">
+                Последняя — {formatWhen(backupsQuery.data.local[0].at)},{' '}
+                {formatBytes(backupsQuery.data.local[0].sizeBytes)}
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">На сервере копий нет.</p>
+            )}
+            <dl className="mt-2 divide-y divide-slate-100 text-sm dark:divide-white/[0.06]">
+              {(
+                [
+                  ['На сервере', `${backupsQuery.data.local.length} шт.`],
+                  ['В облаке', backupsQuery.data.remote ? `${backupsQuery.data.remote.length} шт.` : 'нет данных'],
+                  [
+                    'Свежая в облаке',
+                    backupsQuery.data.remote?.[0] ? formatWhen(backupsQuery.data.remote[0].at) : '—',
+                  ],
+                  [
+                    'Свободно в облаке',
+                    backupsQuery.data.quota
+                      ? `${formatBytes(backupsQuery.data.quota.freeBytes)} из ${formatBytes(backupsQuery.data.quota.totalBytes)}`
+                      : '—',
+                  ],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label} className="flex items-baseline justify-between gap-4 py-2.5">
+                  <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
+                  <dd className="text-right font-medium tabular-nums text-slate-900 dark:text-[#EEF2F6]">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              Копия делается сама каждое утро. Восстановление из копии в приложении не предусмотрено.
+            </p>
+            {backupsQuery.data.canRun && (
+              <button
+                type="button"
+                onClick={() => openActionSheet('backup')}
+                className="mt-4 min-h-[44px] rounded-[12px] bg-slate-100 px-4 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-200/80 dark:bg-white/[0.06] dark:text-[#EEF2F6] dark:hover:bg-white/[0.1]"
+              >
+                Сделать копию сейчас
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Оборудование и программы */}

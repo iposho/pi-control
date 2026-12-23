@@ -10,4 +10,6 @@ export interface ServerModule {
   /** Служебный модуль: в списке `/api/v1/modules` не показывается. */
   internal?: boolean;
   createRouter: () => Router;
+  /** Вызывается перед остановкой сервера; на работу есть около секунды. */
+  onShutdown?: () => Promise<void>;
 }

@@ -74,6 +74,11 @@ const NOTIFICATION_ITEMS: {
     title: 'Обновления системы',
     description: 'Сообщать, когда появляются обновления пакетов',
   },
+  {
+    key: 'serverLifecycle',
+    title: 'Запуск и остановка сервера',
+    description: 'Сообщать, когда сервер останавливается, запускается или перезагружается',
+  },
 ];
 
 const DEBUG_ERRORS: {

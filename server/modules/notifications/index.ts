@@ -5,7 +5,7 @@ import type {ServerModule} from '../types.ts';
 import {deliver, deliverEvent, parsePrefs, parseSubscription} from './push.ts';
 import type {PushSender} from './push.ts';
 import {evaluate} from './rules.ts';
-import type {Snapshot} from './rules.ts';
+import type {PushEvent, Snapshot} from './rules.ts';
 import type {PushStore} from './store.ts';
 
 export interface NotificationsOptions {
@@ -16,6 +16,22 @@ export interface NotificationsOptions {
   readSnapshot: () => Promise<Snapshot>;
   /** Как часто проверять состояние; 0 — не проверять (тесты). */
   checkEveryMs?: number;
+  /** Сообщать о запуске и остановке сервера. Не задано — не сообщать (тесты). */
+  lifecycle?: {
+    /** Сколько секунд назад загрузилась система. */
+    uptimeSeconds: () => number;
+    /** Через сколько после запуска слать сообщение. */
+    delayMs?: number;
+  };
+}
+
+/** Система загрузилась недавно — значит, перезагружался весь сервер, а не только приложение. */
+export const FRESH_BOOT_SECONDS = 300;
+
+export function startupEvent(uptimeSeconds: number): PushEvent {
+  return uptimeSeconds < FRESH_BOOT_SECONDS
+    ? {kind: 'serverLifecycle', title: 'Сервер снова в сети', body: 'Raspberry Pi перезагрузился, Pi Control запущен.', tag: 'server-lifecycle'}
+    : {kind: 'serverLifecycle', title: 'Pi Control запущен', body: 'Приложение перезапустилось и снова работает.', tag: 'server-lifecycle'};
 }
 
 /** Одна проверка: читает состояние, сравнивает с прошлым, рассылает новые события. */
@@ -31,10 +47,20 @@ export async function runCheck(
 }
 
 export function createNotificationsModule(options: NotificationsOptions): ServerModule {
+  const lifecycleOn = () => Boolean(options.publicKey && options.lifecycle);
   return {
     id: 'notifications',
     title: 'Уведомления',
     internal: true,
+    async onShutdown() {
+      if (!lifecycleOn()) return;
+      await deliverEvent(options.store, options.send, {
+        kind: 'serverLifecycle',
+        title: 'Pi Control останавливается',
+        body: 'Сервер получил команду на остановку или перезапуск.',
+        tag: 'server-lifecycle',
+      });
+    },
     createRouter() {
       const router = Router();
       const {store, send} = options;
@@ -52,6 +78,15 @@ export function createNotificationsModule(options: NotificationsOptions): Server
               busy = false;
             });
         }, checkEveryMs).unref();
+      }
+
+      if (lifecycleOn() && options.lifecycle) {
+        const {uptimeSeconds, delayMs = 8_000} = options.lifecycle;
+        setTimeout(() => {
+          deliverEvent(store, send, startupEvent(uptimeSeconds())).catch((error: unknown) =>
+            console.error('[notifications] сообщение о запуске не отправлено:', error)
+          );
+        }, delayMs).unref();
       }
 
       /** GET /api/v1/notifications/config */

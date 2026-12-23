@@ -16,7 +16,16 @@ export interface UsageDay {
   cacheRead: number;
   cacheWrite: number;
   costUsd: number;
+  /** Расход по провайдерам. В старых записях его нет: тогда весь расход — Anthropic. */
+  costBy?: Record<string, number>;
 }
+
+const byProvider = (day: UsageDay): Record<string, number> => day.costBy ?? (day.costUsd > 0 ? {anthropic: day.costUsd} : {});
+const addBy = (a: Record<string, number>, b: Record<string, number>): Record<string, number> => {
+  const out = {...a};
+  for (const [provider, cost] of Object.entries(b)) out[provider] = (out[provider] ?? 0) + cost;
+  return out;
+};
 
 const EMPTY: UsageDay = {requests: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0};
 
@@ -43,8 +52,9 @@ function sum(days: UsageDay[]): UsageDay {
       cacheRead: total.cacheRead + day.cacheRead,
       cacheWrite: total.cacheWrite + day.cacheWrite,
       costUsd: total.costUsd + day.costUsd,
+      costBy: addBy(total.costBy ?? {}, byProvider(day)),
     }),
-    {...EMPTY}
+    {...EMPTY, costBy: {}}
   );
 }
 
@@ -56,7 +66,7 @@ export interface UsageSummary {
 }
 
 export interface UsageMeter {
-  record(price: Price, usage: TokenUsage): void;
+  record(price: Price, usage: TokenUsage, provider?: string): void;
   monthCostUsd(): number;
   summary(): UsageSummary;
 }
@@ -78,16 +88,18 @@ export function createUsageMeter(filePath: string | null, now: () => Date = () =
       .map(([, day]) => day);
   };
   return {
-    record(price, usage) {
+    record(price, usage, provider = 'anthropic') {
       const key = dayKey(now());
       const day = days[key] ?? {...EMPTY};
+      const cost = costOf(price, usage);
       days[key] = {
         requests: day.requests + 1,
         input: day.input + (usage.input_tokens ?? 0),
         output: day.output + (usage.output_tokens ?? 0),
         cacheRead: day.cacheRead + (usage.cache_read_input_tokens ?? 0),
         cacheWrite: day.cacheWrite + (usage.cache_creation_input_tokens ?? 0),
-        costUsd: day.costUsd + costOf(price, usage),
+        costUsd: day.costUsd + cost,
+        costBy: addBy(byProvider(day), {[provider]: cost}),
       };
       if (!filePath) return;
       try {

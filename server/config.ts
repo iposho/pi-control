@@ -28,6 +28,10 @@ export interface ServerConfig {
   publicUrl: string | null;
   /** Папка для служебных данных сервера (состояние задач). */
   dataDir: string;
+  /** Резервные копии: где лежат, чем делаются и где искать их в облаке. */
+  backups: {dir: string; command: string; remote: string; quotaRemote: string};
+  /** Программа для скачивания видео. */
+  ytDlpCommand: string;
   camera: {
     /** Папка с постоянными снимками. */
     snapshotsDir: string;
@@ -149,6 +153,13 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
         : null,
     publicUrl: readPublicUrl(env.PUBLIC_URL),
     dataDir: env.DATA_DIR?.trim() || 'data',
+    backups: {
+      dir: env.BACKUP_DIR?.trim() || '/var/backups',
+      command: env.BACKUP_COMMAND?.trim() || path.join(os.homedir(), 'bin', 'backup'),
+      remote: env.BACKUP_REMOTE?.trim() || '',
+      quotaRemote: env.BACKUP_QUOTA_REMOTE?.trim() || '',
+    },
+    ytDlpCommand: env.YTDLP_PATH?.trim() || 'yt-dlp',
     camera: {
       snapshotsDir:
         env.CAMERA_SNAPSHOTS_DIR?.trim() || path.join(os.homedir(), 'Pictures', 'Snapshots'),

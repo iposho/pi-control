@@ -1,14 +1,14 @@
 import {chmodSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {CHEAPEST, isModel} from './prices.ts';
+import type {ProviderId} from './prices.ts';
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type Effort = (typeof EFFORTS)[number];
 
 export interface AssistantSettings {
-  /** Провайдер модели. Пока один; поле оставлено под будущих. */
-  provider: 'anthropic';
-  apiKey: string | null;
+  /** Ключи провайдеров; null — провайдер не подключён. */
+  keys: Record<ProviderId, string | null>;
   /** Модель и глубина рассуждений для новых разговоров. */
   model: string;
   effort: Effort;
@@ -23,8 +23,7 @@ export interface AssistantSettings {
 }
 
 export const DEFAULTS: AssistantSettings = {
-  provider: 'anthropic',
-  apiKey: null,
+  keys: {anthropic: null, deepseek: null, groq: null},
   model: CHEAPEST,
   effort: 'medium',
   showThinking: true,
@@ -45,10 +44,15 @@ export function createSettingsStore(filePath: string | null): SettingsStore {
   let settings: AssistantSettings = {...DEFAULTS};
   if (filePath) {
     try {
-      const stored = JSON.parse(readFileSync(filePath, 'utf8')) as Partial<AssistantSettings>;
+      const stored = JSON.parse(readFileSync(filePath, 'utf8')) as Partial<AssistantSettings> & {apiKey?: unknown};
+      const key = (value: unknown) => (typeof value === 'string' && value ? value : null);
       settings = {
-        provider: 'anthropic',
-        apiKey: typeof stored.apiKey === 'string' && stored.apiKey ? stored.apiKey : null,
+        keys: {
+          // До появления других провайдеров ключ Anthropic хранился в поле apiKey.
+          anthropic: key(stored.keys?.anthropic) ?? key(stored.apiKey),
+          deepseek: key(stored.keys?.deepseek),
+          groq: key(stored.keys?.groq),
+        },
         model: isModel(stored.model) ? stored.model : DEFAULTS.model,
         effort: isEffort(stored.effort) ? stored.effort : DEFAULTS.effort,
         showThinking: typeof stored.showThinking === 'boolean' ? stored.showThinking : DEFAULTS.showThinking,

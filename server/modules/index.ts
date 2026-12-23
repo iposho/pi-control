@@ -1,10 +1,15 @@
+import os from 'node:os';
 import path from 'node:path';
 import type {ServerConfig} from '../config.ts';
 import {createJobsModule, createJobStore} from '../jobs.ts';
+import {createBackupsModule} from './backups/index.ts';
 import {createBirdfeederModule} from './birdfeeder/index.ts';
 import {createCameraModule} from './camera/index.ts';
 import {createClimateModule} from './climate/index.ts';
 import {createSupabaseRowReader} from './climate/sensors.ts';
+import {createDailyModule} from './daily/index.ts';
+import {createDevicesModule} from './devices/index.ts';
+import {createDownloadsModule} from './downloads/index.ts';
 import {createEnergyModule} from './energy/index.ts';
 import {dockerModule} from './docker/index.ts';
 import {createAssistantModule} from './assistant/index.ts';
@@ -21,7 +26,8 @@ import type {ServerModule} from './types.ts';
  * Чтобы добавить раздел, создайте папку server/modules/<id>/ и добавьте одну строку ниже.
  */
 export function createServerModules(
-  config: Pick<ServerConfig, 'supabaseUrl' | 'supabaseAnonKey' | 'camera' | 'publicUrl' | 'birdfeeder' | 'energy'> & {
+  config: Pick<ServerConfig, 'supabaseUrl' | 'supabaseAnonKey' | 'camera' | 'publicUrl' | 'birdfeeder' | 'energy'> &
+    Partial<Pick<ServerConfig, 'backups' | 'ytDlpCommand'>> & {
     /** null — задачи не сохраняются на диск (тесты). */
     dataDir: string | null;
   }
@@ -58,6 +64,13 @@ export function createServerModules(
       settingsFile: config.dataDir ? path.join(config.dataDir, 'energy-settings.json') : null,
     }),
     ...(config.birdfeeder ? [createBirdfeederModule(config.birdfeeder)] : []),
+    createDailyModule({readRows, filePath: config.dataDir ? path.join(config.dataDir, 'daily.json') : null}),
+    createDevicesModule({filePath: config.dataDir ? path.join(config.dataDir, 'devices.json') : null}),
+    // Скачанные файлы лежат на диске, поэтому без папки данных раздела нет.
+    ...(config.dataDir
+      ? [createDownloadsModule({dir: path.join(config.dataDir, 'downloads'), command: config.ytDlpCommand})]
+      : []),
+    ...(config.backups ? [createBackupsModule({...config.backups, jobs})] : []),
     createJobsModule(jobs),
     createNotificationsModule({
       store: pushStore,
@@ -69,6 +82,8 @@ export function createServerModules(
               throw new Error('уведомления не настроены');
             },
       readSnapshot: createSnapshotReader(readRows),
+      // В тестах (без папки данных) о запуске и остановке не сообщаем.
+      ...(config.dataDir ? {lifecycle: {uptimeSeconds: () => os.uptime()}} : {}),
     }),
   ];
 }

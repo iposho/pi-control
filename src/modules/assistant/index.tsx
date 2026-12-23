@@ -272,6 +272,7 @@ const AssistantScreen: React.FC = () => {
   const select =
     'min-h-[44px] min-w-0 rounded-[12px] border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0D9488] disabled:opacity-60 dark:border-white/[0.1] dark:bg-[#151B26] dark:text-[#EEF2F6]';
   const defaultModel = models?.models[0]?.id ?? '';
+  const currentProvider = models?.models.find((model) => model.id === (state?.model ?? defaultModel))?.provider;
 
   return (
     <div
@@ -309,10 +310,17 @@ const AssistantScreen: React.FC = () => {
       {models && (
         <div className="grid grid-cols-2 gap-2">
           <select aria-label="Модель" disabled={locked} value={state?.model ?? defaultModel} onChange={(event) => void patch({model: event.target.value})} className={select}>
-            {models.models.map((model) => (
-              <option key={model.id} value={model.id}>
-                {model.title}
-              </option>
+            {models.providers.map((provider) => (
+              <optgroup key={provider.id} label={provider.configured ? provider.title : `${provider.title} — нет ключа`}>
+                {models.models
+                  .filter((model) => model.provider === provider.id)
+                  .map((model) => (
+                    // Посреди разговора провайдера сменить нельзя: у каждого свой формат рассуждений.
+                    <option key={model.id} value={model.id} disabled={!provider.configured || (items.length > 0 && provider.id !== currentProvider)}>
+                      {model.title}
+                    </option>
+                  ))}
+              </optgroup>
             ))}
           </select>
           <select aria-label="Глубина рассуждений" disabled={locked} value={state?.effort ?? 'medium'} onChange={(event) => void patch({effort: event.target.value as AssistantEffort})} className={select}>
@@ -334,7 +342,7 @@ const AssistantScreen: React.FC = () => {
 
       {!configured && (
         <div className="surface-card rounded-[22px] p-5 text-sm text-slate-600 dark:text-slate-300">
-          Помощник ещё не подключён. Суперпользователь задаёт ключ Anthropic в настройках, в разделе «Помощник».
+          У выбранной модели нет ключа провайдера. Суперпользователь задаёт ключи в настройках, в разделе «Помощник»; можно выбрать модель подключённого провайдера.
         </div>
       )}
 
@@ -349,6 +357,12 @@ const AssistantScreen: React.FC = () => {
           <p className="mt-2">
             К сообщению можно приложить снимок экрана, PDF или текстовый файл: кнопкой со скрепкой,
             вставкой из буфера или перетаскиванием.
+          </p>
+          <p className="mt-2">
+            Модель можно менять посреди разговора, но только в пределах одного провайдера: чтобы
+            перейти к другому, начните новый разговор. PDF принимает только Anthropic; картинки —
+            модели Anthropic, DeepSeek Flash и Qwen, остальным вместо картинки уйдёт пометка, что она
+            не передана.
           </p>
           {models && (
             <details className="mt-3">

@@ -146,6 +146,8 @@ describe('API', () => {
       {id: 'assistant', title: 'Помощник'},
       {id: 'media', title: 'Медиа'},
       {id: 'energy', title: 'Энергия'},
+      {id: 'daily', title: 'Сводка'},
+      {id: 'devices', title: 'Устройства'},
     ]);
   });
 

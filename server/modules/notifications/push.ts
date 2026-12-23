@@ -70,13 +70,17 @@ const PREF_KEYS: (keyof NotificationSettings)[] = [
   'highCo2',
   'containerStopped',
   'systemUpdates',
+  'serverLifecycle',
 ];
+
+// Появились позже остальных: старая версия приложения их не присылает, и они считаются включёнными.
+const LATE_KEYS = new Set<keyof NotificationSettings>(['serverLifecycle']);
 
 export function parsePrefs(raw: unknown): NotificationSettings | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const prefs = {} as NotificationSettings;
   for (const key of PREF_KEYS) {
-    const value = (raw as Record<string, unknown>)[key];
+    const value = (raw as Record<string, unknown>)[key] ?? (LATE_KEYS.has(key) ? true : undefined);
     if (typeof value !== 'boolean') return null;
     prefs[key] = value;
   }
@@ -111,6 +115,8 @@ export async function deliver(
 }
 
 export function deliverEvent(store: PushStore, send: PushSender, event: PushEvent): Promise<number> {
-  const targets = store.list().filter((subscription) => subscription.prefs[event.kind]);
+  const targets = store
+    .list()
+    .filter((subscription) => subscription.prefs[event.kind] ?? LATE_KEYS.has(event.kind));
   return deliver(store, send, targets, {title: event.title, body: event.body, tag: event.tag});
 }

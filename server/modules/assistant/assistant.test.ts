@@ -3,9 +3,10 @@ import type {AddressInfo} from 'node:net';
 import {describe, test} from 'node:test';
 import {createApp} from '../../app.ts';
 import {createAssistantModule} from './index.ts';
-import type {ModelReply} from './index.ts';
+import type {ModelClient, ModelReply} from './index.ts';
 import {buildContent} from './attachments.ts';
 import {BUILTIN, createPriceBook, parsePrices} from './prices.ts';
+import {createOpenAiStyleClient, explain, fromChatCompletion, ProviderError, toChatMessages} from './providers.ts';
 import {createSettingsStore} from './settings.ts';
 import {TOOLS} from './tools.ts';
 import {costOf, createUsageMeter} from './usage.ts';
@@ -21,6 +22,17 @@ async function start(replies: ModelReply[]) {
   const meter = createUsageMeter(null);
   const sent: {messages: unknown[]}[] = [];
   const ran: string[] = [];
+  const fake: ModelClient = {
+    async send(_key, params) {
+      sent.push({messages: structuredClone(params.messages)});
+      const reply = replies.shift();
+      if (!reply) throw new Error('нет ответа');
+      return reply;
+    },
+    async check(key) {
+      if (key !== KEY) throw new Error('плохой ключ');
+    },
+  };
   const app = createApp({
     verifier: async (token) => (token === 'owner' || token === 'admin' ? {id: token, email: `${token}@b.test`} : null),
     gateway: {signIn: async () => null, refresh: async () => null, signOut: async () => {}},
@@ -35,17 +47,8 @@ async function start(replies: ModelReply[]) {
         settings,
         usage: meter,
         prices: createPriceBook({filePath: null, fetch: async () => { throw new Error('сеть выключена'); }}),
-        client: {
-          async send(_key, params) {
-            sent.push({messages: structuredClone(params.messages)});
-            const reply = replies.shift();
-            if (!reply) throw new Error('нет ответа');
-            return reply;
-          },
-          async check(key) {
-            if (key !== KEY) throw new Error('плохой ключ');
-          },
-        },
+        client: fake,
+        clients: {deepseek: fake, groq: fake},
         exec: async (command, args) => {
           ran.push([command, ...args].join(' '));
           return {ok: true, out: 'вывод команды'};
@@ -87,13 +90,13 @@ describe('помощник', () => {
       assert.equal((await t.http('POST', '/message', {text: 'привет'})).status, 400);
       assert.equal((await t.http('PUT', '/settings', {apiKey: KEY}, 'admin')).status, 403);
       assert.equal((await t.http('PUT', '/settings', {apiKey: `sk-ant-${'y'.repeat(40)}`})).status, 400);
-      assert.equal(t.settings.get().apiKey, null);
+      assert.equal(t.settings.get().keys.anthropic, null);
       assert.equal((await t.http('PUT', '/settings', {model: 'gpt'})).status, 400);
       assert.equal((await t.http('PUT', '/settings', {apiKey: KEY, model: 'claude-sonnet-5-6', monthlyLimitUsd: 3})).status, 200);
       const body = await (await t.http('GET', '/settings', undefined, 'admin')).text();
       assert.ok(!body.includes(KEY));
       const view = JSON.parse(body);
-      assert.equal(view.keyHint, '…xxxx');
+      assert.equal(view.providers[0].keyHint, '…xxxx');
       assert.equal(view.model, 'claude-sonnet-5-6');
       assert.equal(view.canEdit, false);
       assert.equal((await t.http('POST', '/settings/test')).status, 200);
@@ -108,7 +111,7 @@ describe('помощник', () => {
       {content: [text('Перезапустил n8n.')], stop_reason: 'end_turn', usage},
     ]);
     try {
-      t.settings.update({apiKey: KEY});
+      t.settings.update({keys: {anthropic: KEY, deepseek: null, groq: null}});
       assert.equal((await t.http('POST', '/message', {text: 'перезапусти n8n'})).status, 202);
       const waiting = await t.settled();
       assert.equal(waiting.status, 'waiting');
@@ -144,7 +147,7 @@ describe('помощник', () => {
       {content: [text('Хорошо, не ставлю.')], stop_reason: 'end_turn', usage},
     ]);
     try {
-      t.settings.update({apiKey: KEY});
+      t.settings.update({keys: {anthropic: KEY, deepseek: null, groq: null}});
       await t.http('POST', '/message', {text: 'поставь htop'}, 'admin');
       const waiting = await t.settled('admin');
       const id = waiting.items.find((item: {kind: string}) => item.kind === 'action').id;
@@ -163,7 +166,7 @@ describe('помощник', () => {
   test('потолок расхода останавливает помощника до обращения к модели', async () => {
     const t = await start([]);
     try {
-      t.settings.update({apiKey: KEY, monthlyLimitUsd: 0.001});
+      t.settings.update({keys: {anthropic: KEY, deepseek: null, groq: null}, monthlyLimitUsd: 0.001});
       t.meter.record(BUILTIN[3], {input_tokens: 1_000_000});
       await t.http('POST', '/message', {text: 'привет'});
       const state = await t.settled();
@@ -192,7 +195,7 @@ describe('помощник', () => {
       {content: [{type: 'thinking', thinking: 'Думаю над ответом.', signature: 's'} as ModelReply['content'][number], text('Привет!')], stop_reason: 'end_turn', usage},
     ]);
     try {
-      t.settings.update({apiKey: KEY});
+      t.settings.update({keys: {anthropic: KEY, deepseek: null, groq: null}});
       const created = await (await t.http('POST', '/sessions')).json();
       assert.equal(created.model, 'claude-haiku-5-5', 'по умолчанию — самая дешёвая модель');
       assert.equal((await t.http('GET', `/sessions/${created.id}`, undefined, 'admin')).status, 404);
@@ -251,5 +254,102 @@ describe('помощник', () => {
     assert.equal(book.get('claude-haiku-5-5').input, 0.2);
     assert.equal(book.get('claude-opus-5-6').input, 4, 'без данных остаётся встроенная цена');
     assert.equal(book.info().source, 'справочник');
+  });
+
+  test('другие провайдеры: перевод разговора в формат Chat Completions и обратно', () => {
+    const messages = toChatMessages(
+      'система',
+      [
+        {role: 'user', content: [{type: 'image', source: {type: 'base64', media_type: 'image/png', data: 'AAAA'}}, {type: 'text', text: 'что тут?'}]},
+        {role: 'assistant', content: [{type: 'thinking', thinking: 'смотрю', signature: ''}, {type: 'text', text: 'Проверю.'}, {type: 'tool_use', id: 'c1', name: 'system_status', input: {a: 1}}]},
+        {role: 'user', content: [{type: 'tool_result', tool_use_id: 'c1', content: 'ок'}]},
+      ],
+      {vision: true, reasoningField: 'reasoning_content'}
+    );
+    assert.deepEqual(messages.map((message) => message.role), ['system', 'user', 'assistant', 'tool']);
+    assert.deepEqual((messages[1].content as {type: string}[]).map((part) => part.type), ['image_url', 'text']);
+    assert.deepEqual(messages[2], {
+      role: 'assistant',
+      content: 'Проверю.',
+      reasoning_content: 'смотрю',
+      tool_calls: [{id: 'c1', type: 'function', function: {name: 'system_status', arguments: '{"a":1}'}}],
+    });
+    assert.deepEqual(messages[3], {role: 'tool', tool_call_id: 'c1', content: 'ок'});
+    const blind = toChatMessages('s', [{role: 'user', content: [{type: 'image', source: {type: 'base64', media_type: 'image/png', data: 'AAAA'}}]}], {vision: false, reasoningField: null});
+    assert.match(String(blind[1].content), /не принимает изображения/);
+    assert.equal('reasoning_content' in toChatMessages('s', [{role: 'assistant', content: 'привет'}], {vision: false, reasoningField: null})[1], false);
+
+    const reply = fromChatCompletion({
+      choices: [{finish_reason: 'tool_calls', message: {reasoning_content: 'думаю', content: 'Сейчас.', tool_calls: [{id: 'c2', function: {name: 'reboot', arguments: '{"x":2}'}}, {id: 'c3', function: {name: 'bad', arguments: '{не json'}}]}}],
+      usage: {prompt_tokens: 1000, completion_tokens: 50, prompt_cache_hit_tokens: 400},
+    });
+    assert.deepEqual(reply.content.map((block) => block.type), ['thinking', 'text', 'tool_use', 'tool_use']);
+    assert.deepEqual((reply.content[2] as {input: unknown}).input, {x: 2});
+    assert.deepEqual((reply.content[3] as {input: unknown}).input, {});
+    assert.equal(reply.stop_reason, 'tool_use');
+    assert.deepEqual(reply.usage, {input_tokens: 600, output_tokens: 50, cache_read_input_tokens: 400, cache_creation_input_tokens: 0});
+    assert.equal(fromChatCompletion({choices: [{finish_reason: 'length', message: {content: 'x'}}], usage: {prompt_tokens_details: {cached_tokens: 5}, prompt_tokens: 9}}).stop_reason, 'max_tokens');
+    assert.equal(fromChatCompletion(null).stop_reason, 'end_turn');
+  });
+
+  test('клиент провайдера: запрос, ключ в заголовке, ошибки словами', async () => {
+    const calls: {url: string; auth: string | null; body: Record<string, unknown> | null}[] = [];
+    let status = 200;
+    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({url: String(url), auth: new Headers(init?.headers).get('authorization'), body: init?.body ? JSON.parse(String(init.body)) : null});
+      if (status !== 200) return new Response('{"error":"нет"}', {status});
+      return Response.json({choices: [{finish_reason: 'stop', message: {content: 'Привет'}}], usage: {prompt_tokens: 3, completion_tokens: 1}});
+    }) as typeof fetch;
+    const client = createOpenAiStyleClient({
+      title: 'Groq', baseUrl: 'https://api.example/v1', maxTokens: {field: 'max_completion_tokens', value: 100}, reasoningField: null,
+      vision: () => false, extra: (_model, effort, show) => ({reasoning_effort: effort, include_reasoning: show}), fetchImpl,
+    });
+    const reply = await client.send('gsk_key', {
+      model: 'm', max_tokens: 1, system: 'система', messages: [{role: 'user', content: 'привет'}],
+      tools: [{name: 't', description: 'd', input_schema: {type: 'object', properties: {}}}],
+      output_config: {effort: 'low'}, thinking: {type: 'adaptive', display: 'omitted'},
+    });
+    assert.equal((reply.content[0] as {text: string}).text, 'Привет');
+    assert.deepEqual([calls[0].url, calls[0].auth], ['https://api.example/v1/chat/completions', 'Bearer gsk_key']);
+    assert.deepEqual([calls[0].body?.max_completion_tokens, calls[0].body?.reasoning_effort, calls[0].body?.include_reasoning], [100, 'low', false]);
+    assert.deepEqual((calls[0].body?.tools as {function: {name: string}}[])[0].function.name, 't');
+    await client.check('gsk_key', 'm');
+    assert.equal(calls[1].url, 'https://api.example/v1/models');
+    status = 401;
+    await assert.rejects(client.check('gsk_bad', 'm'), (error) => explain(error) === 'Groq не принял ключ. Проверьте его в настройках помощника.');
+    assert.equal(explain(new ProviderError('DeepSeek', 402, '')), 'На счёте DeepSeek закончились средства.');
+    assert.equal(explain(new ProviderError('DeepSeek', null, '')), 'Нет связи с DeepSeek. Проверьте интернет на сервере.');
+  });
+
+  test('ключи по провайдерам, расход по провайдерам, смена провайдера посреди разговора', async () => {
+    const t = await start([{content: [text('Готово.')], stop_reason: 'end_turn', usage}]);
+    try {
+      assert.equal((await t.http('PUT', '/settings', {provider: 'groq', apiKey: KEY})).status, 400, 'ключ Anthropic не подходит Groq');
+      assert.equal((await t.http('PUT', '/settings', {provider: 'yandex', apiKey: 'x'})).status, 400);
+      t.settings.update({keys: {anthropic: KEY, deepseek: `sk-${'d'.repeat(30)}`, groq: null}});
+      const view = await (await t.http('GET', '/settings')).json();
+      assert.deepEqual(view.providers.map((p: {id: string; configured: boolean}) => [p.id, p.configured]), [['anthropic', true], ['deepseek', true], ['groq', false]]);
+      assert.equal(JSON.stringify(view).includes('ddddd'), false, 'ключ наружу не уходит');
+
+      const session = await (await t.http('POST', '/sessions')).json();
+      assert.equal((await t.http('PATCH', `/sessions/${session.id}`, {model: 'openai/gpt-oss-20b'})).status, 200, 'пустой разговор можно перевести');
+      assert.equal((await t.http('POST', `/sessions/${session.id}/message`, {text: 'привет'})).status, 400, 'у Groq нет ключа');
+      assert.equal((await t.http('PATCH', `/sessions/${session.id}`, {model: 'deepseek-flash'})).status, 200);
+      await t.http('POST', `/sessions/${session.id}/message`, {text: 'привет'});
+      for (let i = 0; i < 100; i++) {
+        if ((await (await t.http('GET', `/sessions/${session.id}`)).json()).status !== 'working') break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.equal((await t.http('PATCH', `/sessions/${session.id}`, {model: 'claude-haiku-5-5'})).status, 409);
+      const spent = await (await t.http('GET', '/usage')).json();
+      const deepseek = spent.providers.find((p: {id: string}) => p.id === 'deepseek');
+      assert.ok(deepseek.monthCostUsd > 0);
+      assert.equal(spent.remainingUsd, spent.creditUsd, 'расход DeepSeek не уменьшает кредиты Anthropic');
+      const models = await (await t.http('GET', '/models')).json();
+      assert.ok(models.models.some((m: {id: string; provider: string}) => m.id === 'qwen/qwen3.8-27b' && m.provider === 'groq'));
+      assert.equal('priceKey' in models.models[0], false);
+    } finally {
+      await t.close();
+    }
   });
 });

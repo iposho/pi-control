@@ -7,6 +7,7 @@ import {useApiQuery} from '../../hooks/useApiQuery';
 import type {AppModule} from '../../types/module';
 
 function formatSnapshotInterval(sec: number): string {
+  if (sec <= 0) return 'Автоснимок выключен';
   const mins = Math.max(1, Math.round(sec / 60));
   return `Автоснимок каждые ${mins} мин`;
 }

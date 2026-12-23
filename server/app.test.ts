@@ -12,7 +12,12 @@ import {createServerModules} from './modules/index.ts';
 const serverModules = createServerModules({
   supabaseUrl: 'http://supabase.invalid',
   supabaseAnonKey: 'anon',
-  camera: {snapshotsDir: '/nonexistent', snapshotCommand: '/bin/false'},
+  camera: {
+    snapshotsDir: '/nonexistent',
+    snapshotCommand: '/bin/false',
+    scheduleMinutes: 0,
+    keepSnapshots: 10,
+  },
   dataDir: null,
 });
 import {

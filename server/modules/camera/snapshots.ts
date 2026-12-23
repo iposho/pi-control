@@ -8,6 +8,10 @@ export interface CameraOptions {
   snapshotsDir: string;
   /** Внешний скрипт, который делает снимок с камеры. */
   snapshotCommand: string;
+  /** Интервал снимков по расписанию в минутах; 0 или не задано — расписание выключено. */
+  scheduleMinutes?: number;
+  /** Сколько последних снимков хранить; не задано — старые не удаляются. */
+  keepSnapshots?: number;
 }
 
 export class CameraError extends Error {

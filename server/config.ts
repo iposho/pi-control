@@ -24,6 +24,10 @@ export interface ServerConfig {
     snapshotsDir: string;
     /** Скрипт, который делает снимок с камеры. */
     snapshotCommand: string;
+    /** Интервал снимков по расписанию в минутах; 0 — выключено. */
+    scheduleMinutes: number;
+    /** Сколько последних снимков хранить. */
+    keepSnapshots: number;
   };
 }
 
@@ -45,6 +49,21 @@ function requireValue(env: NodeJS.ProcessEnv, key: string): string {
   const value = env[key]?.trim();
   if (!value) {
     throw new ConfigError(`Не задана переменная окружения ${key}`);
+  }
+  return value;
+}
+
+function readInt(
+  raw: string | undefined,
+  name: string,
+  fallback: number,
+  min: number,
+  max: number
+): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new ConfigError(`${name} должен быть целым числом от ${min} до ${max}`);
   }
   return value;
 }
@@ -85,6 +104,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
         env.CAMERA_SNAPSHOTS_DIR?.trim() || path.join(os.homedir(), 'Pictures', 'Snapshots'),
       snapshotCommand:
         env.CAMERA_SNAPSHOT_COMMAND?.trim() || path.join(os.homedir(), 'bin', 'camera-snapshot'),
+      scheduleMinutes: readInt(env.CAMERA_SCHEDULE_MINUTES, 'CAMERA_SCHEDULE_MINUTES', 15, 0, 1440),
+      keepSnapshots: readInt(env.CAMERA_KEEP_SNAPSHOTS, 'CAMERA_KEEP_SNAPSHOTS', 10, 1, 1000),
     },
   };
 }

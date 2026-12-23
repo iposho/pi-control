@@ -3,6 +3,7 @@ import {Router} from 'express';
 import type {CameraState} from '../../../src/api/client.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
+import {createSnapshotScheduler, pruneSnapshots} from './schedule.ts';
 import {
   CameraError,
   findLatestSnapshot,
@@ -12,8 +13,6 @@ import {
 } from './snapshots.ts';
 import type {CameraOptions, SnapshotFile, SnapshotRunner} from './snapshots.ts';
 
-// Снимки по расписанию пока делает бот: раз в 15 минут в ту же папку.
-const SCHEDULE_INTERVAL_SEC = 15 * 60;
 
 export function createCameraModule(
   options: CameraOptions,
@@ -26,6 +25,28 @@ export function createCameraModule(
       const router = Router();
       // Камера одна: одновременные запросы снимка получают один и тот же кадр.
       let inFlight: Promise<SnapshotFile> | null = null;
+      const capture = (): Promise<SnapshotFile> => {
+        inFlight ??= takeSnapshot(options, run)
+          .then(async (snapshot) => {
+            if (options.keepSnapshots) {
+              await pruneSnapshots(options.snapshotsDir, options.keepSnapshots);
+            }
+            return snapshot;
+          })
+          .finally(() => {
+            inFlight = null;
+          });
+        return inFlight;
+      };
+
+      const scheduleMinutes = options.scheduleMinutes ?? 0;
+      if (scheduleMinutes > 0) {
+        createSnapshotScheduler({
+          snapshotsDir: options.snapshotsDir,
+          intervalMs: scheduleMinutes * 60_000,
+          capture,
+        }).start();
+      }
 
       /** GET /api/v1/camera/state */
       router.get('/state', async (_req, res) => {
@@ -36,7 +57,7 @@ export function createCameraModule(
           capturedAt: latest ? latest.capturedAt.toISOString() : null,
           resolution: '1280 × 720',
           isStreaming: false,
-          snapshotIntervalSec: SCHEDULE_INTERVAL_SEC,
+          snapshotIntervalSec: scheduleMinutes * 60,
         };
         res.json(state);
       });
@@ -59,11 +80,8 @@ export function createCameraModule(
 
       /** POST /api/v1/camera/snapshot — сделать снимок сейчас */
       router.post('/snapshot', async (_req, res) => {
-        inFlight ??= takeSnapshot(options, run).finally(() => {
-          inFlight = null;
-        });
         try {
-          const snapshot = await inFlight;
+          const snapshot = await capture();
           const time = snapshot.capturedAt.toLocaleTimeString('ru-RU', {
             hour: '2-digit',
             minute: '2-digit',

@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {Bot} from 'lucide-react';
-import {api, type AssistantSettingsView, type AssistantUsage} from '../api/client';
+import {api, type AssistantEffort, type AssistantModels, type AssistantSettingsView, type AssistantUsage} from '../api/client';
+import {EFFORT_LABEL} from '../modules/assistant';
 import {useApp} from '../context/AppContext';
 
 const field =
@@ -20,6 +21,7 @@ export const AssistantSettings: React.FC = () => {
   const [steps, setSteps] = useState('');
   const [credit, setCredit] = useState('');
   const [busy, setBusy] = useState(false);
+  const [models, setModels] = useState<AssistantModels | null>(null);
 
   const load = async () => {
     const value = await api.assistant.getSettings();
@@ -28,6 +30,7 @@ export const AssistantSettings: React.FC = () => {
     setSteps(String(value.maxSteps));
     setCredit(String(value.monthlyCreditUsd).replace('.', ','));
     api.assistant.getUsage().then(setUsage).catch(() => {});
+    api.assistant.getModels().then(setModels).catch(() => {});
   };
 
   useEffect(() => {
@@ -54,7 +57,7 @@ export const AssistantSettings: React.FC = () => {
     }
   };
 
-  const model = settings.models.find((item) => item.id === settings.model);
+  const model = models?.models.find((item) => item.id === settings.model);
 
   return (
     <section className="surface-card animate-card-enter rounded-[22px] p-5">
@@ -137,14 +140,14 @@ export const AssistantSettings: React.FC = () => {
         <>
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block text-xs text-slate-500 dark:text-slate-400">
-              Модель
+              Модель для новых разговоров
               <select
                 value={settings.model}
                 disabled={busy}
                 onChange={(event) => void run(() => api.assistant.saveSettings({model: event.target.value}))}
                 className={field}
               >
-                {settings.models.map((item) => (
+                {(models?.models ?? []).map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.title} — {item.input} $ / {item.output} $ за млн токенов
                   </option>
@@ -152,19 +155,31 @@ export const AssistantSettings: React.FC = () => {
               </select>
             </label>
             <label className="block text-xs text-slate-500 dark:text-slate-400">
-              Усердие
+              Глубина рассуждений для новых разговоров
               <select
                 value={settings.effort}
                 disabled={busy}
                 onChange={(event) =>
-                  void run(() => api.assistant.saveSettings({effort: event.target.value as AssistantSettingsView['effort']}))
+                  void run(() => api.assistant.saveSettings({effort: event.target.value as AssistantEffort}))
                 }
                 className={field}
               >
-                <option value="low">Низкое — быстрее и дешевле</option>
-                <option value="medium">Среднее</option>
-                <option value="high">Высокое — тщательнее и дороже</option>
+                {(models?.efforts ?? []).map((effort) => (
+                  <option key={effort} value={effort}>
+                    {EFFORT_LABEL[effort]}
+                  </option>
+                ))}
               </select>
+            </label>
+            <label className="flex min-h-[44px] items-center gap-3 text-sm text-slate-700 sm:col-span-2 dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={settings.showThinking}
+                disabled={busy}
+                onChange={(event) => void run(() => api.assistant.saveSettings({showThinking: event.target.checked}))}
+                className="h-5 w-5 accent-[#0D9488]"
+              />
+              Показывать краткий ход рассуждений модели
             </label>
             <label className="block text-xs text-slate-500 dark:text-slate-400">
               Потолок расхода за месяц, $ (0 — без потолка)
@@ -218,6 +233,47 @@ export const AssistantSettings: React.FC = () => {
             )}
           </div>
 
+          {models && (
+            <div className="mt-5 border-t border-slate-100 pt-4 dark:border-white/[0.06]">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">Тарифы</h3>
+              <table className="mt-2 w-full text-left text-xs tabular-nums text-slate-700 dark:text-slate-200">
+                <thead className="text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th className="py-1.5 font-normal">Модель</th>
+                    <th className="py-1.5 text-right font-normal">Вход</th>
+                    <th className="py-1.5 text-right font-normal">Выход</th>
+                    <th className="py-1.5 text-right font-normal">Из кэша</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {models.models.map((item) => (
+                    <tr key={item.id} className="border-t border-slate-100 dark:border-white/[0.06]">
+                      <td className="py-1.5">{item.title}</td>
+                      <td className="py-1.5 text-right">{usd(item.input)}</td>
+                      <td className="py-1.5 text-right">{usd(item.output)}</td>
+                      <td className="py-1.5 text-right">{usd(item.cacheRead)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                Доллары за миллион токенов.{' '}
+                {models.updatedAt
+                  ? `Обновлены ${new Date(models.updatedAt).toLocaleString('ru-RU')} из открытого справочника цен; обновляются раз в сутки.`
+                  : 'Справочник пока недоступен, показаны встроенные цены.'}{' '}
+                Провайдер сейчас один — Anthropic.
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(api.assistant.refreshPrices)}
+                className={`${button} mt-2 bg-slate-100 text-slate-900 dark:bg-white/[0.06] dark:text-[#EEF2F6]`}
+              >
+                Обновить тарифы сейчас
+              </button>
+            </div>
+          )}
+
           <form
             className="mt-5 border-t border-slate-100 pt-4 dark:border-white/[0.06]"
             onSubmit={(event) => {
@@ -261,7 +317,7 @@ export const AssistantSettings: React.FC = () => {
             </button>
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
               Ключ хранится только на Raspberry Pi и обратно в приложение не передаётся. Вопросы и
-              вывод команд отправляются в Anthropic; модель Opus 5.6 требует хранения данных там 30 дней.
+              вывод команд отправляются в Anthropic.
             </p>
           </form>
         </>

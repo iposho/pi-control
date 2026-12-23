@@ -1,7 +1,6 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {MODELS} from './settings.ts';
-import type {ModelId} from './settings.ts';
+import type {Price} from './prices.ts';
 
 export interface TokenUsage {
   input_tokens?: number | null;
@@ -21,15 +20,13 @@ export interface UsageDay {
 
 const EMPTY: UsageDay = {requests: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0};
 
-/** Оценка стоимости одного ответа по опубликованным ценам модели. */
-export function costOf(model: ModelId, usage: TokenUsage): number {
-  const price = MODELS.find((item) => item.id === model) ?? MODELS[0];
+/** Оценка стоимости одного ответа по цене модели за миллион токенов. */
+export function costOf(price: Price, usage: TokenUsage): number {
   return (
     ((usage.input_tokens ?? 0) * price.input +
       (usage.output_tokens ?? 0) * price.output +
       (usage.cache_read_input_tokens ?? 0) * price.cacheRead +
-      // Запись в кэш стоит на четверть дороже обычного входа.
-      (usage.cache_creation_input_tokens ?? 0) * price.input * 1.25) /
+      (usage.cache_creation_input_tokens ?? 0) * price.cacheWrite) /
     1e6
   );
 }
@@ -59,7 +56,7 @@ export interface UsageSummary {
 }
 
 export interface UsageMeter {
-  record(model: ModelId, usage: TokenUsage): void;
+  record(price: Price, usage: TokenUsage): void;
   monthCostUsd(): number;
   summary(): UsageSummary;
 }
@@ -81,7 +78,7 @@ export function createUsageMeter(filePath: string | null, now: () => Date = () =
       .map(([, day]) => day);
   };
   return {
-    record(model, usage) {
+    record(price, usage) {
       const key = dayKey(now());
       const day = days[key] ?? {...EMPTY};
       days[key] = {
@@ -90,7 +87,7 @@ export function createUsageMeter(filePath: string | null, now: () => Date = () =
         output: day.output + (usage.output_tokens ?? 0),
         cacheRead: day.cacheRead + (usage.cache_read_input_tokens ?? 0),
         cacheWrite: day.cacheWrite + (usage.cache_creation_input_tokens ?? 0),
-        costUsd: day.costUsd + costOf(model, usage),
+        costUsd: day.costUsd + costOf(price, usage),
       };
       if (!filePath) return;
       try {

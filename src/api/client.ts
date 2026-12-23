@@ -151,19 +151,45 @@ export interface BenchmarkResult {
 
 export interface AssistantItem {
   id: string;
-  kind: 'user' | 'assistant' | 'tool' | 'action' | 'note';
+  kind: 'user' | 'assistant' | 'thinking' | 'tool' | 'action' | 'note';
   text: string;
   /** Для действий: ждёт решения, выполнено, отклонено или завершилось ошибкой. */
   state?: 'pending' | 'done' | 'rejected' | 'failed';
   /** Подтвердить может только суперпользователь. */
   superuserOnly?: boolean;
+  /** Имена вложений в сообщении пользователя. */
+  attachments?: string[];
 }
 
-export interface AssistantConversation {
+export type AssistantEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
+export interface AssistantSession {
+  id: string;
+  title: string;
+  model: string;
+  effort: AssistantEffort;
+  updatedAt: string;
   status: 'idle' | 'working' | 'waiting' | 'error';
   items: AssistantItem[];
   error: string | null;
   configured: boolean;
+}
+
+export type AssistantSessionSummary = Pick<AssistantSession, 'id' | 'title' | 'updatedAt' | 'status' | 'model'>;
+
+export interface AssistantAttachment {
+  name: string;
+  mediaType: string;
+  /** Содержимое файла в base64. */
+  data: string;
+}
+
+export interface AssistantModels {
+  /** Цены — доллары за миллион токенов. */
+  models: {id: string; title: string; provider: string; input: number; output: number; cacheRead: number; cacheWrite: number}[];
+  efforts: AssistantEffort[];
+  updatedAt: string | null;
+  source: 'справочник' | 'встроенные';
 }
 
 export interface AssistantUsageDay {
@@ -186,15 +212,17 @@ export interface AssistantUsage {
 }
 
 export interface AssistantSettingsView {
+  provider: string;
   configured: boolean;
   keyHint: string | null;
+  /** Модель и глубина рассуждений для новых разговоров. */
   model: string;
-  effort: 'low' | 'medium' | 'high';
+  effort: AssistantEffort;
+  showThinking: boolean;
   monthlyLimitUsd: number;
   monthlyCreditUsd: number;
   maxSteps: number;
   canEdit: boolean;
-  models: {id: string; title: string; input: number; output: number}[];
 }
 
 export interface SpotifySettings {
@@ -484,18 +512,36 @@ export const api = {
   },
 
   assistant: {
-    async getConversation(): Promise<AssistantConversation> {
-      return request<AssistantConversation>('GET', '/assistant/conversation');
+    async listSessions(): Promise<AssistantSessionSummary[]> {
+      return request<AssistantSessionSummary[]>('GET', '/assistant/sessions');
     },
-    async send(text: string): Promise<AssistantConversation> {
-      return request<AssistantConversation>('POST', '/assistant/message', {text});
+    async createSession(): Promise<AssistantSession> {
+      return request<AssistantSession>('POST', '/assistant/sessions');
+    },
+    async getSession(id: string): Promise<AssistantSession> {
+      return request<AssistantSession>('GET', `/assistant/sessions/${encodeURIComponent(id)}`);
+    },
+    async deleteSession(id: string): Promise<ActionResult> {
+      return request<ActionResult>('DELETE', `/assistant/sessions/${encodeURIComponent(id)}`);
+    },
+    async updateSession(
+      id: string,
+      patch: Partial<Pick<AssistantSession, 'model' | 'effort' | 'title'>>
+    ): Promise<AssistantSession> {
+      return request<AssistantSession>('PATCH', `/assistant/sessions/${encodeURIComponent(id)}`, patch);
+    },
+    async send(id: string, text: string, attachments: AssistantAttachment[] = []): Promise<AssistantSession> {
+      return request<AssistantSession>('POST', `/assistant/sessions/${encodeURIComponent(id)}/message`, {text, attachments});
     },
     /** Решения по предложенным действиям: выполнить или отклонить каждое. */
-    async decide(decisions: {id: string; approve: boolean}[]): Promise<AssistantConversation> {
-      return request<AssistantConversation>('POST', '/assistant/decide', {decisions});
+    async decide(id: string, decisions: {id: string; approve: boolean}[]): Promise<AssistantSession> {
+      return request<AssistantSession>('POST', `/assistant/sessions/${encodeURIComponent(id)}/decide`, {decisions});
     },
-    async reset(): Promise<AssistantConversation> {
-      return request<AssistantConversation>('POST', '/assistant/reset');
+    async getModels(): Promise<AssistantModels> {
+      return request<AssistantModels>('GET', '/assistant/models');
+    },
+    async refreshPrices(): Promise<ActionResult> {
+      return request<ActionResult>('POST', '/assistant/models/refresh');
     },
     async getUsage(): Promise<AssistantUsage> {
       return request<AssistantUsage>('GET', '/assistant/usage');
@@ -505,7 +551,7 @@ export const api = {
     },
     /** Только суперпользователь. Новый ключ сначала проверяется. */
     async saveSettings(
-      patch: Partial<Pick<AssistantSettingsView, 'model' | 'effort' | 'monthlyLimitUsd' | 'monthlyCreditUsd' | 'maxSteps'>> & {
+      patch: Partial<Pick<AssistantSettingsView, 'model' | 'effort' | 'showThinking' | 'monthlyLimitUsd' | 'monthlyCreditUsd' | 'maxSteps'>> & {
         apiKey?: string | null;
       }
     ): Promise<ActionResult> {

@@ -48,6 +48,8 @@ export function createServerModules(
     createAssistantModule({
       settingsFile: config.dataDir ? path.join(config.dataDir, 'assistant.json') : null,
       usageFile: config.dataDir ? path.join(config.dataDir, 'assistant-usage.json') : null,
+      sessionsDir: config.dataDir ? path.join(config.dataDir, 'assistant-sessions') : null,
+      pricesFile: config.dataDir ? path.join(config.dataDir, 'assistant-prices.json') : null,
     }),
     createRealMediaModule(config.dataDir ? path.join(config.dataDir, 'spotify.json') : null),
     createEnergyModule({

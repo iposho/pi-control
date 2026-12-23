@@ -4,6 +4,8 @@ import {describe, test} from 'node:test';
 import {createApp} from '../../app.ts';
 import {createAssistantModule} from './index.ts';
 import type {ModelReply} from './index.ts';
+import {buildContent} from './attachments.ts';
+import {BUILTIN, createPriceBook, parsePrices} from './prices.ts';
 import {createSettingsStore} from './settings.ts';
 import {TOOLS} from './tools.ts';
 import {costOf, createUsageMeter} from './usage.ts';
@@ -32,6 +34,7 @@ async function start(replies: ModelReply[]) {
         usageFile: null,
         settings,
         usage: meter,
+        prices: createPriceBook({filePath: null, fetch: async () => { throw new Error('сеть выключена'); }}),
         client: {
           async send(_key, params) {
             sent.push({messages: structuredClone(params.messages)});
@@ -54,12 +57,18 @@ async function start(replies: ModelReply[]) {
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/assistant`;
-  const http = (method: string, url: string, body?: unknown, token = 'owner') =>
-    fetch(`${base}${url}`, {
+  const ids: Record<string, string> = {};
+  const http = async (method: string, url: string, body?: unknown, token = 'owner'): Promise<Response> => {
+    if (/^\/(message|decide|conversation)$/.test(url)) {
+      ids[token] ??= (await (await http('POST', '/sessions', undefined, token)).json()).id;
+      url = `/sessions/${ids[token]}${url === '/conversation' ? '' : url}`;
+    }
+    return fetch(`${base}${url}`, {
       method,
       headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+  };
   const settled = async (token = 'owner') => {
     for (let i = 0; i < 100; i++) {
       const state = await (await http('GET', '/conversation', undefined, token)).json();
@@ -123,7 +132,7 @@ describe('помощник', () => {
       const report = await (await t.http('GET', '/usage')).json();
       assert.equal(report.creditUsd, 100);
       assert.ok(Math.abs(report.remainingUsd - (100 - report.month.costUsd)) < 1e-9 && report.remainingUsd < 100);
-      assert.ok(Math.abs(t.meter.monthCostUsd() - 2 * costOf('claude-opus-5-6', usage)) < 1e-12);
+      assert.ok(Math.abs(t.meter.monthCostUsd() - 2 * costOf(BUILTIN[0], usage)) < 1e-12);
     } finally {
       await t.close();
     }
@@ -155,7 +164,7 @@ describe('помощник', () => {
     const t = await start([]);
     try {
       t.settings.update({apiKey: KEY, monthlyLimitUsd: 0.001});
-      t.meter.record('claude-opus-5-6', {input_tokens: 1_000_000});
+      t.meter.record(BUILTIN[3], {input_tokens: 1_000_000});
       await t.http('POST', '/message', {text: 'привет'});
       const state = await t.settled();
       assert.equal(state.status, 'idle');
@@ -175,6 +184,72 @@ describe('помощник', () => {
     assert.equal(tool('install_package').describe({name: '-o'}), null);
     assert.equal(tool('container_action').describe({name: 'supabase-db', action: 'stop'}), null);
     assert.equal(tool('clean_disk').describe({mode: 'всё'}), null);
-    assert.equal(costOf('claude-opus-5-6', {input_tokens: 1e6, output_tokens: 1e6}), 24);
+    assert.equal(costOf(BUILTIN[3], {input_tokens: 1e6, output_tokens: 1e6}), 24);
+  });
+
+  test('сессии: у каждого свои, модель меняется, рассуждения видны', async () => {
+    const t = await start([
+      {content: [{type: 'thinking', thinking: 'Думаю над ответом.', signature: 's'} as ModelReply['content'][number], text('Привет!')], stop_reason: 'end_turn', usage},
+    ]);
+    try {
+      t.settings.update({apiKey: KEY});
+      const created = await (await t.http('POST', '/sessions')).json();
+      assert.equal(created.model, 'claude-haiku-5-5', 'по умолчанию — самая дешёвая модель');
+      assert.equal((await t.http('GET', `/sessions/${created.id}`, undefined, 'admin')).status, 404);
+      assert.equal((await t.http('PATCH', `/sessions/${created.id}`, {model: 'gpt-4'})).status, 400);
+      const patched = await (await t.http('PATCH', `/sessions/${created.id}`, {model: 'claude-sonnet-5-6', effort: 'xhigh'})).json();
+      assert.deepEqual([patched.model, patched.effort], ['claude-sonnet-5-6', 'xhigh']);
+      await t.http('POST', `/sessions/${created.id}/message`, {text: 'привет, как дела'});
+      let state;
+      for (let i = 0; i < 100; i++) {
+        state = await (await t.http('GET', `/sessions/${created.id}`)).json();
+        if (state.status !== 'working') break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.deepEqual(state.items.map((item: {kind: string}) => item.kind), ['user', 'thinking', 'assistant']);
+      const list = await (await t.http('GET', '/sessions')).json();
+      assert.deepEqual([list.length, list[0].title], [1, 'привет, как дела']);
+      assert.equal((await t.http('GET', '/sessions', undefined, 'admin').then((r) => r.json())).length, 0);
+      assert.equal((await t.http('DELETE', `/sessions/${created.id}`)).status, 200);
+      const models = await (await t.http('GET', '/models')).json();
+      assert.equal(models.source, 'встроенные');
+      assert.equal(models.models[0].id, 'claude-haiku-5-5');
+    } finally {
+      await t.close();
+    }
+  });
+
+  test('вложения: картинка, PDF, текст; лишнее отклоняется', () => {
+    const b64 = (value: string) => Buffer.from(value).toString('base64');
+    const built = buildContent('что тут?', [
+      {name: 'screen.png', mediaType: 'image/png', data: b64('png')},
+      {name: 'doc.pdf', mediaType: 'application/pdf', data: b64('pdf')},
+      {name: 'app.log', mediaType: '', data: b64('строка журнала')},
+    ]);
+    assert.ok(!('error' in built));
+    assert.deepEqual(built.content.map((block) => block.type), ['image', 'document', 'text', 'text']);
+    assert.match((built.content[2] as {text: string}).text, /Файл «app.log»:[\s\S]*строка журнала/);
+    assert.deepEqual(built.names, ['screen.png', 'doc.pdf', 'app.log']);
+    assert.ok('error' in buildContent('', []));
+    assert.ok('error' in buildContent('x', [{name: 'a.zip', mediaType: 'application/zip', data: b64('zip')}]));
+    assert.ok('error' in buildContent('x', [{name: 'a.png', mediaType: 'image/png', data: 'не base64!'}]));
+    assert.ok('error' in buildContent('x', Array(7).fill({name: 'a.txt', mediaType: 'text/plain', data: b64('a')})));
+    assert.ok(!('error' in buildContent('', [{name: 'a.txt', mediaType: 'text/plain', data: b64('a')}])));
+  });
+
+  test('тарифы из справочника: берутся известные модели, мусор пропускается', async () => {
+    const json = {
+      'claude-haiku-5-5': {input_cost_per_token: 2e-7, output_cost_per_token: 1e-6, cache_read_input_token_cost: 2e-8},
+      'claude-opus-5-6': {input_cost_per_token: 'дорого'},
+      'gpt-x': {input_cost_per_token: 1e-6, output_cost_per_token: 1e-6},
+    };
+    assert.deepEqual(parsePrices(json), {'claude-haiku-5-5': {input: 0.2, output: 1, cacheRead: 0.02, cacheWrite: 0.25}});
+    assert.deepEqual(parsePrices(null), {});
+    const book = createPriceBook({filePath: null, fetch: (async () => Response.json(json)) as typeof fetch});
+    assert.equal(book.get('claude-haiku-5-5').input, 0.1);
+    assert.equal(await book.refresh(), true);
+    assert.equal(book.get('claude-haiku-5-5').input, 0.2);
+    assert.equal(book.get('claude-opus-5-6').input, 4, 'без данных остаётся встроенная цена');
+    assert.equal(book.info().source, 'справочник');
   });
 });

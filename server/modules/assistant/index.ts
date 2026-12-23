@@ -1,11 +1,16 @@
 import Anthropic from '@anthropic-ai/sdk';
 import express, {Router} from 'express';
-import type {AssistantConversation, AssistantItem, AssistantSettingsView} from '../../../src/api/client.ts';
+import type {AssistantItem, AssistantSession, AssistantSettingsView} from '../../../src/api/client.ts';
 import {getUser, requireSuperuser} from '../../auth.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
-import {createSettingsStore, isEffort, isModel, MODELS, validLimit, validSteps} from './settings.ts';
-import type {AssistantSettings, ModelId, SettingsStore} from './settings.ts';
+import {buildContent} from './attachments.ts';
+import {createPriceBook, isModel} from './prices.ts';
+import type {PriceBook} from './prices.ts';
+import {createSessionStore} from './sessions.ts';
+import type {Session, SessionStore} from './sessions.ts';
+import {createSettingsStore, EFFORTS, isEffort, validLimit, validSteps} from './settings.ts';
+import type {AssistantSettings, SettingsStore} from './settings.ts';
 import {realExec, TOOLS} from './tools.ts';
 import type {AssistantTool, Exec} from './tools.ts';
 import {createUsageMeter} from './usage.ts';
@@ -21,11 +26,15 @@ export interface ModelReply {
   usage: TokenUsage;
 }
 
-/** Обращение к модели. В тестах подменяется. */
+/**
+ * Обращение к модели у одного провайдера. Сейчас провайдер один — Anthropic;
+ * другие подключаются своей реализацией этого интерфейса (см. docs/assistant-providers.md).
+ * В тестах подменяется.
+ */
 export interface ModelClient {
   send(apiKey: string, params: Params): Promise<ModelReply>;
   /** Проверка ключа: бесплатный запрос сведений о модели. */
-  check(apiKey: string, model: ModelId): Promise<void>;
+  check(apiKey: string, model: string): Promise<void>;
 }
 
 export const anthropicClient: ModelClient = {
@@ -66,93 +75,90 @@ const API_TOOLS: Anthropic.Beta.BetaTool[] = TOOLS.map((tool) => ({
   input_schema: {type: 'object', properties: tool.properties, required: tool.required},
 }));
 
-interface Pending {
-  itemId: string;
-  toolUseId: string;
-  tool: AssistantTool;
-  input: Record<string, unknown>;
-}
-
-interface Conversation {
-  status: AssistantConversation['status'];
-  messages: MessageParam[];
-  items: AssistantItem[];
-  pending: Pending[];
-  /** Результаты чтения из того же хода: уйдут модели вместе с решениями по действиям. */
-  held: ToolResult[];
-  error: string | null;
-}
-
-const fresh = (): Conversation => ({status: 'idle', messages: [], items: [], pending: [], held: [], error: null});
+// Запасная модель при отказе по соображениям безопасности есть не у всех моделей.
+const WITH_FALLBACK = new Set(['claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-fable-5-2']);
 
 export function createAssistantModule(options: {
   settingsFile: string | null;
   usageFile: string | null;
+  sessionsDir?: string | null;
+  pricesFile?: string | null;
   client?: ModelClient;
   exec?: Exec;
   settings?: SettingsStore;
   usage?: UsageMeter;
+  prices?: PriceBook;
+  sessions?: SessionStore;
 }): ServerModule {
   const settings = options.settings ?? createSettingsStore(options.settingsFile);
   const usage = options.usage ?? createUsageMeter(options.usageFile);
+  const prices = options.prices ?? createPriceBook({filePath: options.pricesFile ?? null});
+  const sessions = options.sessions ?? createSessionStore(options.sessionsDir ?? null);
   const client = options.client ?? anthropicClient;
   const exec = options.exec ?? realExec;
-  const conversations = new Map<string, Conversation>();
   let counter = 0;
   const nextId = () => `i${Date.now().toString(36)}${(counter++).toString(36)}`;
 
-  const view = (conversation: Conversation): AssistantConversation => ({
-    status: conversation.status,
-    items: conversation.items,
-    error: conversation.error,
+  const view = (session: Session): AssistantSession => ({
+    id: session.id,
+    title: session.title,
+    model: session.model,
+    effort: session.effort,
+    updatedAt: session.updatedAt,
+    status: session.status,
+    items: session.items,
+    error: session.error,
     configured: settings.get().apiKey !== null,
   });
 
-  const add = (conversation: Conversation, item: Omit<AssistantItem, 'id'>) => {
+  const add = (session: Session, item: Omit<AssistantItem, 'id'>) => {
     const full = {id: nextId(), ...item};
-    conversation.items.push(full);
+    session.items.push(full);
     return full;
   };
 
   /** Цикл «модель → инструменты → модель», пока модель не закончит или не попросит подтверждения. */
-  async function run(conversation: Conversation): Promise<void> {
+  async function run(session: Session): Promise<void> {
     const current: AssistantSettings = settings.get();
     try {
       for (let step = 0; step < current.maxSteps; step++) {
         if (!current.apiKey) throw new Error('no key');
         if (current.monthlyLimitUsd > 0 && usage.monthCostUsd() >= current.monthlyLimitUsd) {
-          add(conversation, {kind: 'note', text: `Достигнут месячный потолок расхода (${current.monthlyLimitUsd} $). Его можно поднять в настройках помощника.`});
-          conversation.status = 'idle';
+          add(session, {kind: 'note', text: `Достигнут месячный потолок расхода (${current.monthlyLimitUsd} $). Его можно поднять в настройках помощника.`});
+          session.status = 'idle';
           return;
         }
         const reply = await client.send(current.apiKey, {
-          model: current.model,
+          model: session.model,
           max_tokens: 16000,
           system: SYSTEM,
           tools: API_TOOLS,
-          messages: conversation.messages,
-          output_config: {effort: current.effort},
+          messages: session.messages,
+          // Рассуждения у этих моделей включены всегда; настраивается их глубина и показ краткого хода.
+          thinking: {type: 'adaptive', display: current.showThinking ? 'summarized' : 'omitted'},
+          output_config: {effort: session.effort},
           cache_control: {type: 'ephemeral'},
           // Если модель отказывается по соображениям безопасности, запрос повторит запасная.
-          ...(current.model === 'claude-haiku-5-5'
-            ? {}
-            : {betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const}),
+          ...(WITH_FALLBACK.has(session.model)
+            ? {betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const}
+            : {}),
         });
-        usage.record(current.model, reply.usage);
+        usage.record(prices.get(session.model), reply.usage);
         // Ответ возвращается модели целиком, вместе с её служебными блоками.
-        conversation.messages.push({role: 'assistant', content: reply.content as Anthropic.Beta.BetaContentBlockParam[]});
+        session.messages.push({role: 'assistant', content: reply.content as Anthropic.Beta.BetaContentBlockParam[]});
         for (const block of reply.content) {
-          if (block.type === 'text' && block.text.trim()) add(conversation, {kind: 'assistant', text: block.text.trim()});
+          if (block.type === 'thinking' && block.thinking.trim()) add(session, {kind: 'thinking', text: block.thinking.trim()});
+          if (block.type === 'text' && block.text.trim()) add(session, {kind: 'assistant', text: block.text.trim()});
         }
         if (reply.stop_reason === 'pause_turn') continue;
         if (reply.stop_reason === 'refusal') {
-          add(conversation, {kind: 'note', text: 'Модель отказалась отвечать на этот запрос.'});
-          conversation.status = 'idle';
+          add(session, {kind: 'note', text: 'Модель отказалась отвечать на этот запрос.'});
+          session.status = 'idle';
           return;
         }
         if (reply.stop_reason !== 'tool_use') {
-          if (reply.stop_reason === 'max_tokens') add(conversation, {kind: 'note', text: 'Ответ оборван: он оказался слишком длинным.'});
-          conversation.status = 'idle';
+          if (reply.stop_reason === 'max_tokens') add(session, {kind: 'note', text: 'Ответ оборван: он оказался слишком длинным.'});
+          session.status = 'idle';
           return;
         }
 
@@ -164,31 +170,34 @@ export function createAssistantModule(options: {
           if (!tool) {
             results.push({type: 'tool_result', tool_use_id: block.id, content: 'Такого инструмента нет.', is_error: true});
           } else if (!tool.action) {
-            add(conversation, {kind: 'tool', text: tool.description.split('.')[0]});
+            add(session, {kind: 'tool', text: tool.description.split('.')[0]});
             results.push({type: 'tool_result', tool_use_id: block.id, content: await tool.run(input, exec)});
           } else {
             const title = tool.describe(input);
             if (title === null) {
               results.push({type: 'tool_result', tool_use_id: block.id, content: 'Это действие недопустимо: неверные данные или защищённая цель.', is_error: true});
             } else {
-              const item = add(conversation, {kind: 'action', text: title, state: 'pending', superuserOnly: tool.superuserOnly === true});
-              conversation.pending.push({itemId: item.id, toolUseId: block.id, tool, input});
+              const item = add(session, {kind: 'action', text: title, state: 'pending', superuserOnly: tool.superuserOnly === true});
+              session.pending.push({itemId: item.id, toolUseId: block.id, name: tool.name, input});
             }
           }
         }
-        if (conversation.pending.length > 0) {
-          conversation.held = results;
-          conversation.status = 'waiting';
+        if (session.pending.length > 0) {
+          session.held = results;
+          session.status = 'waiting';
           return;
         }
-        conversation.messages.push({role: 'user', content: results});
+        session.messages.push({role: 'user', content: results});
+        sessions.save(session);
       }
-      add(conversation, {kind: 'note', text: 'Остановился: исчерпано число шагов на один вопрос. Напишите «продолжай», если нужно.'});
-      conversation.status = 'idle';
+      add(session, {kind: 'note', text: 'Остановился: исчерпано число шагов на один вопрос. Напишите «продолжай», если нужно.'});
+      session.status = 'idle';
     } catch (error) {
       console.error('[assistant]', error instanceof Error ? error.message : error);
-      conversation.status = 'error';
-      conversation.error = explain(error);
+      session.status = 'error';
+      session.error = explain(error);
+    } finally {
+      sessions.save(session);
     }
   }
 
@@ -197,57 +206,89 @@ export function createAssistantModule(options: {
     title: 'Помощник',
     createRouter() {
       const router = Router();
-      router.use(express.json({limit: '16kb'}));
-      const conversationOf = (id: string) => {
-        if (!conversations.has(id)) conversations.set(id, fresh());
-        return conversations.get(id)!;
+      // Вложения приходят в теле запроса, поэтому предел больше обычного.
+      router.use(express.json({limit: '40mb'}));
+      prices.start();
+
+      const find = (req: express.Request, res: express.Response): Session | null => {
+        const session = sessions.get(getUser(res).id, String(req.params.id));
+        if (!session) sendError(res, 404, 'NOT_FOUND', 'Разговор не найден');
+        return session;
       };
 
-      router.get('/conversation', (_req, res) => {
-        res.json(view(conversationOf(getUser(res).id)));
+      /** GET /sessions — разговоры пользователя, новые первыми */
+      router.get('/sessions', (_req, res) => {
+        res.json(
+          sessions.list(getUser(res).id).map(({id, title, updatedAt, status, model}) => ({id, title, updatedAt, status, model}))
+        );
       });
 
-      router.post('/reset', (_req, res) => {
-        const id = getUser(res).id;
-        if (conversations.get(id)?.status === 'working') {
-          sendError(res, 409, 'BAD_REQUEST', 'Помощник ещё работает, дождитесь ответа');
-          return;
+      router.post('/sessions', (_req, res) => {
+        const current = settings.get();
+        res.status(201).json(view(sessions.create(getUser(res).id, current.model, current.effort)));
+      });
+
+      router.get('/sessions/:id', (req, res) => {
+        const session = find(req, res);
+        if (session) res.json(view(session));
+      });
+
+      router.delete('/sessions/:id', (req, res) => {
+        const session = find(req, res);
+        if (!session) return;
+        if (session.status === 'working') return sendError(res, 409, 'BAD_REQUEST', 'Помощник ещё отвечает в этом разговоре');
+        sessions.remove(session.userId, session.id);
+        res.json({ok: true, message: 'Разговор удалён'});
+      });
+
+      /** PATCH /sessions/:id {model?, effort?, title?} — модель и глубину рассуждений можно менять посреди разговора */
+      router.patch('/sessions/:id', (req, res) => {
+        const session = find(req, res);
+        if (!session) return;
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        if (session.status === 'working' || session.status === 'waiting') {
+          return sendError(res, 409, 'BAD_REQUEST', 'Дождитесь окончания текущего хода');
         }
-        conversations.set(id, fresh());
-        res.json(view(conversationOf(id)));
+        if (body.model !== undefined && !isModel(body.model)) return sendError(res, 400, 'BAD_REQUEST', 'Неизвестная модель');
+        if (body.effort !== undefined && !isEffort(body.effort)) return sendError(res, 400, 'BAD_REQUEST', 'Неизвестная глубина рассуждений');
+        if (body.title !== undefined && (typeof body.title !== 'string' || !body.title.trim() || body.title.length > 80)) {
+          return sendError(res, 400, 'BAD_REQUEST', 'Название — от 1 до 80 символов');
+        }
+        if (isModel(body.model)) session.model = body.model;
+        if (isEffort(body.effort)) session.effort = body.effort;
+        if (typeof body.title === 'string') session.title = body.title.trim();
+        sessions.save(session);
+        res.json(view(session));
       });
 
-      /** POST /message {text} — ответ готовится в фоне, приложение опрашивает /conversation */
-      router.post('/message', (req, res) => {
-        const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
-        const conversation = conversationOf(getUser(res).id);
+      /** POST /sessions/:id/message {text, attachments?} — ответ готовится в фоне, приложение опрашивает разговор */
+      router.post('/sessions/:id/message', (req, res) => {
+        const session = find(req, res);
+        if (!session) return;
         if (!settings.get().apiKey) {
-          sendError(res, 400, 'BAD_REQUEST', 'Сначала задайте ключ Anthropic в настройках помощника');
-          return;
+          return sendError(res, 400, 'BAD_REQUEST', 'Сначала задайте ключ Anthropic в настройках помощника');
         }
-        if (!text || text.length > 4000) {
-          sendError(res, 400, 'BAD_REQUEST', 'Сообщение должно быть от 1 до 4000 символов');
-          return;
+        if (session.status === 'working' || session.status === 'waiting') {
+          return sendError(res, 409, 'BAD_REQUEST', session.status === 'waiting' ? 'Сначала решите, выполнять ли предложенные действия' : 'Помощник ещё отвечает');
         }
-        if (conversation.status === 'working' || conversation.status === 'waiting') {
-          sendError(res, 409, 'BAD_REQUEST', conversation.status === 'waiting' ? 'Сначала решите, выполнять ли предложенные действия' : 'Помощник ещё отвечает');
-          return;
-        }
-        // Длинная переписка стоит дорого: старое отбрасывается целиком, начиная с нового вопроса.
-        if (conversation.messages.length > 80) conversation.messages = [];
-        if (conversation.items.length > 300) conversation.items = conversation.items.slice(-200);
-        conversation.error = null;
-        conversation.status = 'working';
-        conversation.messages.push({role: 'user', content: text});
-        add(conversation, {kind: 'user', text});
-        void run(conversation);
-        res.status(202).json(view(conversation));
+        const built = buildContent(req.body?.text, req.body?.attachments);
+        if ('error' in built) return sendError(res, 400, 'BAD_REQUEST', built.error);
+        if (session.items.length > 400) session.items = session.items.slice(-300);
+        if (session.messages.length === 0) session.title = built.title;
+        session.error = null;
+        session.status = 'working';
+        session.messages.push({role: 'user', content: built.content});
+        add(session, {kind: 'user', text: built.text, attachments: built.names});
+        sessions.save(session);
+        void run(session);
+        res.status(202).json(view(session));
       });
 
-      /** POST /decide {decisions:[{id, approve}]} — решения по всем предложенным действиям сразу */
-      router.post('/decide', (req, res) => {
+      /** POST /sessions/:id/decide {decisions:[{id, approve}]} — решения по всем предложенным действиям сразу */
+      router.post('/sessions/:id/decide', (req, res) => {
         const user = getUser(res);
-        const conversation = conversationOf(user.id);
+        const session = find(req, res);
+        if (!session) return;
         const raw: unknown = req.body?.decisions;
         const decisions = new Map<string, boolean>();
         if (Array.isArray(raw)) {
@@ -255,40 +296,39 @@ export function createAssistantModule(options: {
             if (typeof entry?.id === 'string' && typeof entry.approve === 'boolean') decisions.set(entry.id, entry.approve);
           }
         }
-        if (conversation.status !== 'waiting') {
-          sendError(res, 409, 'BAD_REQUEST', 'Нет действий, ожидающих решения');
-          return;
+        if (session.status !== 'waiting') return sendError(res, 409, 'BAD_REQUEST', 'Нет действий, ожидающих решения');
+        if (session.pending.some((pending) => !decisions.has(pending.itemId))) {
+          return sendError(res, 400, 'BAD_REQUEST', 'Нужно решение по каждому предложенному действию');
         }
-        if (conversation.pending.some((pending) => !decisions.has(pending.itemId))) {
-          sendError(res, 400, 'BAD_REQUEST', 'Нужно решение по каждому предложенному действию');
-          return;
-        }
+        const toolOf = (name: string) => TOOLS.find((tool) => tool.name === name);
         if (
           user.role !== 'superuser' &&
-          conversation.pending.some((pending) => pending.tool.superuserOnly && decisions.get(pending.itemId))
+          session.pending.some((pending) => toolOf(pending.name)?.superuserOnly && decisions.get(pending.itemId))
         ) {
-          sendError(res, 403, 'FORBIDDEN', 'Это действие может подтвердить только суперпользователь');
-          return;
+          return sendError(res, 403, 'FORBIDDEN', 'Это действие может подтвердить только суперпользователь');
         }
-        const pending = conversation.pending;
-        const held = conversation.held;
-        conversation.pending = [];
-        conversation.held = [];
-        conversation.status = 'working';
-        res.status(202).json(view(conversation));
+        const pending = session.pending;
+        const held = session.held;
+        session.pending = [];
+        session.held = [];
+        session.status = 'working';
+        sessions.save(session);
+        res.status(202).json(view(session));
 
         void (async () => {
           const results: ToolResult[] = [...held];
           for (const entry of pending) {
-            const item = conversation.items.find((candidate) => candidate.id === entry.itemId);
-            if (!decisions.get(entry.itemId)) {
+            const item = session.items.find((candidate) => candidate.id === entry.itemId);
+            const tool = toolOf(entry.name);
+            // Данные действия проверяются ещё раз: между предложением и кнопкой сервер мог перезапуститься.
+            if (!decisions.get(entry.itemId) || !tool || tool.describe(entry.input) === null) {
               if (item) item.state = 'rejected';
               results.push({type: 'tool_result', tool_use_id: entry.toolUseId, content: 'Человек отклонил это действие.', is_error: true});
               continue;
             }
-            console.log(`[assistant] ${user.email} подтвердил: ${item?.text ?? entry.tool.name}`);
+            console.log(`[assistant] ${user.email} подтвердил: ${item?.text ?? entry.name}`);
             try {
-              const output = await entry.tool.run(entry.input, exec);
+              const output = await tool.run(entry.input, exec);
               const failed = output.startsWith('Команда завершилась с ошибкой');
               if (item) item.state = failed ? 'failed' : 'done';
               results.push({type: 'tool_result', tool_use_id: entry.toolUseId, content: output, is_error: failed});
@@ -298,8 +338,8 @@ export function createAssistantModule(options: {
               results.push({type: 'tool_result', tool_use_id: entry.toolUseId, content: 'Действие не удалось выполнить.', is_error: true});
             }
           }
-          conversation.messages.push({role: 'user', content: results});
-          await run(conversation);
+          session.messages.push({role: 'user', content: results});
+          await run(session);
         })();
       });
 
@@ -314,19 +354,31 @@ export function createAssistantModule(options: {
         });
       });
 
+      /** GET /models — модели и их тарифы; тарифы обновляются раз в сутки */
+      router.get('/models', (_req, res) => {
+        res.json({models: prices.list(), efforts: EFFORTS, ...prices.info()});
+      });
+
+      /** POST /models/refresh — обновить тарифы сейчас */
+      router.post('/models/refresh', requireSuperuser, async (_req, res) => {
+        if (await prices.refresh()) res.json({ok: true, message: 'Тарифы обновлены'});
+        else sendError(res, 502, 'SERVER', 'Справочник тарифов недоступен, оставлены прежние цены');
+      });
+
       const settingsView = (canEdit: boolean): AssistantSettingsView => {
         const current = settings.get();
         return {
+          provider: current.provider,
           configured: current.apiKey !== null,
           // Сам ключ в приложение не возвращается.
           keyHint: current.apiKey ? `…${current.apiKey.slice(-4)}` : null,
           model: current.model,
           effort: current.effort,
+          showThinking: current.showThinking,
           monthlyLimitUsd: current.monthlyLimitUsd,
           monthlyCreditUsd: current.monthlyCreditUsd,
           maxSteps: current.maxSteps,
           canEdit,
-          models: MODELS.map(({id, title, input, output}) => ({id, title, input, output})),
         };
       };
 
@@ -342,8 +394,12 @@ export function createAssistantModule(options: {
           patch.model = body.model;
         }
         if (body.effort !== undefined) {
-          if (!isEffort(body.effort)) return sendError(res, 400, 'BAD_REQUEST', 'Неизвестный уровень усердия');
+          if (!isEffort(body.effort)) return sendError(res, 400, 'BAD_REQUEST', 'Неизвестная глубина рассуждений');
           patch.effort = body.effort;
+        }
+        if (body.showThinking !== undefined) {
+          if (typeof body.showThinking !== 'boolean') return sendError(res, 400, 'BAD_REQUEST', 'Показ рассуждений — да или нет');
+          patch.showThinking = body.showThinking;
         }
         if (body.monthlyLimitUsd !== undefined) {
           if (!validLimit(body.monthlyLimitUsd)) return sendError(res, 400, 'BAD_REQUEST', 'Потолок расхода — от 0 до 1000 $');

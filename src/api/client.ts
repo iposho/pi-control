@@ -1,24 +1,16 @@
 /**
  * Слой данных Pi Control.
  * Сигнатуры и структуры данных приведены к реальному ответу сервера `/api/v1/<module>/...`.
- * В текущей версии внутри используются подставные данные с имитацией сетевой задержки и дрейфа.
+ * `system.getStatus()` ходит на настоящий сервер; остальные методы пока отдают
+ * подставные данные с имитацией сетевой задержки и дрейфа.
  */
 
-export type ApiErrorCode =
-  | 'OFFLINE'
-  | 'NETWORK'
-  | 'SERVER'
-  | 'UNAUTHORIZED'
-  | 'FORBIDDEN';
+import {ApiError} from './errors';
+import type {ApiErrorCode} from './errors';
+import {request} from './http';
 
-export class ApiError extends Error {
-  code: ApiErrorCode;
-  constructor(message: string, code: ApiErrorCode = 'NETWORK') {
-    super(message);
-    this.name = 'ApiError';
-    this.code = code;
-  }
-}
+export {ApiError} from './errors';
+export type {ApiErrorCode} from './errors';
 
 export interface SystemStatus {
   online: boolean;
@@ -34,8 +26,8 @@ export interface SystemStatus {
   uptimeSeconds: number | null;
   ipAddress: string;
   kernelVersion: string;
-  botVersion: string;
-  botUptimeSeconds: number;
+  appVersion: string;
+  appUptimeSeconds: number;
   updatedAt: string;
 }
 
@@ -193,6 +185,20 @@ function evaluateAirQuality(
   return {level: 'good', label: 'Отличное'};
 }
 
+/** Отладочная ошибка из раздела «Отладка» в настройках. */
+function throwForcedDebugError(): void {
+  switch (debugConfig.forcedError) {
+    case 'UNAUTHORIZED':
+      throw new ApiError('Требуется повторная авторизация', 'UNAUTHORIZED');
+    case 'FORBIDDEN':
+      throw new ApiError('У текущего токена нет прав на эту операцию', 'FORBIDDEN');
+    case 'SERVER':
+      throw new ApiError('Внутренняя ошибка сервера (500)', 'SERVER');
+    case 'NETWORK':
+      throw new ApiError('Сервер не ответил вовремя', 'NETWORK');
+  }
+}
+
 // Имитация сетевого запроса (300–780 мс) + проверка офлайна и отладочных ошибок
 async function simulateRequest<T>(
   _endpoint: string,
@@ -210,18 +216,7 @@ async function simulateRequest<T>(
   const delay = Math.floor(minDelay + Math.random() * (maxDelay - minDelay));
   await new Promise((resolve) => setTimeout(resolve, delay));
 
-  if (debugConfig.forcedError) {
-    switch (debugConfig.forcedError) {
-      case 'UNAUTHORIZED':
-        throw new ApiError('Требуется повторная авторизация', 'UNAUTHORIZED');
-      case 'FORBIDDEN':
-        throw new ApiError('У текущего токена нет прав на эту операцию', 'FORBIDDEN');
-      case 'SERVER':
-        throw new ApiError('Внутренняя ошибка сервера (500)', 'SERVER');
-      case 'NETWORK':
-        throw new ApiError('Сервер не ответил вовремя', 'NETWORK');
-    }
-  }
+  throwForcedDebugError();
 
   return handler();
 }
@@ -236,8 +231,8 @@ const serverState = {
   diskUsedGb: 46.8,
   diskTotalGb: 128.0,
   uptimeSeconds: 14 * 86400 + 7 * 3600 + 23 * 60,
-  botVersion: '1.4.2',
-  botUptimeSeconds: 4 * 86400 + 11 * 3600 + 18 * 60,
+  appVersion: '1.4.2',
+  appUptimeSeconds: 4 * 86400 + 11 * 3600 + 18 * 60,
   lastTickMs: Date.now(),
 
   sensors: [
@@ -449,7 +444,7 @@ function resolveJob(job: InternalJob): JobInfo {
     job.finishedAt = new Date().toISOString();
     if (job.kind === 'reboot') {
       serverState.uptimeSeconds = 14;
-      serverState.botUptimeSeconds = 6;
+      serverState.appUptimeSeconds = 6;
       serverState.lastTickMs = Date.now();
       serverState.cpuLoad = 19;
       job.finalMessage = 'Сервер успешно перезагружен и снова в сети.';
@@ -582,7 +577,7 @@ function advanceServerClock() {
   const elapsedSec = Math.floor((now - serverState.lastTickMs) / 1000);
   if (elapsedSec > 0) {
     serverState.uptimeSeconds += elapsedSec;
-    serverState.botUptimeSeconds += elapsedSec;
+    serverState.appUptimeSeconds += elapsedSec;
     serverState.lastTickMs = now;
   }
 }
@@ -668,36 +663,9 @@ export const api = {
   system: {
     /** GET /api/v1/system/status */
     async getStatus(): Promise<SystemStatus> {
-      return simulateRequest('/api/v1/system/status', () => {
-        advanceServerClock();
-        serverState.cpuLoad = drift(serverState.cpuLoad, 6, 9, 82, 0);
-        const targetTemp = 45 + serverState.cpuLoad * 0.28;
-        serverState.cpuTemp = drift((serverState.cpuTemp * 2 + targetTemp) / 3, 1.1, 41, 78, 1);
-        serverState.memoryUsedGb = drift(serverState.memoryUsedGb, 0.12, 2.2, 6.8, 2);
-
-        return {
-          online: true,
-          hostname: 'pi4-home.local',
-          cpuLoad: serverState.cpuLoad,
-          cpuTemp: debugConfig.nullCpuTemp ? null : serverState.cpuTemp,
-          memoryUsedGb: serverState.memoryUsedGb,
-          memoryTotalGb: serverState.memoryTotalGb,
-          memoryPercent: Math.round(
-            (serverState.memoryUsedGb / serverState.memoryTotalGb) * 100
-          ),
-          diskUsedGb: serverState.diskUsedGb,
-          diskTotalGb: serverState.diskTotalGb,
-          diskPercent: Math.round(
-            (serverState.diskUsedGb / serverState.diskTotalGb) * 100
-          ),
-          uptimeSeconds: serverState.uptimeSeconds,
-          ipAddress: '192.168.1.42',
-          kernelVersion: 'Linux 6.6.51-v8+',
-          botVersion: serverState.botVersion,
-          botUptimeSeconds: serverState.botUptimeSeconds,
-          updatedAt: new Date().toISOString(),
-        };
-      });
+      throwForcedDebugError();
+      const status = await request<SystemStatus>('GET', '/system/status');
+      return debugConfig.nullCpuTemp ? {...status, cpuTemp: null} : status;
     },
 
     /** GET /api/v1/system/history */

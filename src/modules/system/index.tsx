@@ -660,8 +660,8 @@ const SystemScreen: React.FC = () => {
               {label: 'IP-адрес', value: s.ipAddress, mono: true},
               {label: 'Имя хоста', value: s.hostname, mono: true},
               {label: 'Ядро', value: s.kernelVersion, mono: true},
-              {label: 'Версия бота', value: `v${s.botVersion}`, mono: true},
-              {label: 'Аптайм бота', value: formatUptime(s.botUptimeSeconds), mono: true},
+              {label: 'Версия приложения', value: `v${s.appVersion}`, mono: true},
+              {label: 'Аптайм приложения', value: formatUptime(s.appUptimeSeconds), mono: true},
             ].map((row) => (
               <div key={row.label} className="flex items-center justify-between gap-4 py-3">
                 <dt className="text-slate-500 dark:text-slate-400">{row.label}</dt>

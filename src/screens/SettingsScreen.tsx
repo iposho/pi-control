@@ -1,10 +1,12 @@
 import React, {useState} from 'react';
+import {useAuth} from '../context/AuthContext';
 import {
   Bell,
   Bug,
   ChevronDown,
   ChevronUp,
   Clock,
+  LogOut,
   Monitor,
   Moon,
   Smartphone,
@@ -127,6 +129,8 @@ export const SettingsScreen: React.FC = () => {
     triggerGlobalRefresh,
   } = useApp();
 
+  const {state: authState, signOut} = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
   const [debugState, setDebugState] = useState<DebugConfig>(() => api.debug.getConfig());
 
@@ -267,6 +271,33 @@ export const SettingsScreen: React.FC = () => {
           <PWAInstallButton />
         </div>
       </section>
+
+      {/* Учётная запись */}
+      {authState.status === 'signedIn' && (
+        <section className="surface-card animate-card-enter rounded-[22px] p-5">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">
+            Учётная запись
+          </h2>
+          <p className="mt-1 truncate text-sm text-slate-600 dark:text-slate-300">
+            {authState.user.email}
+          </p>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            {authState.user.role === 'superuser' ? 'Суперпользователь' : 'Администратор'}
+          </p>
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={() => {
+              setSigningOut(true);
+              void signOut();
+            }}
+            className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[14px] bg-slate-100 px-4 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-200/80 disabled:opacity-50 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+          >
+            <LogOut className="h-4 w-4" />
+            Выйти
+          </button>
+        </section>
+      )}
 
       {/* Скрытый раздел «Отладка» для проверки ошибок и пустых состояний API */}
       <section className="pt-2">

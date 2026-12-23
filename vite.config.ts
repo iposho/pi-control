@@ -55,6 +55,8 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          // Адреса API никогда не подменяются страницей приложения из кэша.
+          navigateFallbackDenylist: [/^\/api\//],
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
           runtimeCaching: [
             {
@@ -121,6 +123,8 @@ export default defineConfig(() => {
       },
     },
     server: {
+      // В режиме разработки запросы к API уходят на локальный сервер (npm run server).
+      proxy: {'/api': 'http://127.0.0.1:5060'},
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },

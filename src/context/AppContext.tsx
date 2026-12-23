@@ -132,6 +132,7 @@ interface AppContextValue {
   dismissToast: (id: string) => void;
   isOnline: boolean;
   sessionExpired: boolean;
+  clearSessionExpired: () => void;
   handleApiError: (err: unknown, options?: {silentForbidden?: boolean}) => string;
   lastUpdatedAt: number | null;
   markUpdated: () => void;
@@ -281,6 +282,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     [showToast]
   );
 
+  const clearSessionExpired = useCallback(() => setSessionExpired(false), []);
+
   const markUpdated = useCallback(() => {
     setLastUpdatedAt(Date.now());
   }, []);
@@ -309,6 +312,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       dismissToast,
       isOnline,
       sessionExpired,
+      clearSessionExpired,
       handleApiError,
       lastUpdatedAt,
       markUpdated,
@@ -331,6 +335,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       dismissToast,
       isOnline,
       sessionExpired,
+      clearSessionExpired,
       handleApiError,
       lastUpdatedAt,
       markUpdated,

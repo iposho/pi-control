@@ -123,9 +123,12 @@ export function useApiQuery<T>(
       } catch (err) {
         if (!mountedRef.current) return;
         const message = handleApiError(err, {silentForbidden: silent});
-        const isOfflineError = err instanceof ApiError && err.code === 'OFFLINE';
+        // Сбой сети или сервера не стирает уже показанные данные: они помечаются устаревшими.
+        const isTransientError =
+          err instanceof ApiError &&
+          (err.code === 'OFFLINE' || err.code === 'NETWORK' || err.code === 'SERVER');
 
-        if (isOfflineError) {
+        if (isTransientError) {
           const fallback = readPersistentCache<T>(cacheKey);
           if (fallback) {
             setDataState(fallback.data);

@@ -3,56 +3,25 @@ import {
   ChevronLeft,
   ClipboardList,
   LayoutGrid,
-  Lock,
   MoreHorizontal,
   Settings,
   WifiOff,
 } from 'lucide-react';
-import {formatTimeShort} from './api/client';
+import {api, formatTimeShort} from './api/client';
 import {ToastContainer} from './components/States';
 import {AppProvider, useApp} from './context/AppContext';
+import {AuthProvider, useAuth} from './context/AuthContext';
+import {clearQueryCache} from './hooks/useApiQuery';
 import {modules} from './modules';
 import {HomeScreen} from './screens/HomeScreen';
+import {LoginScreen} from './screens/LoginScreen';
 import {LogScreen} from './screens/LogScreen';
 import {MoreScreen} from './screens/MoreScreen';
 import {SettingsScreen} from './screens/SettingsScreen';
 
-const SessionExpiredScreen: React.FC = () => (
-  <div className="flex min-h-dvh flex-col items-center justify-center bg-[#F2F5F8] px-6 text-center text-[#0F172A] pt-safe pb-safe dark:bg-[#0B0F14] dark:text-[#EEF2F6]">
-    <div className="surface-card animate-card-enter w-full max-w-sm rounded-[24px] p-6">
-      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[18px] bg-amber-500/12 text-amber-600 dark:text-amber-400">
-        <Lock className="h-6 w-6" />
-      </div>
-      <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-900 dark:text-[#EEF2F6]">
-        Сессия истекла
-      </h1>
-      <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-        Токен доступа к домашнему серверу больше недействителен. Войдите снова, чтобы
-        продолжить управление Raspberry Pi.
-      </p>
-      <button
-        type="button"
-        onClick={() => {}}
-        className="mt-6 min-h-[50px] w-full rounded-[14px] bg-[#0D9488] px-5 text-[15px] font-semibold text-white transition-transform active:scale-[0.98] dark:bg-[#14B8A6] dark:text-[#071513]"
-      >
-        Войти
-      </button>
-    </div>
-  </div>
-);
-
 const AppShell: React.FC = () => {
-  const {currentRoute, navigateTo, isOnline, sessionExpired, lastUpdatedAt, actionLog} =
-    useApp();
-
-  if (sessionExpired) {
-    return (
-      <>
-        <ToastContainer />
-        <SessionExpiredScreen />
-      </>
-    );
-  }
+  const {currentRoute, navigateTo, isOnline, lastUpdatedAt, actionLog} = useApp();
+  const {state: authState} = useAuth();
 
   // Динамическое распределение модулей из реестра для нижней мобильной панели
   const maxDirectMobileModules = modules.length > 4 ? 3 : modules.length;
@@ -209,8 +178,8 @@ const AppShell: React.FC = () => {
             </nav>
           </div>
 
-          <div className="px-3 text-xs text-slate-400 dark:text-slate-500">
-            pi4-home.local · 192.168.1.42
+          <div className="truncate px-3 text-xs text-slate-400 dark:text-slate-500">
+            {authState.status === 'signedIn' ? authState.user.email : ''}
           </div>
         </aside>
 
@@ -341,10 +310,48 @@ const AppShell: React.FC = () => {
   );
 };
 
+const Splash: React.FC = () => (
+  <div
+    role="status"
+    aria-label="Загрузка"
+    className="flex min-h-dvh items-center justify-center bg-[#F2F5F8] dark:bg-[#0B0F14]"
+  >
+    <img src="/icon.svg" alt="" className="h-14 w-14 animate-pulse rounded-[16px]" />
+  </div>
+);
+
+/** Показывает приложение только вошедшему пользователю. */
+const AuthGate: React.FC = () => {
+  const {state, expire} = useAuth();
+  const {sessionExpired, clearSessionExpired} = useApp();
+
+  // Сервер ответил 401 и обновить сессию не удалось — возвращаемся на экран входа.
+  React.useEffect(() => {
+    if (sessionExpired && state.status === 'signedIn') {
+      expire();
+    }
+    if (sessionExpired && state.status !== 'signedIn') {
+      clearSessionExpired();
+    }
+  }, [sessionExpired, state.status, expire, clearSessionExpired]);
+
+  if (state.status === 'loading') return <Splash />;
+  if (state.status === 'signedOut' || sessionExpired) return <LoginScreen />;
+  return <AppShell />;
+};
+
+/** При выходе стираются сохранённые данные и отладочные ошибки. */
+function forgetSessionData(): void {
+  clearQueryCache();
+  api.debug.setConfig({forcedError: null});
+}
+
 export default function App() {
   return (
     <AppProvider>
-      <AppShell />
+      <AuthProvider onSignedOut={forgetSessionData}>
+        <AuthGate />
+      </AuthProvider>
     </AppProvider>
   );
 }

@@ -1,20 +1,32 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Pi Control
 
-# Run and deploy your AI Studio app
+Мобильный PWA-пульт управления домашним сервером на Raspberry Pi 4. Прототип: данные подставные, сервер не нужен.
 
-This contains everything you need to run your app locally.
+Исходник собран в Google AI Studio: https://ai.studio/apps/abab348c-1a3a-42d8-a04d-ec4b56195198
 
-View your app in AI Studio: https://ai.studio/apps/abab348c-1a3a-42d8-a04d-ec4b56195198
+## Запуск
 
-## Run Locally
+Нужен Node.js 22 или новее.
 
-**Prerequisites:**  Node.js
+```bash
+npm install
+npm run dev
+```
 
+Приложение откроется на порту 3000.
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## Команды
+
+| Команда | Что делает |
+| --- | --- |
+| `npm run dev` | Сервер разработки |
+| `npm run build` | Сборка в `dist/` |
+| `npm run preview` | Просмотр собранной версии |
+| `npm run lint` | Проверка типов (`tsc --noEmit`) |
+
+## Структура
+
+- `src/modules/<id>/` — модули приложения; список в `src/modules/index.ts`.
+- `src/api/client.ts` — единственный слой данных. Сейчас внутри подставные данные; у каждого метода указан будущий адрес `/api/v1/...`.
+- `src/components/ConfirmAction.tsx` — подтверждение опасных действий.
+- `src/context/AppContext.tsx` — настройки, журнал действий, уведомления, навигация.

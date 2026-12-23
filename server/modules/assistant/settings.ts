@@ -17,6 +17,8 @@ export interface AssistantSettings {
   effort: Effort;
   /** Потолок расхода за календарный месяц, доллары. 0 — без потолка. */
   monthlyLimitUsd: number;
+  /** Сколько кредитов на API приходит в месяц (например, по подписке). 0 — остаток не считается. */
+  monthlyCreditUsd: number;
   /** Сколько обращений к модели помощник может сделать на один вопрос. */
   maxSteps: number;
 }
@@ -26,6 +28,7 @@ export const DEFAULTS: AssistantSettings = {
   model: 'claude-opus-5-6',
   effort: 'medium',
   monthlyLimitUsd: 10,
+  monthlyCreditUsd: 100,
   maxSteps: 12,
 };
 
@@ -50,6 +53,7 @@ export function createSettingsStore(filePath: string | null): SettingsStore {
         model: isModel(stored.model) ? stored.model : DEFAULTS.model,
         effort: isEffort(stored.effort) ? stored.effort : DEFAULTS.effort,
         monthlyLimitUsd: validLimit(stored.monthlyLimitUsd) ? stored.monthlyLimitUsd : DEFAULTS.monthlyLimitUsd,
+        monthlyCreditUsd: validLimit(stored.monthlyCreditUsd) ? stored.monthlyCreditUsd : DEFAULTS.monthlyCreditUsd,
         maxSteps: validSteps(stored.maxSteps) ? stored.maxSteps : DEFAULTS.maxSteps,
       };
     } catch {

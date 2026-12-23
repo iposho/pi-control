@@ -18,6 +18,7 @@ export const AssistantSettings: React.FC = () => {
   const [apiKey, setApiKey] = useState('');
   const [limit, setLimit] = useState('');
   const [steps, setSteps] = useState('');
+  const [credit, setCredit] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
@@ -25,6 +26,8 @@ export const AssistantSettings: React.FC = () => {
     setSettings(value);
     setLimit(String(value.monthlyLimitUsd).replace('.', ','));
     setSteps(String(value.maxSteps));
+    setCredit(String(value.monthlyCreditUsd).replace('.', ','));
+    api.assistant.getUsage().then(setUsage).catch(() => {});
   };
 
   useEffect(() => {
@@ -66,32 +69,64 @@ export const AssistantSettings: React.FC = () => {
       </p>
 
       {usage && (
-        <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
+        <div className="mt-4 space-y-4">
+          <div>
+            <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Остаток</h3>
+            {usage.remainingUsd === null ? (
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Кредиты на месяц не заданы.</p>
+            ) : (
+              <>
+                <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900 dark:text-[#EEF2F6]">
+                  {usd(usage.remainingUsd)}
+                  <span className="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">
+                    из {usd(usage.creditUsd)} на этот месяц
+                  </span>
+                </p>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/[0.08]">
+                  <div
+                    className="h-full rounded-full bg-[#0D9488] dark:bg-[#14B8A6]"
+                    style={{width: `${Math.round((usage.remainingUsd / usage.creditUsd) * 100)}%`}}
+                  />
+                </div>
+              </>
+            )}
+          </div>
           {(
             [
-              ['Сегодня', usage.today],
-              ['За месяц', usage.month],
-              ['Всего', usage.total],
+              ['Расходы', (day: AssistantUsage['today']) => usd(day.costUsd)],
+              ['Использование', (day: AssistantUsage['today']) => `${day.requests} обращений`],
             ] as const
-          ).map(([label, day]) => (
-            <div key={label}>
-              <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
-              <dd className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900 dark:text-[#EEF2F6]">
-                {usd(day.costUsd)}
-              </dd>
-              <dd className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                {day.requests} обращений
-                <br />
-                {tokens(day.input + day.cacheRead + day.cacheWrite)} токенов на вход
-                <br />
-                {tokens(day.output)} на выход
-              </dd>
+          ).map(([title, main]) => (
+            <div key={title}>
+              <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{title}</h3>
+              <dl className="mt-1 grid grid-cols-3 gap-3 text-sm">
+                {(
+                  [
+                    ['Сегодня', usage.today],
+                    ['За месяц', usage.month],
+                    ['Всего', usage.total],
+                  ] as const
+                ).map(([label, day]) => (
+                  <div key={label}>
+                    <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+                    <dd className="mt-0.5 font-semibold tabular-nums text-slate-900 dark:text-[#EEF2F6]">{main(day)}</dd>
+                    {title === 'Использование' && (
+                      <dd className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                        {tokens(day.input + day.cacheRead + day.cacheWrite)} токенов на вход
+                        <br />
+                        {tokens(day.output)} на выход
+                      </dd>
+                    )}
+                  </div>
+                ))}
+              </dl>
             </div>
           ))}
-        </dl>
+        </div>
       )}
       <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-        Стоимость — оценка по опубликованным ценам модели; точный счёт — в консоли Anthropic.
+        Расходы и остаток — расчёт по обращениям из этого приложения и опубликованным ценам. Если тем же
+        счётом пользуется что-то ещё, настоящий остаток меньше; точные цифры — в консоли Anthropic.
       </p>
 
       {!settings.canEdit ? (
@@ -136,6 +171,10 @@ export const AssistantSettings: React.FC = () => {
               <input inputMode="decimal" value={limit} onChange={(event) => setLimit(event.target.value)} className={field} />
             </label>
             <label className="block text-xs text-slate-500 dark:text-slate-400">
+              Кредиты на API в месяц, $ (0 — не считать остаток)
+              <input inputMode="decimal" value={credit} onChange={(event) => setCredit(event.target.value)} className={field} />
+            </label>
+            <label className="block text-xs text-slate-500 dark:text-slate-400">
               Шагов на один вопрос (1–30)
               <input inputMode="numeric" value={steps} onChange={(event) => setSteps(event.target.value)} className={field} />
             </label>
@@ -148,6 +187,7 @@ export const AssistantSettings: React.FC = () => {
                 void run(() =>
                   api.assistant.saveSettings({
                     monthlyLimitUsd: Number(limit.replace(',', '.')),
+                    monthlyCreditUsd: Number(credit.replace(',', '.')),
                     maxSteps: Number(steps),
                   })
                 )

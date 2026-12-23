@@ -180,6 +180,9 @@ export interface AssistantUsage {
   month: AssistantUsageDay;
   total: AssistantUsageDay;
   days: ({date: string} & AssistantUsageDay)[];
+  /** Кредиты на месяц и расчётный остаток; null — кредиты не заданы. */
+  creditUsd: number;
+  remainingUsd: number | null;
 }
 
 export interface AssistantSettingsView {
@@ -188,6 +191,7 @@ export interface AssistantSettingsView {
   model: string;
   effort: 'low' | 'medium' | 'high';
   monthlyLimitUsd: number;
+  monthlyCreditUsd: number;
   maxSteps: number;
   canEdit: boolean;
   models: {id: string; title: string; input: number; output: number}[];
@@ -501,7 +505,7 @@ export const api = {
     },
     /** Только суперпользователь. Новый ключ сначала проверяется. */
     async saveSettings(
-      patch: Partial<Pick<AssistantSettingsView, 'model' | 'effort' | 'monthlyLimitUsd' | 'maxSteps'>> & {
+      patch: Partial<Pick<AssistantSettingsView, 'model' | 'effort' | 'monthlyLimitUsd' | 'monthlyCreditUsd' | 'maxSteps'>> & {
         apiKey?: string | null;
       }
     ): Promise<ActionResult> {

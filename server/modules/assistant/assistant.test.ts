@@ -120,6 +120,9 @@ describe('помощник', () => {
       const last = t.sent[1].messages.at(-1) as {content: {tool_use_id: string}[]};
       assert.deepEqual(last.content.map((block) => block.tool_use_id), ['t1', 't2']);
       assert.equal(t.meter.summary().month.requests, 2);
+      const report = await (await t.http('GET', '/usage')).json();
+      assert.equal(report.creditUsd, 100);
+      assert.ok(Math.abs(report.remainingUsd - (100 - report.month.costUsd)) < 1e-9 && report.remainingUsd < 100);
       assert.ok(Math.abs(t.meter.monthCostUsd() - 2 * costOf('claude-opus-5-6', usage)) < 1e-12);
     } finally {
       await t.close();

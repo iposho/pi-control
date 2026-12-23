@@ -304,7 +304,14 @@ export function createAssistantModule(options: {
       });
 
       router.get('/usage', (_req, res) => {
-        res.json(usage.summary());
+        const credit = settings.get().monthlyCreditUsd;
+        const summary = usage.summary();
+        // Остаток — расчёт по учёту этого приложения: баланс у Anthropic ключ узнать не позволяет.
+        res.json({
+          ...summary,
+          creditUsd: credit,
+          remainingUsd: credit > 0 ? Math.max(0, credit - summary.month.costUsd) : null,
+        });
       });
 
       const settingsView = (canEdit: boolean): AssistantSettingsView => {
@@ -316,6 +323,7 @@ export function createAssistantModule(options: {
           model: current.model,
           effort: current.effort,
           monthlyLimitUsd: current.monthlyLimitUsd,
+          monthlyCreditUsd: current.monthlyCreditUsd,
           maxSteps: current.maxSteps,
           canEdit,
           models: MODELS.map(({id, title, input, output}) => ({id, title, input, output})),
@@ -340,6 +348,10 @@ export function createAssistantModule(options: {
         if (body.monthlyLimitUsd !== undefined) {
           if (!validLimit(body.monthlyLimitUsd)) return sendError(res, 400, 'BAD_REQUEST', 'Потолок расхода — от 0 до 1000 $');
           patch.monthlyLimitUsd = body.monthlyLimitUsd;
+        }
+        if (body.monthlyCreditUsd !== undefined) {
+          if (!validLimit(body.monthlyCreditUsd)) return sendError(res, 400, 'BAD_REQUEST', 'Кредиты в месяц — от 0 до 1000 $');
+          patch.monthlyCreditUsd = body.monthlyCreditUsd;
         }
         if (body.maxSteps !== undefined) {
           if (!validSteps(body.maxSteps)) return sendError(res, 400, 'BAD_REQUEST', 'Число шагов — от 1 до 30');

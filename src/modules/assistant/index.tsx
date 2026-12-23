@@ -26,7 +26,8 @@ const AssistantWidget: React.FC = () => {
       </p>
       {usage && (
         <p className="mt-2 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-          За месяц: {usd(usage.month.costUsd)} · {usage.month.requests} обращений к модели
+          За месяц: {usd(usage.month.costUsd)} · {usage.month.requests} обращений
+          {usage.remainingUsd !== null && ` · остаток ${usd(usage.remainingUsd)}`}
         </p>
       )}
     </div>
@@ -134,7 +135,7 @@ const AssistantScreen: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 tabular-nums dark:text-slate-400">
         <span>
           {usage
-            ? `Сегодня ${usd(usage.today.costUsd)} · за месяц ${usd(usage.month.costUsd)} · ${usage.month.requests} обращений`
+            ? `Сегодня ${usd(usage.today.costUsd)} · за месяц ${usd(usage.month.costUsd)} · ${usage.month.requests} обращений${usage.remainingUsd === null ? '' : ` · остаток ${usd(usage.remainingUsd)}`}`
             : ' '}
         </span>
         {state.items.length > 0 && (

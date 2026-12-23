@@ -45,7 +45,11 @@ export function createApp(options: AppOptions): Express {
 
   /** GET /api/v1/modules — модули, доступные на сервере. */
   api.get('/modules', (_req, res) => {
-    res.json(options.modules.map((module) => ({id: module.id, title: module.title})));
+    res.json(
+      options.modules
+        .filter((module) => !module.internal)
+        .map((module) => ({id: module.id, title: module.title}))
+    );
   });
 
   for (const module of options.modules) {

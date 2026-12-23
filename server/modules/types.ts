@@ -7,5 +7,7 @@ import type {Router} from 'express';
 export interface ServerModule {
   id: string;
   title: string;
+  /** Служебный модуль: в списке `/api/v1/modules` не показывается. */
+  internal?: boolean;
   createRouter: () => Router;
 }

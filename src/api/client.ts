@@ -1,9 +1,6 @@
 /**
- * Слой данных Pi Control.
- * Сигнатуры и структуры данных приведены к реальному ответу сервера `/api/v1/<module>/...`.
- * `system.getStatus()`, разделы `docker` (чтение), `climate`, `camera` и `media` ходят на настоящий сервер;
- * история нагрузки и действия раздела «Система» пока отдают
- * подставные данные с имитацией сетевой задержки и дрейфа.
+ * Слой данных Pi Control: все методы ходят на сервер `/api/v1/<module>/...`.
+ * Отладочные переключатели из настроек подменяют ответы только для проверки экранов.
  */
 
 import {ApiError} from './errors';
@@ -144,36 +141,6 @@ function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val));
 }
 
-function drift(val: number, delta: number, min: number, max: number, decimals = 1): number {
-  const next = clamp(val + (Math.random() * 2 - 1) * delta, min, max);
-  const factor = Math.pow(10, decimals);
-  return Math.round(next * factor) / factor;
-}
-
-function formatHHMM(date: Date): string {
-  return date.toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'});
-}
-
-function evaluateAirQuality(
-  co2: number | null,
-  pm25: number | null
-): {level: AirQualityLevel; label: string} | null {
-  if (co2 === null && pm25 === null) {
-    return null;
-  }
-  const co2Poor = co2 !== null && co2 >= 1100;
-  const pmPoor = pm25 !== null && pm25 >= 35;
-  if (co2Poor || pmPoor) {
-    return {level: 'poor', label: 'Плохое'};
-  }
-  const co2Mod = co2 !== null && co2 >= 800;
-  const pmMod = pm25 !== null && pm25 >= 15;
-  if (co2Mod || pmMod) {
-    return {level: 'moderate', label: 'Умеренное'};
-  }
-  return {level: 'good', label: 'Отличное'};
-}
-
 /** Отладочная ошибка из раздела «Отладка» в настройках. */
 function throwForcedDebugError(): void {
   switch (debugConfig.forcedError) {
@@ -185,281 +152,6 @@ function throwForcedDebugError(): void {
       throw new ApiError('Внутренняя ошибка сервера (500)', 'SERVER');
     case 'NETWORK':
       throw new ApiError('Сервер не ответил вовремя', 'NETWORK');
-  }
-}
-
-// Имитация сетевого запроса (300–780 мс) + проверка офлайна и отладочных ошибок
-async function simulateRequest<T>(
-  _endpoint: string,
-  handler: () => T,
-  options?: {minDelay?: number; maxDelay?: number}
-): Promise<T> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    throw new ApiError(
-      'Нет подключения к сети. Показаны последние сохранённые данные.',
-      'OFFLINE'
-    );
-  }
-  const minDelay = options?.minDelay ?? 300;
-  const maxDelay = options?.maxDelay ?? 760;
-  const delay = Math.floor(minDelay + Math.random() * (maxDelay - minDelay));
-  await new Promise((resolve) => setTimeout(resolve, delay));
-
-  throwForcedDebugError();
-
-  return handler();
-}
-
-// --- Подставное состояние сервера ---
-
-const serverState = {
-  cpuLoad: 28,
-  cpuTemp: 51.4,
-  memoryUsedGb: 3.1,
-  memoryTotalGb: 8.0,
-  diskUsedGb: 46.8,
-  diskTotalGb: 128.0,
-  uptimeSeconds: 14 * 86400 + 7 * 3600 + 23 * 60,
-  appVersion: '1.4.2',
-  appUptimeSeconds: 4 * 86400 + 11 * 3600 + 18 * 60,
-  lastTickMs: Date.now(),
-
-  sensors: [
-    {
-      id: 'apartment' as const,
-      name: 'Квартира',
-      temperature: 22.8 as number | null,
-      humidity: 46 as number | null,
-      pressure: 1014 as number | null,
-      co2: 640 as number | null,
-      pm25: null as number | null,
-      pm10: null as number | null,
-    },
-    {
-      id: 'balcony' as const,
-      name: 'Балкон',
-      temperature: 9.4 as number | null,
-      humidity: 68 as number | null,
-      pressure: 1013 as number | null,
-      co2: null as number | null,
-      pm25: 16.5 as number | null,
-      pm10: 28.4 as number | null,
-    },
-    {
-      id: 'bedroom' as const,
-      name: 'Спальня',
-      temperature: 21.3 as number | null,
-      humidity: 49 as number | null,
-      pressure: null as number | null,
-      co2: null as number | null,
-      pm25: null as number | null,
-      pm10: null as number | null,
-    },
-  ],
-
-};
-
-// --- Хранилище долгих задач (jobs) ---
-
-interface InternalJob {
-  id: string;
-  kind: 'reboot' | 'update' | 'clean';
-  startedMs: number;
-  startedAt: string;
-  applied: boolean;
-  finalMessage: string;
-  finishedAt: string | null;
-}
-
-const activeJobs = new Map<string, InternalJob>();
-
-function createJob(kind: InternalJob['kind']): {jobId: string} {
-  const id = `job-${kind}-${Date.now().toString(36)}`;
-  activeJobs.set(id, {
-    id,
-    kind,
-    startedMs: Date.now(),
-    startedAt: new Date().toISOString(),
-    applied: false,
-    finalMessage: '',
-    finishedAt: null,
-  });
-  return {jobId: id};
-}
-
-function resolveJob(job: InternalJob): JobInfo {
-  const elapsed = Date.now() - job.startedMs;
-
-  if (elapsed < 1800) {
-    const queuedMessages: Record<InternalJob['kind'], string> = {
-      reboot: 'Команда поставлена в очередь...',
-      update: 'Подготовка списка пакетов (apt update)...',
-      clean: 'Подготовка к анализу диска...',
-    };
-    return {
-      id: job.id,
-      status: 'queued',
-      message: queuedMessages[job.kind],
-      startedAt: job.startedAt,
-      finishedAt: null,
-    };
-  }
-
-  if (elapsed < 5200) {
-    const runningMessages: Record<InternalJob['kind'], string> = {
-      reboot: 'Остановка сервисов и перезапуск Raspberry Pi...',
-      update: 'Установка обновлений пакетов системы...',
-      clean: 'Очистка кэша apt, логов и неиспользуемых слоёв...',
-    };
-    return {
-      id: job.id,
-      status: 'running',
-      message: runningMessages[job.kind],
-      startedAt: job.startedAt,
-      finishedAt: null,
-    };
-  }
-
-  if (!job.applied) {
-    job.applied = true;
-    job.finishedAt = new Date().toISOString();
-    if (job.kind === 'reboot') {
-      serverState.uptimeSeconds = 14;
-      serverState.appUptimeSeconds = 6;
-      serverState.lastTickMs = Date.now();
-      serverState.cpuLoad = 19;
-      job.finalMessage = 'Сервер успешно перезагружен и снова в сети.';
-    } else if (job.kind === 'update') {
-      job.finalMessage = 'Пакеты Raspberry Pi OS обновлены до актуальной версии.';
-    } else {
-      const freed = Math.round((1.2 + Math.random() * 2.2) * 10) / 10;
-      serverState.diskUsedGb = Math.max(
-        24,
-        Math.round((serverState.diskUsedGb - freed) * 10) / 10
-      );
-      job.finalMessage = `Очистка завершена. Освобождено ${freed} ГБ.`;
-    }
-  }
-
-  return {
-    id: job.id,
-    status: 'done',
-    message: job.finalMessage,
-    startedAt: job.startedAt,
-    finishedAt: job.finishedAt,
-  };
-}
-
-// --- История метрик ---
-
-function buildSystemHistory(): SystemHistoryPoint[] {
-  if (debugConfig.emptySystemHistory) {
-    return [];
-  }
-  const now = Date.now();
-  const points: SystemHistoryPoint[] = [];
-  let cpu = 24;
-  let temp = 49.5;
-  for (let i = 11; i >= 0; i--) {
-    const t = new Date(now - i * 5 * 60 * 1000);
-    if (i === 0) {
-      cpu = serverState.cpuLoad;
-      temp = serverState.cpuTemp;
-    } else {
-      cpu = drift(cpu, 8, 12, 74, 0);
-      temp = drift(temp, 2.2, 44, 67, 1);
-    }
-    points.push({
-      time: formatHHMM(t),
-      cpu,
-      temp: debugConfig.nullCpuTemp ? null : temp,
-    });
-  }
-  return points;
-}
-
-const climateHistoryCache = new Map<string, ClimateHistoryPoint[]>();
-
-function buildClimateHistory(sensorId: ClimateSensor['id']): ClimateHistoryPoint[] {
-  const sensor =
-    serverState.sensors.find((s) => s.id === sensorId) ?? serverState.sensors[0];
-  let cached = climateHistoryCache.get(sensorId);
-  if (!cached) {
-    const now = Date.now();
-    cached = [];
-    for (let i = 23; i >= 0; i--) {
-      const t = new Date(now - i * 60 * 60 * 1000);
-      const hour = t.getHours();
-      const wave = Math.sin(((hour - 6) / 24) * Math.PI * 2);
-
-      cached.push({
-        time: `${String(hour).padStart(2, '0')}:00`,
-        temperature:
-          sensor.temperature !== null
-            ? Math.round(
-                (sensor.temperature +
-                  (sensorId === 'balcony' ? wave * 3.8 : wave * 1.1) +
-                  (Math.random() - 0.5) * 0.5) *
-                  10
-              ) / 10
-            : null,
-        humidity:
-          sensor.humidity !== null
-            ? Math.round(
-                clamp(sensor.humidity - wave * 5 + (Math.random() - 0.5) * 3, 25, 88)
-              )
-            : null,
-        pressure:
-          sensor.pressure !== null
-            ? Math.round(
-                clamp(sensor.pressure + Math.cos(hour / 5) * 3 + (Math.random() - 0.5) * 1.5, 980, 1045)
-              )
-            : null,
-        co2:
-          sensor.co2 !== null
-            ? Math.round(
-                clamp(sensor.co2 + wave * 120 + (Math.random() - 0.5) * 45, 390, 1450)
-              )
-            : null,
-        pm25:
-          sensor.pm25 !== null
-            ? Math.round(
-                clamp(sensor.pm25 + Math.cos(hour / 4) * 3.5 + (Math.random() - 0.5) * 2, 2, 48) *
-                  10
-              ) / 10
-            : null,
-        pm10:
-          sensor.pm10 !== null
-            ? Math.round(
-                clamp(sensor.pm10 + Math.cos(hour / 4) * 5.2 + (Math.random() - 0.5) * 3, 4, 85) *
-                  10
-              ) / 10
-            : null,
-      });
-    }
-    climateHistoryCache.set(sensorId, cached);
-  }
-
-  const updated = [...cached];
-  updated[updated.length - 1] = {
-    time: formatHHMM(new Date()),
-    temperature: sensor.temperature,
-    humidity: sensor.humidity,
-    pressure: sensor.pressure,
-    co2: sensor.co2,
-    pm25: sensor.pm25,
-    pm10: sensor.pm10,
-  };
-  return updated;
-}
-
-function advanceServerClock() {
-  const now = Date.now();
-  const elapsedSec = Math.floor((now - serverState.lastTickMs) / 1000);
-  if (elapsedSec > 0) {
-    serverState.uptimeSeconds += elapsedSec;
-    serverState.appUptimeSeconds += elapsedSec;
-    serverState.lastTickMs = now;
   }
 }
 
@@ -478,17 +170,7 @@ export const api = {
   jobs: {
     /** GET /api/v1/jobs/:id */
     async get(jobId: string): Promise<JobInfo> {
-      return simulateRequest(
-        `/api/v1/jobs/${jobId}`,
-        () => {
-          const job = activeJobs.get(jobId);
-          if (!job) {
-            throw new ApiError('Задача не найдена', 'SERVER');
-          }
-          return resolveJob(job);
-        },
-        {minDelay: 250, maxDelay: 450}
-      );
+      return request<JobInfo>('GET', `/jobs/${encodeURIComponent(jobId)}`);
     },
   },
 
@@ -502,31 +184,28 @@ export const api = {
 
     /** GET /api/v1/system/history */
     async getHistory(): Promise<SystemHistoryPoint[]> {
-      return simulateRequest('/api/v1/system/history', () => buildSystemHistory());
+      throwForcedDebugError();
+      if (debugConfig.emptySystemHistory) return [];
+      const points = await request<SystemHistoryPoint[]>('GET', '/system/history');
+      return debugConfig.nullCpuTemp ? points.map((point) => ({...point, temp: null})) : points;
     },
 
-    /** POST /api/v1/system/reboot */
+    /** POST /api/v1/system/reboot — только суперпользователь */
     async reboot(): Promise<{jobId: string}> {
-      return simulateRequest('/api/v1/system/reboot', () => createJob('reboot'), {
-        minDelay: 350,
-        maxDelay: 550,
-      });
+      throwForcedDebugError();
+      return request<{jobId: string}>('POST', '/system/reboot');
     },
 
-    /** POST /api/v1/system/update */
+    /** POST /api/v1/system/update — только суперпользователь */
     async update(): Promise<{jobId: string}> {
-      return simulateRequest('/api/v1/system/update', () => createJob('update'), {
-        minDelay: 350,
-        maxDelay: 550,
-      });
+      throwForcedDebugError();
+      return request<{jobId: string}>('POST', '/system/update');
     },
 
-    /** POST /api/v1/system/clean-disk */
+    /** POST /api/v1/system/clean-disk — только суперпользователь */
     async cleanDisk(): Promise<{jobId: string}> {
-      return simulateRequest('/api/v1/system/clean-disk', () => createJob('clean'), {
-        minDelay: 350,
-        maxDelay: 550,
-      });
+      throwForcedDebugError();
+      return request<{jobId: string}>('POST', '/system/clean-disk');
     },
   },
 

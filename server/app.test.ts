@@ -13,6 +13,7 @@ const serverModules = createServerModules({
   supabaseUrl: 'http://supabase.invalid',
   supabaseAnonKey: 'anon',
   camera: {snapshotsDir: '/nonexistent', snapshotCommand: '/bin/false'},
+  dataDir: null,
 });
 import {
   buildSystemStatus,

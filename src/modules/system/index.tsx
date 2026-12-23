@@ -58,6 +58,9 @@ function getMetricLevel(value: number, warn: number, danger: number) {
   };
 }
 
+// Опрос идёт раз в 2 секунды: 150 неудач подряд — это 5 минут без связи.
+const MAX_POLL_FAILURES = 150;
+
 const SystemWidget: React.FC = () => {
   const {data, loading, error, isStale, updatedAt, refetch} = useApiQuery(
     'system_status',
@@ -178,6 +181,7 @@ const SystemScreen: React.FC = () => {
   const [activeJob, setActiveJob] = useState<JobInfo | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const pollTimerRef = useRef<number | null>(null);
+  const pollFailuresRef = useRef(0);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -276,6 +280,7 @@ const SystemScreen: React.FC = () => {
     const pollOnce = async () => {
       try {
         const info = await api.jobs.get(jobId);
+        pollFailuresRef.current = 0;
         if (mountedRef.current) {
           setActiveJob(info);
         }
@@ -310,11 +315,27 @@ const SystemScreen: React.FC = () => {
           updateActionLog(logId, {status: 'running', result: info.message});
         }
       } catch (err) {
+        // Во время перезагрузки и обновления сервер какое-то время не отвечает:
+        // сбой сети или сервера — не провал задачи, опрос продолжается.
+        const transient =
+          err instanceof ApiError &&
+          (err.code === 'OFFLINE' || err.code === 'NETWORK' || err.code === 'SERVER');
+        pollFailuresRef.current = transient ? pollFailuresRef.current + 1 : MAX_POLL_FAILURES;
+        if (pollFailuresRef.current < MAX_POLL_FAILURES) {
+          if (mountedRef.current) {
+            setActiveJob((prev) =>
+              prev ? {...prev, message: 'Сервер не отвечает, жду восстановления связи...'} : prev
+            );
+          }
+          return;
+        }
         if (pollTimerRef.current !== null) {
           window.clearInterval(pollTimerRef.current);
           pollTimerRef.current = null;
         }
-        const msg = handleApiError(err);
+        const msg = transient
+          ? 'Сервер не отвечает слишком долго. Итог задачи неизвестен.'
+          : handleApiError(err);
         updateActionLog(logId, {status: 'error', result: msg});
         if (mountedRef.current) {
           setActiveJob((prev) =>
@@ -333,6 +354,7 @@ const SystemScreen: React.FC = () => {
       }
     };
 
+    pollFailuresRef.current = 0;
     void pollOnce();
     pollTimerRef.current = window.setInterval(() => {
       void pollOnce();

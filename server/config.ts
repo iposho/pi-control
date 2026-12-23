@@ -17,6 +17,8 @@ export interface ServerConfig {
   roles: ReadonlyMap<string, Role>;
   /** Папка с собранным фронтендом; null — сервер отдаёт только API. */
   staticDir: string | null;
+  /** Папка для служебных данных сервера (состояние задач). */
+  dataDir: string;
   camera: {
     /** Папка с постоянными снимками. */
     snapshotsDir: string;
@@ -77,6 +79,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
     supabaseAnonKey,
     roles,
     staticDir: env.STATIC_DIR?.trim() || 'dist',
+    dataDir: env.DATA_DIR?.trim() || 'data',
     camera: {
       snapshotsDir:
         env.CAMERA_SNAPSHOTS_DIR?.trim() || path.join(os.homedir(), 'Pictures', 'Snapshots'),

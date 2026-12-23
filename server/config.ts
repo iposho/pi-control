@@ -3,6 +3,9 @@
  * Значений по умолчанию для секретов и списков доступа нет: без них сервер не запускается.
  */
 
+import os from 'node:os';
+import path from 'node:path';
+
 export type Role = 'superuser' | 'admin';
 
 export interface ServerConfig {
@@ -14,6 +17,12 @@ export interface ServerConfig {
   roles: ReadonlyMap<string, Role>;
   /** Папка с собранным фронтендом; null — сервер отдаёт только API. */
   staticDir: string | null;
+  camera: {
+    /** Папка с постоянными снимками. */
+    snapshotsDir: string;
+    /** Скрипт, который делает снимок с камеры. */
+    snapshotCommand: string;
+  };
 }
 
 export class ConfigError extends Error {
@@ -68,5 +77,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
     supabaseAnonKey,
     roles,
     staticDir: env.STATIC_DIR?.trim() || 'dist',
+    camera: {
+      snapshotsDir:
+        env.CAMERA_SNAPSHOTS_DIR?.trim() || path.join(os.homedir(), 'Pictures', 'Snapshots'),
+      snapshotCommand:
+        env.CAMERA_SNAPSHOT_COMMAND?.trim() || path.join(os.homedir(), 'bin', 'camera-snapshot'),
+    },
   };
 }

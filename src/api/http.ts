@@ -19,7 +19,12 @@ function isOffline(): boolean {
   return typeof navigator !== 'undefined' && !navigator.onLine;
 }
 
-async function send(method: string, path: string, body?: unknown): Promise<Response> {
+async function send(
+  method: string,
+  path: string,
+  body?: unknown,
+  timeoutMs: number = REQUEST_TIMEOUT_MS
+): Promise<Response> {
   if (isOffline()) {
     throw new ApiError(
       'Нет подключения к сети. Показаны последние сохранённые данные.',
@@ -38,7 +43,7 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin',
       cache: 'no-store',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new ApiError(
@@ -86,10 +91,15 @@ function refreshSession(): Promise<boolean> {
 }
 
 /** Запрос от имени вошедшего пользователя. При 401 один раз обновляет сессию и повторяет. */
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  let response = await send(method, path, body);
+export async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  options?: {timeoutMs?: number}
+): Promise<T> {
+  let response = await send(method, path, body, options?.timeoutMs);
   if (response.status === 401 && (await refreshSession())) {
-    response = await send(method, path, body);
+    response = await send(method, path, body, options?.timeoutMs);
   }
   if (!response.ok) throw await toApiError(response);
   return parseJson<T>(response);

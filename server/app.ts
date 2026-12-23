@@ -69,9 +69,11 @@ export function createApp(options: AppOptions): Express {
           if (filePath.endsWith('.webmanifest')) {
             res.setHeader('Content-Type', 'application/manifest+json');
           }
-          // Service worker и страница не кэшируются, иначе обновление приложения не дойдёт.
+          // Service worker и страница не кэшируются нигде, включая Cloudflare:
+          // иначе старый service worker часами отдаёт прежнюю версию приложения.
           if (filePath.endsWith('sw.js') || filePath.endsWith('index.html')) {
-            res.setHeader('Cache-Control', 'no-cache');
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('CDN-Cache-Control', 'no-store');
           }
         },
       })
@@ -82,7 +84,14 @@ export function createApp(options: AppOptions): Express {
         next();
         return;
       }
-      res.setHeader('Cache-Control', 'no-cache');
+      // Запрос файла, которого нет (например, скрипт прошлой сборки), — это 404,
+      // а не страница приложения под видом скрипта.
+      if (path.extname(req.path) !== '') {
+        next();
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('CDN-Cache-Control', 'no-store');
       res.sendFile(path.join(staticDir, 'index.html'));
     });
   }

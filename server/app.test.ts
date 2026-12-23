@@ -12,6 +12,7 @@ import {createServerModules} from './modules/index.ts';
 const serverModules = createServerModules({
   supabaseUrl: 'http://supabase.invalid',
   supabaseAnonKey: 'anon',
+  camera: {snapshotsDir: '/nonexistent', snapshotCommand: '/bin/false'},
 });
 import {
   buildSystemStatus,
@@ -129,6 +130,8 @@ describe('API', () => {
       {id: 'system', title: 'Система'},
       {id: 'docker', title: 'Docker'},
       {id: 'climate', title: 'Климат'},
+      {id: 'camera', title: 'Камера'},
+      {id: 'media', title: 'Медиа'},
     ]);
   });
 
@@ -338,5 +341,39 @@ describe('показания системы', () => {
       {total: 8000 * 1024, available: 6000 * 1024}
     );
     assert.equal(parseMeminfo('MemTotal: 8000 kB\n'), null);
+  });
+});
+
+describe('раздача приложения', () => {
+  test('страница и service worker не кэшируются, отсутствующий файл — 404', async () => {
+    const {mkdtemp, rm, writeFile} = await import('node:fs/promises');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'pi-control-static-'));
+    await writeFile(path.join(dir, 'index.html'), '<title>app</title>');
+    await writeFile(path.join(dir, 'sw.js'), '// sw');
+    const app = createApp({
+      verifier: fakeVerifier,
+      gateway: fakeGateway,
+      roles,
+      modules: [],
+      staticDir: dir,
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      for (const url of ['/', '/sw.js', '/settings']) {
+        const res = await fetch(`${base}${url}`);
+        assert.equal(res.status, 200, url);
+        assert.equal(res.headers.get('cache-control'), 'no-store', url);
+        assert.equal(res.headers.get('cdn-cache-control'), 'no-store', url);
+      }
+      assert.match(await (await fetch(`${base}/settings`)).text(), /app/);
+      assert.equal((await fetch(`${base}/assets/index-old.js`)).status, 404);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+      await rm(dir, {recursive: true, force: true});
+    }
   });
 });

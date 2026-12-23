@@ -295,6 +295,7 @@ const CameraScreen: React.FC = () => {
             {capturing ? 'Получение кадра...' : 'Сделать снимок'}
           </button>
 
+          {api.camera.canStream && (
           <button
             type="button"
             role="switch"
@@ -325,6 +326,7 @@ const CameraScreen: React.FC = () => {
               />
             </span>
           </button>
+          )}
         </div>
       </div>
     </div>

@@ -1,8 +1,8 @@
 /**
  * Слой данных Pi Control.
  * Сигнатуры и структуры данных приведены к реальному ответу сервера `/api/v1/<module>/...`.
- * `system.getStatus()`, разделы `docker` (чтение) и `climate` ходят на настоящий сервер;
- * остальные методы пока отдают
+ * `system.getStatus()`, разделы `docker` (чтение), `climate`, `camera` и `media` ходят на настоящий сервер;
+ * история нагрузки и действия раздела «Система» пока отдают
  * подставные данные с имитацией сетевой задержки и дрейфа.
  */
 
@@ -132,18 +132,6 @@ export interface DebugConfig {
 
 // --- Внутреннее состояние имитации сервера ---
 
-const CAMERA_SNAPSHOTS = [
-  '/src/assets/images/camera_snapshot_home_1798049657857.jpg',
-  '/src/assets/images/camera_snapshot_evening_1798049658528.jpg',
-];
-
-const SAMPLE_TRACK: MediaTrack = {
-  title: 'Тихий фьорд',
-  artist: 'Северный Свет',
-  album: 'Полярная станция',
-  coverUrl: '/src/assets/images/media_cover_ambient_1798049657473.jpg',
-};
-
 const debugConfig: DebugConfig = {
   forcedError: null,
   nullCpuTemp: true, // намеренно null по умолчанию, чтобы было видно состояние отсутствующего датчика
@@ -269,114 +257,6 @@ const serverState = {
     },
   ],
 
-  camera: {
-    snapshotIndex: 0,
-    hasSnapshot: true,
-    capturedAt: new Date(Date.now() - 1000 * 60 * 4).toISOString() as string | null,
-    isStreaming: false,
-    snapshotIntervalSec: 300, // каждые 5 мин
-  },
-
-  containers: [
-    {
-      id: 'cnt-supabase-db',
-      name: 'supabase-db',
-      image: 'supabase/postgres:15.6',
-      status: 'running' as ContainerStatus,
-      statusText: 'Up 14 days',
-      cpuPercent: 6.4 as number | null,
-      memoryMb: 612 as number | null,
-      ports: '5432/tcp',
-    },
-    {
-      id: 'cnt-n8n',
-      name: 'n8n',
-      image: 'n8nio/n8n:1.68.0',
-      status: 'running' as ContainerStatus,
-      statusText: 'Up 14 days',
-      cpuPercent: 3.2 as number | null,
-      memoryMb: 384 as number | null,
-      ports: '5678/tcp',
-    },
-    {
-      id: 'cnt-uptime-kuma',
-      name: 'uptime-kuma',
-      image: 'louislam/uptime-kuma:1.23',
-      status: 'running' as ContainerStatus,
-      statusText: 'Up 14 days',
-      cpuPercent: 1.4 as number | null,
-      memoryMb: 142 as number | null,
-      ports: '3001/tcp',
-    },
-    {
-      id: 'cnt-portainer',
-      name: 'portainer',
-      image: 'portainer/portainer-ce:2.21',
-      status: 'running' as ContainerStatus,
-      statusText: 'Up 14 days',
-      cpuPercent: 0.7 as number | null,
-      memoryMb: 78 as number | null,
-      ports: '9443/tcp',
-    },
-    {
-      id: 'cnt-esp32-admin',
-      name: 'esp32-admin',
-      image: 'local/esp32-admin:latest',
-      status: 'running' as ContainerStatus,
-      statusText: 'Up 6 days',
-      cpuPercent: 1.9 as number | null,
-      memoryMb: 118 as number | null,
-      ports: '8084/tcp',
-    },
-    {
-      id: 'cnt-mosquitto',
-      name: 'mosquitto',
-      image: 'eclipse-mosquitto:2.0',
-      status: 'running' as ContainerStatus,
-      statusText: 'Up 14 days',
-      cpuPercent: 0.5 as number | null,
-      memoryMb: 34 as number | null,
-      ports: '1883/tcp',
-    },
-    {
-      id: 'cnt-node-red',
-      name: 'node-red',
-      image: 'nodered/node-red:4.0',
-      status: 'paused' as ContainerStatus,
-      statusText: 'Up 9 days (Paused)',
-      cpuPercent: 0.1 as number | null,
-      memoryMb: 218 as number | null,
-      ports: '1880/tcp',
-    },
-    {
-      id: 'cnt-homeassistant',
-      name: 'homeassistant',
-      image: 'ghcr.io/home-assistant/home-assistant:stable',
-      status: 'running' as ContainerStatus,
-      statusText: 'Up 11 days',
-      cpuPercent: 7.8 as number | null,
-      memoryMb: 745 as number | null,
-      ports: '8123/tcp',
-    },
-    {
-      id: 'cnt-wireguard',
-      name: 'wireguard',
-      image: 'lscr.io/linuxserver/wireguard:latest',
-      status: 'exited' as ContainerStatus,
-      statusText: 'Exited (0) 2 hours ago',
-      cpuPercent: null as number | null,
-      memoryMb: null as number | null,
-      ports: '51820/udp',
-    },
-  ],
-
-  media: {
-    isRunning: true,
-    isPlaying: true,
-    volume: 62,
-    muted: false,
-    track: SAMPLE_TRACK as MediaTrack | null,
-  },
 };
 
 // --- Хранилище долгих задач (jobs) ---
@@ -667,49 +547,32 @@ export const api = {
   camera: {
     /** GET /api/v1/camera/state */
     async getState(): Promise<CameraState> {
-      return simulateRequest('/api/v1/camera/state', () => {
-        const empty = debugConfig.emptyCameraSnapshot || !serverState.camera.hasSnapshot;
-        return {
-          cameraName: 'Pi Camera Module 3',
-          snapshotUrl: empty ? null : CAMERA_SNAPSHOTS[serverState.camera.snapshotIndex],
-          capturedAt: empty ? null : serverState.camera.capturedAt,
-          resolution: '1920 × 1080',
-          isStreaming: serverState.camera.isStreaming,
-          snapshotIntervalSec: serverState.camera.snapshotIntervalSec,
-        };
-      });
+      throwForcedDebugError();
+      const state = await request<CameraState>('GET', '/camera/state');
+      return debugConfig.emptyCameraSnapshot
+        ? {...state, snapshotUrl: null, capturedAt: null}
+        : state;
     },
 
-    /** POST /api/v1/camera/snapshot */
+    /** POST /api/v1/camera/snapshot — камера отвечает до полутора минут */
     async takeSnapshot(): Promise<ActionResult> {
-      return simulateRequest(
-        '/api/v1/camera/snapshot',
-        () => {
-          debugConfig.emptyCameraSnapshot = false;
-          serverState.camera.hasSnapshot = true;
-          serverState.camera.snapshotIndex =
-            (serverState.camera.snapshotIndex + 1) % CAMERA_SNAPSHOTS.length;
-          serverState.camera.capturedAt = new Date().toISOString();
-          return {
-            ok: true,
-            message: `Снимок 1920 × 1080 сохранён (${formatTimeShort(serverState.camera.capturedAt)})`,
-          };
-        },
-        {minDelay: 420, maxDelay: 740}
-      );
+      throwForcedDebugError();
+      const result = await request<ActionResult>('POST', '/camera/snapshot', undefined, {
+        timeoutMs: 100_000,
+      });
+      debugConfig.emptyCameraSnapshot = false;
+      return result;
     },
+
+    /**
+     * Трансляция на сервере ещё не сделана.
+     * Пока значение false, экран не показывает переключатель.
+     */
+    canStream: false,
 
     /** POST /api/v1/camera/stream */
-    async setStream(enabled: boolean): Promise<ActionResult> {
-      return simulateRequest('/api/v1/camera/stream', () => {
-        serverState.camera.isStreaming = enabled;
-        return {
-          ok: true,
-          message: enabled
-            ? 'Трансляция включена'
-            : 'Трансляция остановлена',
-        };
-      });
+    async setStream(_enabled: boolean): Promise<ActionResult> {
+      throw new ApiError('Трансляция пока не подключена', 'SERVER');
     },
   },
 
@@ -727,55 +590,18 @@ export const api = {
     canControl: false,
 
     /** POST /api/v1/docker/containers/:id/start */
-    async start(id: string): Promise<ActionResult> {
-      return simulateRequest(`/api/v1/docker/containers/${id}/start`, () => {
-        const container = serverState.containers.find((c) => c.id === id);
-        if (!container) throw new ApiError('Контейнер не найден', 'SERVER');
-        container.status = 'running';
-        container.statusText = 'Up Less than a minute';
-        container.cpuPercent = Math.round((0.8 + Math.random() * 2.5) * 10) / 10;
-        container.memoryMb = Math.round(48 + Math.random() * 140);
-        return {
-          ok: true,
-          message: `Контейнер ${container.name} запущен`,
-        };
-      });
+    async start(_id: string): Promise<ActionResult> {
+      throw new ApiError('Управление контейнерами пока не подключено', 'SERVER');
     },
 
     /** POST /api/v1/docker/containers/:id/stop */
-    async stop(id: string): Promise<ActionResult> {
-      return simulateRequest(`/api/v1/docker/containers/${id}/stop`, () => {
-        const container = serverState.containers.find((c) => c.id === id);
-        if (!container) throw new ApiError('Контейнер не найден', 'SERVER');
-        container.status = 'exited';
-        container.statusText = 'Exited (0) Just now';
-        container.cpuPercent = null;
-        container.memoryMb = null;
-        return {
-          ok: true,
-          message: `Контейнер ${container.name} остановлен`,
-        };
-      });
+    async stop(_id: string): Promise<ActionResult> {
+      throw new ApiError('Управление контейнерами пока не подключено', 'SERVER');
     },
 
     /** POST /api/v1/docker/containers/:id/restart */
-    async restart(id: string): Promise<ActionResult> {
-      return simulateRequest(
-        `/api/v1/docker/containers/${id}/restart`,
-        () => {
-          const container = serverState.containers.find((c) => c.id === id);
-          if (!container) throw new ApiError('Контейнер не найден', 'SERVER');
-          container.status = 'running';
-          container.statusText = 'Up Less than a minute';
-          container.cpuPercent = Math.round((1.2 + Math.random() * 3.1) * 10) / 10;
-          container.memoryMb = Math.max(container.memoryMb ?? 64, 64);
-          return {
-            ok: true,
-            message: `Контейнер ${container.name} перезапущен`,
-          };
-        },
-        {minDelay: 480, maxDelay: 760}
-      );
+    async restart(_id: string): Promise<ActionResult> {
+      throw new ApiError('Управление контейнерами пока не подключено', 'SERVER');
     },
 
     /** GET /api/v1/docker/containers/:id/logs */
@@ -788,50 +614,23 @@ export const api = {
   media: {
     /** GET /api/v1/media/state */
     async getState(): Promise<MediaState> {
-      return simulateRequest('/api/v1/media/state', () => ({
-        isRunning: serverState.media.isRunning,
-        isPlaying: serverState.media.isRunning && serverState.media.isPlaying,
-        volume: serverState.media.volume,
-        muted: serverState.media.muted,
-        track:
-          !serverState.media.isRunning || debugConfig.nullMediaTrack
-            ? null
-            : serverState.media.track,
-      }));
+      throwForcedDebugError();
+      const state = await request<MediaState>('GET', '/media/state');
+      return debugConfig.nullMediaTrack ? {...state, track: null} : state;
     },
 
     /** POST /api/v1/media/volume */
     async setVolume(volume: number): Promise<ActionResult> {
-      return simulateRequest(
-        '/api/v1/media/volume',
-        () => {
-          const clamped = clamp(Math.round(volume), 0, 100);
-          serverState.media.volume = clamped;
-          if (clamped > 0 && serverState.media.muted) {
-            serverState.media.muted = false;
-          }
-          return {
-            ok: true,
-            message: `Громкость установлена на ${clamped}%`,
-          };
-        },
-        {minDelay: 300, maxDelay: 440}
-      );
+      throwForcedDebugError();
+      return request<ActionResult>('POST', '/media/volume', {
+        volume: clamp(Math.round(volume), 0, 100),
+      });
     },
 
     /** POST /api/v1/media/mute */
     async toggleMute(): Promise<ActionResult> {
-      return simulateRequest(
-        '/api/v1/media/mute',
-        () => {
-          serverState.media.muted = !serverState.media.muted;
-          return {
-            ok: true,
-            message: serverState.media.muted ? 'Звук выключен' : 'Звук включён',
-          };
-        },
-        {minDelay: 300, maxDelay: 440}
-      );
+      throwForcedDebugError();
+      return request<ActionResult>('POST', '/media/mute');
     },
   },
 };

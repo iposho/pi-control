@@ -4,6 +4,7 @@ import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
 import {ClimateSourceError, isHistoryPeriod, isSensorId, readHistory, readSensors} from './sensors.ts';
 import type {RowReader} from './sensors.ts';
+import {isDay, localDayOf, readDigestReport} from './digest.ts';
 
 const SENSORS_TTL_MS = 15_000;
 const HISTORY_TTL_MS = 5 * 60_000;
@@ -86,6 +87,27 @@ export function createClimateModule(read: RowReader): ServerModule {
         }
         try {
           res.json(await historyCaches[period](id, () => readHistory(read, id, new Date(), period)));
+        } catch (error) {
+          if (!(error instanceof ClimateSourceError)) throw error;
+          sourceFailed(res, error);
+        }
+      });
+
+      /** GET /api/v1/climate/digest?day=2026-12-24 — «Итоги дня»; без day — последние сутки */
+      const digestCache = createCache<Awaited<ReturnType<typeof readDigestReport>>>(HISTORY_TTL_MS);
+      router.get('/digest', async (req, res) => {
+        const day = req.query.day ?? localDayOf(new Date());
+        if (!isDay(day)) {
+          sendError(res, 400, 'BAD_REQUEST', 'День — в виде 2026-12-24');
+          return;
+        }
+        try {
+          const report = await digestCache(day, () => readDigestReport(read, day));
+          if (report === null) {
+            sendError(res, 404, 'NOT_FOUND', 'Этот день ещё не наступил');
+            return;
+          }
+          res.json(report);
         } catch (error) {
           if (!(error instanceof ClimateSourceError)) throw error;
           sourceFailed(res, error);

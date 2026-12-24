@@ -7,6 +7,7 @@ import {useAuth} from '../context/AuthContext';
 import {useApiQuery} from '../hooks/useApiQuery';
 import {num, plural} from '../utils/format';
 import {mergeJournal} from './journal';
+import {dayOf, digestRoute} from './digest-day';
 import {notifyNotificationsChanged} from '../components/NotificationBell';
 import {CHANGELOG_ROUTE, markReleasesSeen, unseenReleases, type Release} from '../version';
 
@@ -137,7 +138,7 @@ const KIND_ROUTES: Record<string, [route: string, label: string]> = {
   serverLifecycle: ['system', 'Система'],
   scripts: ['system', 'Система'],
   highCo2: ['climate', 'Климат'],
-  climateDigest: ['climate', 'Климат'],
+  climateDigest: ['digest', 'Итоги дня'],
   containerStopped: ['docker', 'Docker'],
 };
 
@@ -268,7 +269,8 @@ const Notifications: React.FC = () => {
                     type="button"
                     onClick={() => {
                       if (!item.read) void api.journal.markNotificationsRead([item.id]).then(notifyNotificationsChanged, () => {});
-                      navigateTo(target[0]);
+                      // Сводка ведёт на отчёт за тот день, когда она пришла.
+                      navigateTo(item.kind === 'climateDigest' ? digestRoute(dayOf(new Date(item.at))) : target[0]);
                     }}
                     className="link min-h-[44px]"
                   >

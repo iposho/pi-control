@@ -1,7 +1,7 @@
-import type {ClimateHistoryPoint} from '../../../src/api/client.ts';
+import type {ClimateDigestMetric, ClimateDigestReport, ClimateHistoryPoint} from '../../../src/api/client.ts';
 import {CLIMATE_NORMS} from './norms.ts';
 import {listRooms, readHistory} from './sensors.ts';
-import type {RowReader} from './sensors.ts';
+import type {RowReader, SensorId} from './sensors.ts';
 
 const NBSP = '\u00a0';
 
@@ -92,3 +92,90 @@ export async function readClimateDigest(read: RowReader, now: Date = new Date())
   );
   return buildDigestText(rooms);
 }
+
+const round1 = (value: number) => Math.round(value * 10) / 10;
+
+/** Минимум, максимум и среднее показателя за сутки; null — датчик его не мерил. */
+function metricOf(
+  points: ClimateHistoryPoint[],
+  key: ClimateDigestMetric['key'],
+  limit: number | null
+): ClimateDigestMetric | null {
+  const list = values(points, key);
+  if (list.length === 0) return null;
+  return {
+    key,
+    min: round1(Math.min(...list)),
+    max: round1(Math.max(...list)),
+    avg: round1(list.reduce((sum, value) => sum + value, 0) / list.length),
+    // Точка — час, поэтому число точек выше нормы и есть число часов.
+    hoursOver: limit === null ? null : list.filter((value) => value > limit).length,
+  };
+}
+
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Настоящая ли это дата вида 2026-12-24. */
+export function isDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !DAY_PATTERN.test(value)) return false;
+  const [year, month, date] = value.split('-').map(Number);
+  const parsed = new Date(year, month - 1, date);
+  return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === date;
+}
+
+const dayOf = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+/**
+ * Момент, которым заканчиваются сутки отчёта: для прошедшего дня — его полночь,
+ * для сегодняшнего — сейчас (отчёт за последние 24 часа). null — день ещё не наступил.
+ */
+export function reportEnd(day: string, now: Date): Date | null {
+  const today = dayOf(now);
+  if (day > today) return null;
+  if (day === today) return now;
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date + 1, 0, 0, 0);
+}
+
+export interface ReportRoom extends DigestRoom {
+  id: SensorId;
+}
+
+/** Отчёт «Итоги дня»: те же сутки, что в вечерней сводке, но с цифрами и почасовой историей. */
+export function buildDigestReport(rooms: ReportRoom[], day: string, complete: boolean): ClimateDigestReport {
+  return {
+    day,
+    complete,
+    text: buildDigestText(rooms),
+    rooms: rooms.map((room) => ({
+      id: room.id,
+      name: room.name,
+      outdoor: room.outdoor,
+      summary: describeRoom(room).replace(`${room.name}: `, ''),
+      metrics: [
+        metricOf(room.points, 'temperature', null),
+        metricOf(room.points, 'humidity', null),
+        metricOf(room.points, 'co2', CLIMATE_NORMS.co2.hi),
+        metricOf(room.points, 'pm25', CLIMATE_NORMS.pm25.hi),
+      ].filter((metric): metric is ClimateDigestMetric => metric !== null),
+      points: room.points,
+    })),
+  };
+}
+
+export async function readDigestReport(read: RowReader, day: string, now: Date = new Date()): Promise<ClimateDigestReport | null> {
+  const end = reportEnd(day, now);
+  if (end === null) return null;
+  const rooms = await Promise.all(
+    listRooms().map(async (room): Promise<ReportRoom> => ({
+      id: room.id,
+      name: room.name,
+      outdoor: room.outdoor,
+      points: await readHistory(read, room.id, end),
+    }))
+  );
+  return buildDigestReport(rooms, day, end !== now);
+}
+
+export {dayOf as localDayOf};

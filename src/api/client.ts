@@ -99,6 +99,35 @@ export interface ClimateSensor {
 /** За какое время история климата: сутки по часу или неделя по три часа. */
 export type ClimateHistoryPeriod = 'day' | 'week';
 
+export interface ClimateDigestMetric {
+  key: 'temperature' | 'humidity' | 'co2' | 'pm25';
+  min: number;
+  max: number;
+  avg: number;
+  /** Сколько часов показатель был выше нормы; null — верхней нормы у него нет. */
+  hoursOver: number | null;
+}
+
+export interface ClimateDigestRoom {
+  id: ClimateSensor['id'];
+  name: string;
+  outdoor: boolean;
+  /** Одно предложение о комнате — то же, что в вечернем уведомлении. */
+  summary: string;
+  metrics: ClimateDigestMetric[];
+  points: ClimateHistoryPoint[];
+}
+
+export interface ClimateDigestReport {
+  /** День отчёта, 2026-12-24. */
+  day: string;
+  /** true — сутки закончились; false — день ещё идёт, в отчёте последние 24 часа. */
+  complete: boolean;
+  /** Текст сводки целиком; null — показаний не было ни с одного датчика. */
+  text: string | null;
+  rooms: ClimateDigestRoom[];
+}
+
 export interface ClimateHistoryPoint {
   /** Сутки — «09:00», неделя — «пн 09:00». */
   time: string;
@@ -807,6 +836,12 @@ export const api = {
     async getSensors(): Promise<ClimateSensor[]> {
       throwForcedDebugError();
       return request<ClimateSensor[]>('GET', '/climate/sensors');
+    },
+
+    /** GET /api/v1/climate/digest?day=2026-12-24 */
+    async getDigest(day?: string): Promise<ClimateDigestReport> {
+      throwForcedDebugError();
+      return request<ClimateDigestReport>('GET', `/climate/digest${day ? `?day=${day}` : ''}`);
     },
 
     /** GET /api/v1/climate/sensors/:id/history?period=day|week */

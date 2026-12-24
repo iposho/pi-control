@@ -1,6 +1,7 @@
 import React from 'react';
 import {Logo} from './components/Logo';
 import {HelpScreen} from './screens/HelpScreen';
+import {DigestScreen} from './screens/DigestScreen';
 import {NotificationBell} from './components/NotificationBell';
 import {RunningTasks} from './components/RunningTasks';
 import {ThemeToggle} from './components/ThemeToggle';
@@ -36,6 +37,8 @@ const AppShell: React.FC = () => {
         ? 'Журнал'
         : currentRoute === 'help'
           ? 'Справка'
+        : currentRoute === 'digest'
+          ? 'Итоги дня'
         : currentRoute === 'settings'
           ? 'Настройки'
           : currentRoute === 'more'
@@ -52,6 +55,7 @@ const AppShell: React.FC = () => {
   const showMobileBack =
     currentRoute === 'log' ||
     currentRoute === 'help' ||
+    currentRoute === 'digest' ||
     currentRoute === 'settings' ||
     overflowIds.has(currentRoute);
 
@@ -59,6 +63,7 @@ const AppShell: React.FC = () => {
     if (currentRoute === 'home') return <HomeScreen />;
     if (currentRoute === 'log') return <LogScreen />;
     if (currentRoute === 'help') return <HelpScreen />;
+    if (currentRoute === 'digest') return <DigestScreen />;
     if (currentRoute === 'settings') return <SettingsScreen />;
     if (currentRoute === 'more') {
       return <MoreScreen overflowModules={overflowModules} />;

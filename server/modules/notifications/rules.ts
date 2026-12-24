@@ -8,6 +8,8 @@ export interface PushEvent {
   body: string;
   /** Уведомления с одной меткой заменяют друг друга на устройстве. */
   tag: string;
+  /** Куда ведёт нажатие; не задано — в список уведомлений. */
+  url?: string;
 }
 
 /** Срез состояния сервера. null — источник не ответил, правило пропускает этот раз. */
@@ -161,6 +163,7 @@ export function evaluate(prev: RuleState, snap: Snapshot): {state: RuleState; ev
       title: 'Климат за день',
       body: snap.climateDigest.text,
       tag: 'climate-digest',
+      url: `/#/digest?day=${snap.climateDigest.day}`,
     });
   }
 

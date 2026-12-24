@@ -138,3 +138,9 @@ curl -b cookies.txt -X POST -H 'x-pi-control: 1' http://127.0.0.1:5060/api/v1/sy
 
 `GET /api/v1/notifications/history` отдаёт записи с `id` и `read`. `POST /api/v1/notifications/history/read` и `POST /api/v1/notifications/history/delete` принимают `{"ids": [...]}`; без `ids` действуют на все записи.
 
+
+## Итоги дня по климату
+
+`GET /api/v1/climate/digest?day=2026-12-24` — отчёт за сутки: по каждому датчику предложение из вечерней сводки, минимум, среднее и максимум показателей, число часов выше нормы и история по часам. Без `day` — последние 24 часа. Будущий день — 404, неверная дата — 400.
+
+Пуш с вечерней сводкой ведёт на экран этого отчёта: `/#/digest?day=…`.

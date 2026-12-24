@@ -255,7 +255,7 @@ describe('API уведомлений', () => {
       api.snapshot.current = {...empty, climateDigest: {...digest, day: '2026-12-25'}};
       assert.equal(await api.check(), 1);
       assert.deepEqual(sent.map((s) => s.endpoint), [sub('new').endpoint]);
-      assert.deepEqual(sent[0].payload, {title: 'Климат за день', body: digest.text, tag: 'climate-digest', url: '/#/log?tab=notifications'});
+      assert.deepEqual(sent[0].payload, {title: 'Климат за день', body: digest.text, tag: 'climate-digest', url: '/#/digest?day=2026-12-25'});
       assert.equal(api.store.history()[0].kind, 'climateDigest');
       assert.equal(await api.check(), 0, 'второй раз за день не шлём');
     } finally {
@@ -279,7 +279,7 @@ describe('вечерняя сводка климата', () => {
     const digest = {day: '2026-12-24', text: 'Квартира: 22–25°.'};
     let r = evaluate(INITIAL_STATE, {...empty, climateDigest: digest});
     assert.deepEqual(r.events, [
-      {kind: 'climateDigest', title: 'Климат за день', body: digest.text, tag: 'climate-digest'},
+      {kind: 'climateDigest', title: 'Климат за день', body: digest.text, tag: 'climate-digest', url: '/#/digest?day=2026-12-24'},
     ]);
     assert.equal(r.state.digestDay, '2026-12-24');
     // Состояние сохраняется в файл: после перезапуска в тот же вечер сводка не повторится.

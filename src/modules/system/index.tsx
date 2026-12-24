@@ -1170,7 +1170,7 @@ const SystemScreen: React.FC = () => {
             </p>
           </div>
 
-          <div className="mt-5 flex flex-col gap-2.5">
+          <div className="mt-5 command-list flex flex-col gap-2.5">
             <button
               type="button"
               onClick={() => openActionSheet('update')}
@@ -1235,11 +1235,11 @@ const SystemScreen: React.FC = () => {
             >
               <span className="flex items-center gap-3">
                 <Power className="h-[18px] w-[18px] text-danger" />
-                <span className="text-sm font-bold text-danger">
-                  Перезагрузить
+                <span>
+                  <span className="block text-sm font-bold text-danger">Перезагрузить</span>
+                  <span className="block text-xs font-normal text-mute">нужно удержать 2 секунды</span>
                 </span>
               </span>
-              <span className="text-xs text-mute">нужно удержать 2 секунды</span>
             </button>
           </div>
         </div>

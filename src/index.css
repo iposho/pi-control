@@ -482,11 +482,106 @@ html[data-layout='tj'] .link {
   color: var(--link);
 }
 
+/*
+ * Кнопки в «Карточках»: мягкая заливка без обводки и тени, скругление 15 px.
+ * Нажатие видно по заливке, а не по продавленной тени.
+ */
+html[data-layout='tj'] .btn,
 html[data-layout='tj'] .btn-primary,
 html[data-layout='tj'] .btn-secondary,
-html[data-layout='tj'] .btn-danger {
+html[data-layout='tj'] .btn-danger,
+html[data-layout='tj'] button.bg-wash,
+html[data-layout='tj'] label.bg-wash,
+html[data-layout='tj'] button.bg-danger,
+html[data-layout='tj'] button.bg-accent:not([aria-pressed], [aria-current]),
+html[data-layout='tj'] a.bg-accent {
   border-radius: 15px;
   box-shadow: none;
+  transition: background-color 0.12s ease;
+}
+
+html[data-layout='tj'] button.bg-wash,
+html[data-layout='tj'] label.bg-wash {
+  background: var(--paper);
+}
+
+html[data-layout='tj'] button.bg-wash:active:not(:disabled),
+html[data-layout='tj'] label.bg-wash:active {
+  background: var(--wash-2);
+  box-shadow: none;
+  transform: none;
+}
+
+html[data-layout='tj'] .btn:active:not(:disabled),
+html[data-layout='tj'] button.bg-accent:active:not(:disabled),
+html[data-layout='tj'] button.bg-danger:active:not(:disabled) {
+  box-shadow: none;
+  transform: none;
+  filter: brightness(0.92);
+}
+
+@media (hover: hover) {
+  html[data-layout='tj'] button.bg-wash:hover:not(:disabled),
+  html[data-layout='tj'] label.bg-wash:hover {
+    background: var(--wash);
+  }
+}
+
+/* Опасная кнопка-строка (перезагрузка): бледно-красная подложка вместо серой рамки. */
+html[data-layout='tj'] .btn.bg-paper {
+  background: color-mix(in srgb, var(--danger) 9%, var(--sheet));
+}
+
+html[data-layout='tj'] input,
+html[data-layout='tj'] select,
+html[data-layout='tj'] textarea {
+  border-radius: 12px;
+}
+
+/*
+ * Кнопки в «Тексте» (бюро): обычная выпуклая кнопка по размеру подписи —
+ * светлая, с тонким краем и лёгким градиентом, а не плашка во всю ширину.
+ */
+html[data-layout='text'] .btn,
+html[data-layout='text'] button.bg-wash,
+html[data-layout='text'] label.bg-wash {
+  background: linear-gradient(#ffffff, #ececec);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.22),
+    0 1px 1px rgba(0, 0, 0, 0.1);
+}
+
+html.dark[data-layout='text'] .btn,
+html.dark[data-layout='text'] button.bg-wash,
+html.dark[data-layout='text'] label.bg-wash {
+  background: linear-gradient(#3a3a3a, #2b2b2b);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+    0 1px 1px rgba(0, 0, 0, 0.5);
+}
+
+html[data-layout='text'] .btn:active:not(:disabled),
+html[data-layout='text'] button.bg-wash:active:not(:disabled) {
+  background: #e2e2e2;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+html.dark[data-layout='text'] .btn:active:not(:disabled),
+html.dark[data-layout='text'] button.bg-wash:active:not(:disabled) {
+  background: #262626;
+}
+
+html[data-layout='text'] .command-list {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+html[data-layout='text'] .command-list > button {
+  width: auto;
+  min-height: 40px;
+  padding: 7px 16px 7px 12px;
+  gap: 14px;
 }
 
 /* Режим «Текст» (style-bureau): спокойная типографика с text-wrap: pretty на всех экранах. */

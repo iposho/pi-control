@@ -24,6 +24,31 @@ describe('collectAttention', () => {
     assert.deepEqual(items, []);
   });
 
+  test('сухой воздух в комнате — повод сказать, на балконе — нет', () => {
+    const items = collectAttention({
+      status: null,
+      containers: null,
+      sensors: [
+        sensor({humidity: 15}),
+        sensor({id: 'bedroom', name: 'Спальня', humidity: 39}),
+        sensor({id: 'balcony', name: 'Балкон', humidity: 10}),
+      ],
+    });
+    assert.deepEqual(
+      items.map((item) => [item.id, item.level, item.short]),
+      [['dry-apartment', 'warn', 'в квартире сухо']]
+    );
+  });
+
+  test('у каждого замечания есть короткая формулировка для заголовка', () => {
+    const items = collectAttention({
+      status: status({cpuLoad: 96}),
+      containers: [container('n8n', 'exited')],
+      sensors: [sensor({id: 'balcony', name: 'Балкон', airQuality: 'poor', pm25: 55})],
+    });
+    assert.deepEqual(items.map((item) => item.short).sort(), ['контейнер n8n остановлен', 'на балконе пыль', 'процессор перегружен']);
+  });
+
   test('нет данных — нет и замечаний', () => {
     assert.deepEqual(collectAttention({status: null, containers: null, sensors: null}), []);
   });

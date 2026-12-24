@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Bot, Check, Paperclip, Plus, Send, Trash2, X} from 'lucide-react';
+import {Bot, Check, Paperclip, Send, Trash2, X} from 'lucide-react';
 import {
   api,
   type AssistantAttachment,
@@ -11,10 +11,11 @@ import {
 } from '../../api/client';
 import {WidgetSkeleton} from '../../components/States';
 import {useApp} from '../../context/AppContext';
+import {num, plural} from '../../utils/format';
 import type {AppModule} from '../../types/module';
 
 export const usd = (value: number) =>
-  `${value.toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: value < 1 ? 3 : 2})} $`;
+  `${value.toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: value < 1 ? 3 : 2})}\u00a0$`;
 const count = (value: number) => value.toLocaleString('ru-RU');
 
 export const EFFORT_LABEL: Record<AssistantEffort, string> = {
@@ -24,6 +25,22 @@ export const EFFORT_LABEL: Record<AssistantEffort, string> = {
   xhigh: 'Очень вдумчиво',
   max: 'Максимум',
 };
+
+/** Глубина рассуждений словами — для строки под заголовком: «Claude Haiku, отвечает быстро». */
+const EFFORT_PHRASE: Record<AssistantEffort, string> = {
+  low: 'отвечает быстро',
+  medium: 'рассуждает как обычно',
+  high: 'рассуждает вдумчиво',
+  xhigh: 'рассуждает очень вдумчиво',
+  max: 'рассуждает по максимуму',
+};
+
+/** Примеры для пустого разговора: нажатие подставляет вопрос в поле, но не отправляет. */
+const EXAMPLES = [
+  'Что занимает диск?',
+  'Почему греется процессор?',
+  'Какие контейнеры едят больше всего памяти?',
+];
 
 const MAX_FILES = 6;
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -111,7 +128,12 @@ const AssistantScreen: React.FC = () => {
   const [files, setFiles] = useState<AssistantAttachment[]>([]);
   const [busy, setBusy] = useState(false);
   const [choices, setChoices] = useState<Record<string, boolean>>({});
+  // Настройки разговора и справка свёрнуты: до первого слова на экране одна серая строка, а не три списка.
+  const [showModel, setShowModel] = useState(false);
+  const [showSessions, setShowSessions] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const fail = useCallback(
@@ -205,6 +227,7 @@ const AssistantScreen: React.FC = () => {
     try {
       setState(await api.assistant.getSession(id));
       setChoices({});
+      setShowSessions(false);
     } catch (err) {
       fail(err);
     }
@@ -215,6 +238,7 @@ const AssistantScreen: React.FC = () => {
     setChoices({});
     setText('');
     setFiles([]);
+    setShowSessions(false);
   };
 
   const remove = async () => {
@@ -275,45 +299,78 @@ const AssistantScreen: React.FC = () => {
 
   const button = 'min-h-[44px] rounded-ui px-4 text-sm font-medium transition-colors disabled:opacity-50';
   const select =
-    'min-h-[44px] min-w-0 rounded-ui border border-rule bg-paper px-3 text-sm text-ink outline-none focus:border-ink disabled:opacity-60 ';
+    'min-h-[44px] w-full min-w-0 rounded-ui border border-rule bg-paper px-3 text-sm text-ink outline-none focus:border-ink disabled:opacity-60 ';
+  // Пунктирная ссылка — действие на этом же экране; высота под палец.
+  const action = 'link-action inline-flex min-h-[44px] items-center disabled:opacity-50';
   const defaultModel = models?.models[0]?.id ?? '';
-  const currentProvider = models?.models.find((model) => model.id === (state?.model ?? defaultModel))?.provider;
+  const currentModel = models?.models.find((model) => model.id === (state?.model ?? defaultModel));
+  const currentProvider = currentModel?.provider;
+  const dot = (
+    <span aria-hidden="true" className="text-faint">
+      ·
+    </span>
+  );
+
+  // Кредиты считаются только по Anthropic. Если платили и другим провайдерам,
+  // «потрачено X из кредитов» было бы неправдой — тогда остаток пишется отдельно.
+  const credit = usage ? `${num(usage.creditUsd, Number.isInteger(usage.creditUsd) ? 0 : 2)}\u00a0$` : '';
+  const otherProviders = usage?.providers.some((provider) => provider.id !== 'anthropic' && provider.monthCostUsd > 0) ?? false;
+  const usageLine = !usage
+    ? null
+    : usage.remainingUsd === null
+      ? `За месяц ${usd(usage.month.costUsd)}`
+      : otherProviders
+        ? `За месяц ${usd(usage.month.costUsd)}; кредитов Anthropic осталось ${usd(usage.remainingUsd)} из ${credit}`
+        : `За месяц ${usd(usage.month.costUsd)} из ${credit}`;
+
+  const putExample = (question: string) => {
+    setText(question);
+    textRef.current?.focus();
+  };
 
   return (
+    // Высота — почти весь экран, чтобы поле ввода стояло внизу и в пустом разговоре.
+    // Отрицательный отступ снизу съедает запас main под нижнее меню: его место занимает само поле.
     <div
-      className="mx-auto flex max-w-[46rem] flex-col gap-4"
+      className="mx-auto -mb-14 flex min-h-[calc(100dvh-12rem-env(safe-area-inset-top,0px))] max-w-[46rem] flex-col gap-4 lg:mb-0 lg:min-h-[calc(100dvh-13rem)]"
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
         void addFiles([...event.dataTransfer.files]);
       }}
     >
-      <div className="flex items-center gap-2">
-        <select
-          aria-label="Разговор"
-          value={state?.id ?? ''}
-          onChange={(event) => (event.target.value ? void open(event.target.value) : startNew())}
-          className={`${select} flex-1`}
-        >
-          <option value="">Новый разговор</option>
-          {list.map((session) => (
-            <option key={session.id} value={session.id}>
-              {session.title}
-            </option>
-          ))}
-        </select>
-        <button type="button" onClick={startNew} aria-label="Новый разговор" title="Новый разговор" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-ui bg-wash text-ink">
-          <Plus className="h-5 w-5" />
-        </button>
-        {state && (
-          <button type="button" onClick={() => void remove()} disabled={working} aria-label="Удалить разговор" title="Удалить разговор" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-ui text-danger disabled:opacity-50">
-            <Trash2 className="h-5 w-5" />
-          </button>
+      <div className="-mt-3 flex flex-wrap items-center gap-x-2 text-sm text-mute">
+        {models && currentModel && (
+          <>
+            <span>
+              {currentModel.title}, {EFFORT_PHRASE[state?.effort ?? 'medium']}
+            </span>
+            {dot}
+            <button type="button" aria-expanded={showModel} onClick={() => setShowModel((value) => !value)} className={action}>
+              {showModel ? 'свернуть' : 'изменить'}
+            </button>
+          </>
+        )}
+        {list.length > 0 && (
+          <>
+            {models && currentModel && dot}
+            <button type="button" aria-expanded={showSessions} onClick={() => setShowSessions((value) => !value)} className={action}>
+              прошлые разговоры
+            </button>
+          </>
+        )}
+        {items.length > 0 && (
+          <>
+            {dot}
+            <button type="button" onClick={startNew} className={action}>
+              новый разговор
+            </button>
+          </>
         )}
       </div>
 
-      {models && (
-        <div className="grid grid-cols-2 gap-2">
+      {showModel && models && (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <select aria-label="Модель" disabled={locked} value={state?.model ?? defaultModel} onChange={(event) => void patch({model: event.target.value})} className={select}>
             {models.providers.map((provider) => (
               <optgroup key={provider.id} label={provider.configured ? provider.title : `${provider.title} — нет ключа`}>
@@ -335,14 +392,35 @@ const AssistantScreen: React.FC = () => {
               </option>
             ))}
           </select>
+          {items.length > 0 && (
+            <p className="text-xs text-mute sm:col-span-2">
+              Посреди разговора модель меняется только в пределах одного провайдера. Чтобы перейти к другому, начните новый разговор.
+            </p>
+          )}
         </div>
       )}
 
-      {usage && (
-        <p className="text-xs text-mute tabular-nums">
-          Сегодня {usd(usage.today.costUsd)} · за месяц {usd(usage.month.costUsd)} · {usage.month.requests} обращений
-          {usage.remainingUsd !== null && ` · остаток ${usd(usage.remainingUsd)}`}
-        </p>
+      {showSessions && (
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Разговор"
+            value={state?.id ?? ''}
+            onChange={(event) => (event.target.value ? void open(event.target.value) : startNew())}
+            className={select}
+          >
+            <option value="">Новый разговор</option>
+            {list.map((session) => (
+              <option key={session.id} value={session.id}>
+                {session.title}
+              </option>
+            ))}
+          </select>
+          {state && (
+            <button type="button" onClick={() => void remove()} disabled={working} aria-label="Удалить разговор" title="Удалить разговор" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-ui text-danger disabled:opacity-50">
+              <Trash2 className="h-5 w-5" />
+            </button>
+          )}
+        </div>
       )}
 
       {!configured && (
@@ -352,9 +430,29 @@ const AssistantScreen: React.FC = () => {
       )}
 
       {items.length === 0 && (
+        <div className="text-base text-ink">
+          <p className="text-mute">Спросите, например:</p>
+          <ul>
+            {EXAMPLES.map((question) => (
+              <li key={question}>
+                <button type="button" onClick={() => putExample(question)} className={`${action} text-left`}>
+                  {question}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm text-mute">
+            Опасные действия помощник только предлагает, выполняете вы кнопкой.
+          </p>
+          <button type="button" aria-expanded={showHelp} onClick={() => setShowHelp((value) => !value)} className={`${action} text-sm`}>
+            Что он умеет
+          </button>
+        </div>
+      )}
+
+      {items.length === 0 && showHelp && (
         <div className="surface-card text-sm leading-relaxed text-mute">
-          <p className="font-medium text-ink">Что умеет помощник</p>
-          <p className="mt-2">
+          <p>
             Сам смотрит состояние сервера, контейнеры, службы, пакеты и журналы. Установку, удаление,
             перезапуск, очистку, обновление и перезагрузку только предлагает — каждое такое действие
             выполняется после вашей кнопки «Выполнить».
@@ -369,6 +467,14 @@ const AssistantScreen: React.FC = () => {
             модели Anthropic, DeepSeek Flash и Qwen, остальным вместо картинки уйдёт пометка, что она
             не передана.
           </p>
+          {usage && (
+            <p className="mt-2 tabular-nums">
+              Расход: сегодня {usd(usage.today.costUsd)}, за месяц {usd(usage.month.costUsd)},{' '}
+              {count(usage.month.requests)}{'\u00a0'}
+              {plural(usage.month.requests, 'обращение', 'обращения', 'обращений')}
+              {usage.remainingUsd !== null && `, остаток ${usd(usage.remainingUsd)}`}. Подробности — в настройках, в разделе «Помощник».
+            </p>
+          )}
           {models && (
             <details className="mt-3">
               <summary className="min-h-[44px] cursor-pointer py-3 font-medium text-link">
@@ -493,7 +599,12 @@ const AssistantScreen: React.FC = () => {
         <p className="px-1 text-sm text-danger">{state.error}</p>
       )}
 
-      <form onSubmit={send} className="sticky bottom-2 pb-2">
+      {/* Поле ввода — главное на экране, оно всегда на виду: на телефоне прилипает над нижним меню
+          (56 px, линейка и отступ под жест), на широком экране — к низу окна. */}
+      <form
+        onSubmit={send}
+        className="sticky bottom-[calc(57px+env(safe-area-inset-bottom,0px))] z-30 -mx-4 mt-auto border-t border-rule bg-paper px-4 pt-3 pb-2 lg:bottom-0 lg:mx-0 lg:px-0 lg:pb-4"
+      >
         {files.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5">
             {files.map((file, index) => (
@@ -522,6 +633,7 @@ const AssistantScreen: React.FC = () => {
             <Paperclip className="h-5 w-5" />
           </button>
           <textarea
+            ref={textRef}
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
@@ -537,9 +649,10 @@ const AssistantScreen: React.FC = () => {
             }}
             rows={1}
             maxLength={8000}
+            aria-label="Сообщение помощнику"
             placeholder={state?.status === 'waiting' ? 'Сначала решите по действиям выше' : 'Сообщение помощнику'}
             disabled={!configured || locked}
-            className="surface-card min-h-[48px] flex-1 resize-none rounded-ui py-3 text-sm text-ink outline-none focus:ring-2 focus:ring-ink disabled:opacity-60"
+            className="surface-card min-h-[48px] min-w-0 flex-1 resize-none rounded-ui py-3 text-base text-ink outline-none focus:ring-2 focus:ring-ink disabled:opacity-60"
           />
           <button
             type="submit"
@@ -550,6 +663,7 @@ const AssistantScreen: React.FC = () => {
             <Send className="h-5 w-5" />
           </button>
         </div>
+        {usageLine && <p className="mt-2 text-xs text-mute tabular-nums">{usageLine}</p>}
       </form>
       <div ref={endRef} />
     </div>

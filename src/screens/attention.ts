@@ -7,9 +7,21 @@ export interface AttentionItem {
   route: string;
   level: 'danger' | 'warn';
   text: string;
+  /** То же в двух-трёх словах, со строчной буквы — для заголовка-новости: «на балконе пыль». */
+  short: string;
 }
 
 const NBSP = '\u00a0';
+
+/** Где это: «в квартире», «на балконе». */
+export const ROOM_WHERE: Record<ClimateSensor['id'], string> = {
+  apartment: 'в квартире',
+  bedroom: 'в спальне',
+  balcony: 'на балконе',
+};
+
+/** Ниже этой влажности в комнате уже сухо по-настоящему; полоса комфорта — 40–60 %, она в src/utils/norms.ts. */
+export const DRY_HUMIDITY = 30;
 
 const CONTAINER_TROUBLE: Record<string, {level: AttentionItem['level']; text: string}> = {
   dead: {level: 'danger', text: 'сломался'},
@@ -24,10 +36,11 @@ function metric(
   value: number | null,
   warn: number,
   danger: number,
-  text: (value: number) => string
+  text: (value: number) => string,
+  short: string
 ): AttentionItem[] {
   if (value === null || value < warn) return [];
-  return [{id, route: 'system', level: value >= danger ? 'danger' : 'warn', text: text(value)}];
+  return [{id, route: 'system', level: value >= danger ? 'danger' : 'warn', text: text(value), short}];
 }
 
 function airReason(sensor: ClimateSensor): string {
@@ -55,16 +68,16 @@ export function collectAttention(data: {
 
   for (const monitor of data.services ?? []) {
     if (monitor.status === 'down') {
-      items.push({id: `service-${monitor.id}`, route: 'services', level: 'danger', text: `Сервис ${monitor.name} не отвечает`});
+      items.push({id: `service-${monitor.id}`, route: 'services', level: 'danger', text: `Сервис ${monitor.name} не отвечает`, short: `сервис ${monitor.name} не отвечает`});
     }
   }
 
   if (status) {
     items.push(
-      ...metric('cpu-temp', status.cpuTemp, 65, 75, (v) => `Процессор нагрелся до ${v.toFixed(1)}${NBSP}°C`),
-      ...metric('cpu-load', status.cpuLoad, 85, 95, (v) => `Процессор загружен на ${v}${NBSP}%`),
-      ...metric('memory', status.memoryPercent, 75, 90, (v) => `Память занята на ${v}${NBSP}%`),
-      ...metric('disk', status.diskPercent, 80, 92, (v) => `Диск заполнен на ${v}${NBSP}%`)
+      ...metric('cpu-temp', status.cpuTemp, 65, 75, (v) => `Процессор нагрелся до ${v.toFixed(1).replace('.', ',')}${NBSP}°C`, 'процессор перегрет'),
+      ...metric('cpu-load', status.cpuLoad, 85, 95, (v) => `Процессор загружен на ${v}${NBSP}%`, 'процессор перегружен'),
+      ...metric('memory', status.memoryPercent, 75, 90, (v) => `Память занята на ${v}${NBSP}%`, 'память кончается'),
+      ...metric('disk', status.diskPercent, 80, 92, (v) => `Диск заполнен на ${v}${NBSP}%`, 'диск заполняется')
     );
   }
 
@@ -76,6 +89,7 @@ export function collectAttention(data: {
         route: 'docker',
         level: trouble.level,
         text: `Контейнер ${container.name} ${trouble.text}`,
+        short: `контейнер ${container.name} ${trouble.text}`,
       });
     }
   }
@@ -87,6 +101,19 @@ export function collectAttention(data: {
         route: 'climate',
         level: sensor.airQuality === 'poor' ? 'danger' : 'warn',
         text: `${sensor.name}: ${sensor.airQuality === 'poor' ? 'плохой воздух' : 'воздух так себе'}${airReason(sensor)}`,
+        short: `${ROOM_WHERE[sensor.id] ?? sensor.name} ${
+          sensor.co2 !== null && sensor.co2 >= 800 ? 'душно' : sensor.pm25 !== null || sensor.pm10 !== null ? 'пыль' : 'плохой воздух'
+        }`,
+      });
+    }
+    // Оценка воздуха с сервера влажность не учитывает, а сухой воздух в комнате — тоже повод что-то сделать.
+    if (sensor.id !== 'balcony' && sensor.humidity != null && sensor.humidity < DRY_HUMIDITY) {
+      items.push({
+        id: `dry-${sensor.id}`,
+        route: 'climate',
+        level: 'warn',
+        text: `${sensor.name}: сухо — влажность ${sensor.humidity}${NBSP}%`,
+        short: `${ROOM_WHERE[sensor.id] ?? sensor.name} сухо`,
       });
     }
   }

@@ -21,8 +21,8 @@ import {
   ApiError,
   formatDateTime,
   formatTimeShort,
-  formatUptime,
   type JobInfo,
+  type SystemStatus,
   type SystemHistoryRange,
 } from '../../api/client';
 import {ConfirmAction} from '../../components/ConfirmAction';
@@ -34,9 +34,18 @@ import {
 } from '../../components/States';
 import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
-import {formatBytes, formatWhen} from '../../utils/format';
+import {Sparkline} from '../../components/Sparkline';
+import {degrees, durationWords, formatBytes, formatWhen, num, withUnit} from '../../utils/format';
+import {NORMS, outOfNorm} from '../../utils/norms';
 import type {AppModule} from '../../types/module';
 import {chartColors} from '../../utils/chart';
+
+const NBSP = '\u00a0';
+
+/** Число из ответа сервера: целые как есть, дробные с одним знаком после запятой. */
+function auto(value: number): string {
+  return num(value, Number.isInteger(value) ? 0 : 1);
+}
 
 const HISTORY_RANGES: [SystemHistoryRange, string][] = [
   ['hour', 'за час'],
@@ -119,8 +128,8 @@ const SystemWidget: React.FC = () => {
             <p className="mt-0.5 text-[28px] font-bold leading-none tracking-tight text-ink tabular-nums">
               {data.cpuLoad !== null ? (
                 <>
-                  {data.cpuLoad}
-                  <span className="ml-0.5 text-base font-medium text-faint">%</span>
+                  {num(data.cpuLoad)}
+                  <span className="text-base font-medium text-faint">{NBSP}%</span>
                 </>
               ) : (
                 <span className="text-faint">—</span>
@@ -141,8 +150,8 @@ const SystemWidget: React.FC = () => {
             <p className="mt-0.5 text-[28px] font-bold leading-none tracking-tight text-ink tabular-nums">
               {data.cpuTemp !== null ? (
                 <>
-                  {data.cpuTemp.toFixed(1)}
-                  <span className="ml-0.5 text-base font-medium text-faint">°C</span>
+                  {num(data.cpuTemp, 1)}
+                  <span className="text-base font-medium text-faint">{NBSP}°C</span>
                 </>
               ) : (
                 <span className="text-faint">—</span>
@@ -163,9 +172,9 @@ const SystemWidget: React.FC = () => {
       </div>
 
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-rule pt-3 text-xs text-mute tabular-nums">
-        <span>ОЗУ {data.memoryPercent !== null ? `${data.memoryPercent}%` : '—'}</span>
+        <span>Память {data.memoryPercent !== null ? withUnit(data.memoryPercent, '%') : '—'}</span>
         <span aria-hidden="true">·</span>
-        <span>Диск {data.diskPercent !== null ? `${data.diskPercent}%` : '—'}</span>
+        <span>Диск {data.diskPercent !== null ? withUnit(data.diskPercent, '%') : '—'}</span>
         <span aria-hidden="true">·</span>
         <span className="font-mono-data">{data.ipAddress}</span>
         {isStale && updatedAt && (
@@ -181,8 +190,201 @@ const SystemWidget: React.FC = () => {
   );
 };
 
+// Шкала полоски нагрева: 85 °C — предел, после которого процессор сам сбрасывает частоту.
+const TEMP_SCALE = 85;
+
+interface Metric {
+  key: 'cpu' | 'heat' | 'memory' | 'disk';
+  label: string;
+  /** Число жирно. null — сервер не прислал значение. */
+  main: string | null;
+  /** Единица или «из 7,6 ГБ» — обычным начертанием. */
+  rest: string;
+  /** Заполнение полоски, 0–100. */
+  percent: number;
+  /** За порогом: только тогда полоска и число красные. */
+  bad: boolean;
+  /** Где на полоске порог, 0–100. */
+  tick: number;
+  /** Порог словами — для подписи под засечкой и для экранных читалок. */
+  threshold: string;
+  /** Показывать ли подпись под засечкой. */
+  captioned: boolean;
+}
+
+function clampPercent(value: number): number {
+  return Math.min(100, Math.max(0, value));
+}
+
+function buildMetrics(s: SystemStatus): Metric[] {
+  return [
+    {
+      key: 'cpu',
+      label: 'Процессор',
+      main: s.cpuLoad !== null ? num(s.cpuLoad) : null,
+      rest: `${NBSP}%`,
+      percent: clampPercent(s.cpuLoad ?? 0),
+      bad: outOfNorm(s.cpuLoad, NORMS.cpuLoad),
+      tick: NORMS.cpuLoad.hi,
+      threshold: `тревога с ${withUnit(NORMS.cpuLoad.hi, '%')}`,
+      captioned: true,
+    },
+    {
+      key: 'heat',
+      label: 'Нагрев',
+      main: s.cpuTemp !== null ? num(s.cpuTemp, 1) : null,
+      rest: `${NBSP}°C`,
+      percent: clampPercent(((s.cpuTemp ?? 0) / TEMP_SCALE) * 100),
+      bad: outOfNorm(s.cpuTemp, NORMS.cpuTemp),
+      tick: (NORMS.cpuTemp.hi / TEMP_SCALE) * 100,
+      threshold: `тревога с ${degrees(NORMS.cpuTemp.hi)}`,
+      captioned: true,
+    },
+    {
+      key: 'memory',
+      label: 'Память',
+      main: s.memoryUsedGb !== null ? num(s.memoryUsedGb, 1) : null,
+      rest: s.memoryTotalGb !== null ? ` из ${withUnit(s.memoryTotalGb, 'ГБ', 1)}` : `${NBSP}ГБ`,
+      percent: clampPercent(s.memoryPercent ?? 0),
+      bad: outOfNorm(s.memoryPercent, NORMS.memory),
+      tick: NORMS.memory.hi,
+      threshold: `тревога с ${withUnit(NORMS.memory.hi, '%')}`,
+      captioned: false,
+    },
+    {
+      key: 'disk',
+      label: 'Диск',
+      main: s.diskUsedGb !== null ? num(s.diskUsedGb) : null,
+      rest: s.diskTotalGb !== null ? ` из ${withUnit(s.diskTotalGb, 'ГБ')}` : `${NBSP}ГБ`,
+      percent: clampPercent(s.diskPercent ?? 0),
+      bad: outOfNorm(s.diskPercent, NORMS.disk),
+      tick: NORMS.disk.hi,
+      threshold: `тревога с ${withUnit(NORMS.disk.hi, '%')}`,
+      captioned: false,
+    },
+  ];
+}
+
+/** Полоска заполнения. Красная только за порогом; с засечкой порога — в раскладке «Графики». */
+const MetricBar: React.FC<{metric: Metric; withTick?: boolean; thick?: boolean}> = ({metric, withTick, thick}) => (
+  <div className="relative" role="img" aria-label={`${metric.label}: полоска заполнена на ${num(metric.percent)}${NBSP}%, ${metric.threshold}`}>
+    <div className={`w-full overflow-hidden bg-wash ${thick ? 'h-1.5' : 'h-1'}`}>
+      <div
+        className={`h-full ${metric.bad ? 'bg-danger' : 'bg-ink'}`}
+        style={{width: `${metric.percent}%`}}
+      />
+    </div>
+    {withTick && (
+      <span
+        aria-hidden="true"
+        className="absolute -top-1 h-3.5 w-px bg-ink"
+        style={{left: `${metric.tick}%`}}
+      />
+    )}
+  </div>
+);
+
+/** Строка таблицы: серая подпись слева, значение справа, под ними тонкая полоска. */
+const MetricRow: React.FC<{metric: Metric; bullet?: boolean}> = ({metric, bullet}) => (
+  <div className={bullet ? '' : 'py-3'}>
+    <div className="flex items-baseline justify-between gap-4 text-base">
+      <span className="text-mute">{metric.label}</span>
+      {metric.main !== null ? (
+        <span className={`whitespace-nowrap tabular-nums ${metric.bad ? 'text-danger' : 'text-ink'}`}>
+          <span className="font-bold">{metric.main}</span>
+          {metric.rest}
+        </span>
+      ) : (
+        <span className="text-faint">нет данных</span>
+      )}
+    </div>
+    {metric.main !== null && (
+      <div className="mt-2">
+        <MetricBar metric={metric} withTick={bullet} thick={bullet} />
+        {/* Подпись заканчивается у засечки, поэтому не вылезает за правый край. */}
+        {bullet && metric.captioned && (
+          <p className="mt-1.5 text-right text-xs whitespace-nowrap text-mute" style={{width: `${metric.tick}%`}}>
+            {metric.threshold}
+          </p>
+        )}
+      </div>
+    )}
+  </div>
+);
+
+const TOO_FEW_POINTS = 'Замеры только начались. График появится через несколько минут.';
+
+/** Раскладка «Графики»: сутки процессора и нагрева строчными графиками вместо общего графика. */
+const DaySparklines: React.FC = () => {
+  const dayQuery = useApiQuery('system_history_day', () => api.system.getHistory('day'));
+  const history = dayQuery.data ?? [];
+
+  const blocks = [
+    {
+      title: 'Процессор за сутки',
+      values: history.map((point) => point.cpu),
+      norm: NORMS.cpuLoad,
+      format: (value: number) => withUnit(value, '%'),
+      limit: `тревога с ${withUnit(NORMS.cpuLoad.hi, '%')}`,
+    },
+    {
+      title: 'Нагрев за сутки',
+      values: history.map((point) => point.temp),
+      norm: NORMS.cpuTemp,
+      format: (value: number) => withUnit(value, '°C', 1),
+      limit: `тревога с ${degrees(NORMS.cpuTemp.hi)}`,
+    },
+  ];
+
+  return (
+    <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-2">
+      {blocks.map((block) => {
+        const measured = block.values.filter((value): value is number => value !== null);
+        const now = measured[measured.length - 1];
+        return (
+          <div key={block.title} className="surface-card">
+            <h2 className="section-title text-ink">{block.title}</h2>
+            <div className="mt-4 max-w-xl">
+              {dayQuery.loading ? (
+                <SkeletonBlock className="h-20 w-full" />
+              ) : dayQuery.error ? (
+                <p className="text-sm text-mute">
+                  {dayQuery.error}{' '}
+                  <button type="button" className="link-action" onClick={() => void dayQuery.refetch()}>
+                    Повторить
+                  </button>
+                </p>
+              ) : measured.length < 3 ? (
+                <p className="text-sm text-mute">{TOO_FEW_POINTS}</p>
+              ) : (
+                <>
+                  <Sparkline
+                    values={block.values}
+                    norm={block.norm}
+                    min={0}
+                    max={100}
+                    width={320}
+                    height={70}
+                    label={`${block.title}: минимум ${block.format(Math.min(...measured))}, сейчас ${block.format(now)}, ${block.limit}`}
+                  />
+                  <div className="mt-1.5 flex items-baseline justify-between gap-4 text-xs text-mute tabular-nums">
+                    <span>минимум {block.format(Math.min(...measured))}</span>
+                    <span className={outOfNorm(now, block.norm) ? 'font-bold text-danger' : ''}>
+                      сейчас {block.format(now)}
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
 const SystemScreen: React.FC = () => {
-  const {resolvedTheme, logAction, updateActionLog, showToast, handleApiError} = useApp();
+  const {settings, resolvedTheme, logAction, updateActionLog, showToast, handleApiError} = useApp();
   const statusQuery = useApiQuery('system_status', api.system.getStatus);
   const [historyRange, setHistoryRange] = useState<SystemHistoryRange>('hour');
   const historyQuery = useApiQuery(`system_history_${historyRange}`, () => api.system.getHistory(historyRange));
@@ -235,10 +437,9 @@ const SystemScreen: React.FC = () => {
   }
 
   const s = statusQuery.data;
-  const cpuState = s.cpuLoad !== null ? getMetricLevel(s.cpuLoad, 70, 85) : null;
-  const tempState = s.cpuTemp !== null ? getMetricLevel(s.cpuTemp, 65, 75) : null;
-  const memState = s.memoryPercent !== null ? getMetricLevel(s.memoryPercent, 75, 90) : null;
-  const diskState = s.diskPercent !== null ? getMetricLevel(s.diskPercent, 80, 92) : null;
+  const chartsLayout = settings.layout === 'charts';
+  const metrics = buildMetrics(s);
+  const cpuMetric = metrics[0];
 
   const isDark = resolvedTheme === 'dark';
   const chart = chartColors(isDark);
@@ -248,7 +449,9 @@ const SystemScreen: React.FC = () => {
   const history = historyQuery.data ?? [];
   const hasCpuSeries = history.some((p) => p.cpu !== null);
   const hasTempSeries = history.some((p) => p.temp !== null);
-  const hasChartData = history.length > 0 && (hasCpuSeries || hasTempSeries);
+  // По одной-двум точкам линию не проведёшь: вместо графика честно говорим, что замеры только начались.
+  const hasChartData = history.filter((p) => p.cpu !== null || p.temp !== null).length >= 3;
+  const chartTooEarly = !historyQuery.loading && !historyQuery.error && !hasChartData;
 
   const confirmConfig: Record<
     Exclude<PendingSystemAction, null>,
@@ -517,136 +720,51 @@ const SystemScreen: React.FC = () => {
           <span className="shrink-0 text-xs font-medium text-link">Показать</span>
         </button>
       )}
-      {/* Основные метрики */}
-      <div className="grid grid-cols-2 gap-x-6 gap-y-6 lg:grid-cols-4">
-        <div className="surface-card">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-mute">Процессор</span>
-            {cpuState && (
-              <span className={`text-xs font-medium ${cpuState.text}`}>{cpuState.label}</span>
-            )}
-          </div>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-ink tabular-nums">
-            {s.cpuLoad !== null ? (
+      {/* Основные показатели. В «Графиках» все четыре — полоски с засечкой порога,
+          иначе процессор — главная цифра, остальное — строки таблицы. Норма не подписывается. */}
+      {chartsLayout ? (
+        <div className="max-w-xl space-y-6">
+          {metrics.map((metric) => (
+            <MetricRow key={metric.key} metric={metric} bullet />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-x-10 gap-y-6 lg:grid-cols-2">
+          <div>
+            <p className="text-sm text-mute">Процессор</p>
+            {cpuMetric.main !== null ? (
               <>
-                {s.cpuLoad}
-                <span className="ml-0.5 text-base font-medium text-faint">%</span>
+                <p className={`figure mt-2 ${cpuMetric.bad ? 'text-danger' : 'text-ink'}`}>
+                  {cpuMetric.main}
+                  <span className="figure-unit">%</span>
+                </p>
+                {cpuMetric.bad && <p className="mt-1 text-sm font-bold text-danger">высокая нагрузка</p>}
+                <div className="mt-3">
+                  <MetricBar metric={cpuMetric} thick />
+                </div>
               </>
             ) : (
-              <span className="text-faint">—</span>
-            )}
-          </p>
-          {s.cpuLoad !== null && cpuState && (
-            <div className="mt-3 h-1.5 w-full overflow-hidden bg-wash">
-              <div
-                className={`h-full transition-all duration-300 ${cpuState.bar}`}
-                style={{width: `${Math.min(100, Math.max(0, s.cpuLoad))}%`}}
-              />
-            </div>
-          )}
-        </div>
-
-        <div className="surface-card">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-mute">Температура</span>
-            {tempState && (
-              <span className={`text-xs font-medium ${tempState.text}`}>{tempState.label}</span>
+              <p className="mt-2 text-base text-faint">нет данных</p>
             )}
           </div>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-ink tabular-nums">
-            {s.cpuTemp !== null ? (
-              <>
-                {s.cpuTemp.toFixed(1)}
-                <span className="ml-0.5 text-base font-medium text-faint">°C</span>
-              </>
-            ) : (
-              <span className="text-faint">—</span>
-            )}
-          </p>
-          {s.cpuTemp !== null && tempState && (
-            <div className="mt-3 h-1.5 w-full overflow-hidden bg-wash">
-              <div
-                className={`h-full transition-all duration-300 ${tempState.bar}`}
-                style={{
-                  width: `${Math.min(100, Math.max(0, Math.round((s.cpuTemp / 85) * 100)))}%`,
-                }}
-              />
-            </div>
-          )}
-        </div>
-
-        <div className="surface-card">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-mute">Память</span>
-            {s.memoryPercent !== null && memState && (
-              <span className={`text-xs font-medium tabular-nums ${memState.text}`}>
-                {s.memoryPercent}%
-              </span>
-            )}
+          <div className="divide-y divide-rule border-t border-rule lg:border-t-0">
+            {metrics
+              .filter((metric) => metric.key !== 'cpu')
+              .map((metric) => (
+                <MetricRow key={metric.key} metric={metric} />
+              ))}
           </div>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-ink tabular-nums">
-            {s.memoryUsedGb !== null ? (
-              <>
-                {s.memoryUsedGb.toFixed(1)}
-                {s.memoryTotalGb !== null && (
-                  <span className="ml-1 text-sm font-medium text-faint">
-                    / {s.memoryTotalGb} ГБ
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="text-faint">—</span>
-            )}
-          </p>
-          {s.memoryPercent !== null && memState && (
-            <div className="mt-3 h-1.5 w-full overflow-hidden bg-wash">
-              <div
-                className={`h-full transition-all duration-300 ${memState.bar}`}
-                style={{width: `${Math.min(100, Math.max(0, s.memoryPercent))}%`}}
-              />
-            </div>
-          )}
         </div>
+      )}
 
-        <div className="surface-card">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-mute">Диск</span>
-            {s.diskPercent !== null && diskState && (
-              <span className={`text-xs font-medium tabular-nums ${diskState.text}`}>
-                {s.diskPercent}%
-              </span>
-            )}
-          </div>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-ink tabular-nums">
-            {s.diskUsedGb !== null ? (
-              <>
-                {s.diskUsedGb.toFixed(1)}
-                {s.diskTotalGb !== null && (
-                  <span className="ml-1 text-sm font-medium text-faint">
-                    / {s.diskTotalGb} ГБ
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="text-faint">—</span>
-            )}
-          </p>
-          {s.diskPercent !== null && diskState && (
-            <div className="mt-3 h-1.5 w-full overflow-hidden bg-wash">
-              <div
-                className={`h-full transition-all duration-300 ${diskState.bar}`}
-                style={{width: `${Math.min(100, Math.max(0, s.diskPercent))}%`}}
-              />
-            </div>
-          )}
-        </div>
-      </div>
+      {chartsLayout && <DaySparklines />}
 
-      {/* График CPU и температуры за последний час */}
+      {/* График CPU и температуры: в «Графиках» его заменяют строчные графики выше */}
+      {!chartsLayout && (
       <div className="surface-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="section-title text-ink">Нагрузка и температура</h2>
+            <h2 className="section-title text-ink">Нагрузка и нагрев</h2>
             <div className="mt-2 flex gap-1" role="group" aria-label="За какое время">
               {HISTORY_RANGES.map(([range, label]) => (
                 <button
@@ -672,14 +790,14 @@ const SystemScreen: React.FC = () => {
               {hasTempSeries && (
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-0.5 w-4 bg-faint" />
-                  температура, °C
+                  нагрев, °C
                 </span>
               )}
             </div>
           )}
         </div>
 
-        <div className="mt-4 h-52 w-full">
+        <div className={chartTooEarly ? 'mt-4' : 'mt-4 h-52 w-full'}>
           {historyQuery.loading ? (
             <SkeletonBlock className="h-full w-full" />
           ) : historyQuery.error ? (
@@ -697,15 +815,13 @@ const SystemScreen: React.FC = () => {
               </button>
             </div>
           ) : !hasChartData ? (
-            <div className="surface-elevated flex h-full flex-col items-center justify-center rounded-ui px-4 text-center">
-              <p className="text-sm font-medium text-ink">
-                Пока нечего показать
-              </p>
-              <p className="mt-1 text-xs text-mute">
-                За это время замеров ещё нет: сервер снимает показания раз в пять минут.
-              </p>
-            </div>
+            <p className="text-sm text-mute">{TOO_FEW_POINTS}</p>
           ) : (
+            <div
+              className="h-full w-full"
+              role="img"
+              aria-label={`Загрузка процессора в процентах и нагрев в градусах ${HISTORY_RANGES.find(([range]) => range === historyRange)?.[1] ?? ''}`}
+            >
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
                 data={history}
@@ -735,11 +851,9 @@ const SystemScreen: React.FC = () => {
                     color: 'var(--ink)',
                   }}
                   formatter={(value: unknown, name: unknown) => {
-                    if (value === null || value === undefined) return ['—', String(name)];
-                    return [
-                      name === 'cpu' ? `${value}%` : `${value} °C`,
-                      name === 'cpu' ? 'CPU' : 'Температура',
-                    ];
+                    const label = name === 'cpu' ? 'Процессор' : 'Нагрев';
+                    if (typeof value !== 'number') return ['—', label];
+                    return [name === 'cpu' ? withUnit(value, '%') : withUnit(value, '°C', 1), label];
                   }}
                 />
                 {hasCpuSeries && (
@@ -766,23 +880,30 @@ const SystemScreen: React.FC = () => {
                 )}
               </AreaChart>
             </ResponsiveContainer>
+            </div>
           )}
         </div>
       </div>
+      )}
 
       <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-2">
         {/* Сведения о сервере */}
         <div className="surface-card">
           <h2 className="section-title text-ink">Сервер</h2>
 
-          <dl className="mt-4 divide-y divide-rule text-sm">
+          {s.uptimeSeconds !== null && (
+            <p className="mt-3 text-base text-ink">
+              Работает без перезагрузки {durationWords(s.uptimeSeconds)}.
+            </p>
+          )}
+
+          <dl className="mt-3 divide-y divide-rule text-sm">
             {[
-              {label: 'Работает без перезагрузки', value: formatUptime(s.uptimeSeconds), mono: true},
               {label: 'Адрес', value: s.ipAddress, mono: true},
               {label: 'Имя', value: s.hostname, mono: true},
               {label: 'Ядро', value: s.kernelVersion, mono: true},
               {label: 'Версия приложения', value: `v${s.appVersion}`, mono: true},
-              {label: 'Приложение работает', value: formatUptime(s.appUptimeSeconds), mono: true},
+              {label: 'Приложение работает', value: durationWords(s.appUptimeSeconds), mono: false},
             ].map((row) => (
               <div key={row.label} className="flex items-center justify-between gap-4 py-3">
                 <dt className="text-mute">{row.label}</dt>
@@ -836,7 +957,7 @@ const SystemScreen: React.FC = () => {
               </span>
               {diskFreeGb !== null && (
                 <span className="text-xs text-mute tabular-nums">
-                  Свободно {diskFreeGb.toFixed(1)} ГБ
+                  Свободно {withUnit(diskFreeGb, 'ГБ', 1)}
                 </span>
               )}
             </button>
@@ -896,7 +1017,7 @@ const SystemScreen: React.FC = () => {
                     {volume.mount}
                   </span>
                   <span className="shrink-0 text-mute tabular-nums">
-                    {volume.usedGb} из {volume.totalGb} ГБ
+                    {auto(volume.usedGb)} из {withUnit(volume.totalGb, 'ГБ', Number.isInteger(volume.totalGb) ? 0 : 1)}
                   </span>
                 </div>
                 <div className="mt-1.5 h-1.5 overflow-hidden bg-wash-2">
@@ -948,23 +1069,26 @@ const SystemScreen: React.FC = () => {
                 </div>
                 <p className="mt-0.5 text-xs text-mute tabular-nums">
                   {net.downKbs !== null && net.upKbs !== null
-                    ? `↓ ${net.downKbs} КБ/с · ↑ ${net.upKbs} КБ/с · `
+                    ? `↓ ${auto(net.downKbs)}${NBSP}КБ/с · ↑ ${auto(net.upKbs)}${NBSP}КБ/с · `
                     : ''}
-                  всего ↓ {net.receivedGb ?? '—'} ГБ · ↑ {net.sentGb ?? '—'} ГБ
-                  {net.wifiSignalDbm !== null ? ` · сигнал ${net.wifiSignalDbm} дБм` : ''}
+                  всего ↓ {net.receivedGb !== null ? auto(net.receivedGb) : '—'}{NBSP}ГБ · ↑{' '}
+                  {net.sentGb !== null ? auto(net.sentGb) : '—'}{NBSP}ГБ
+                  {net.wifiSignalDbm !== null
+                    ? ` · сигнал ${net.wifiSignalDbm < 0 ? '−' : ''}${auto(Math.abs(net.wifiSignalDbm))}${NBSP}дБм`
+                    : ''}
                 </p>
               </div>
             ))}
             <div className="flex items-baseline justify-between gap-4 py-2.5">
               <dt className="text-mute">До роутера</dt>
               <dd className="text-right font-medium tabular-nums text-ink">
-                {networkQuery.data?.gatewayPingMs != null ? `${networkQuery.data.gatewayPingMs} мс` : 'нет ответа'}
+                {networkQuery.data?.gatewayPingMs != null ? `${auto(networkQuery.data.gatewayPingMs)}${NBSP}мс` : 'нет ответа'}
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-4 py-2.5">
               <dt className="text-mute">До интернета</dt>
               <dd className="text-right font-medium tabular-nums text-ink">
-                {networkQuery.data?.internetPingMs != null ? `${networkQuery.data.internetPingMs} мс` : 'нет ответа'}
+                {networkQuery.data?.internetPingMs != null ? `${auto(networkQuery.data.internetPingMs)}${NBSP}мс` : 'нет ответа'}
               </dd>
             </div>
           </dl>
@@ -977,12 +1101,12 @@ const SystemScreen: React.FC = () => {
             <>
               <dl className="mt-2 divide-y divide-rule text-sm">
                 {[
-                  ['Процессор, одно ядро', `${benchQuery.data[0].cpuMbs} МБ/с`],
-                  ['Память', `${benchQuery.data[0].memoryMbs} МБ/с`],
-                  ['Диск, запись', benchQuery.data[0].diskWriteMbs !== null ? `${benchQuery.data[0].diskWriteMbs} МБ/с` : '—'],
-                  ['Диск, чтение', benchQuery.data[0].diskReadMbs !== null ? `${benchQuery.data[0].diskReadMbs} МБ/с` : '—'],
-                  ['Интернет, загрузка', benchQuery.data[0].downloadMbit !== null ? `${benchQuery.data[0].downloadMbit} Мбит/с` : '—'],
-                  ['Задержка', benchQuery.data[0].pingMs !== null ? `${benchQuery.data[0].pingMs} мс` : '—'],
+                  ['Процессор, одно ядро', `${auto(benchQuery.data[0].cpuMbs)}${NBSP}МБ/с`],
+                  ['Память', `${auto(benchQuery.data[0].memoryMbs)}${NBSP}МБ/с`],
+                  ['Диск, запись', benchQuery.data[0].diskWriteMbs !== null ? `${auto(benchQuery.data[0].diskWriteMbs)}${NBSP}МБ/с` : '—'],
+                  ['Диск, чтение', benchQuery.data[0].diskReadMbs !== null ? `${auto(benchQuery.data[0].diskReadMbs)}${NBSP}МБ/с` : '—'],
+                  ['Интернет, загрузка', benchQuery.data[0].downloadMbit !== null ? `${auto(benchQuery.data[0].downloadMbit)}${NBSP}Мбит/с` : '—'],
+                  ['Задержка', benchQuery.data[0].pingMs !== null ? `${auto(benchQuery.data[0].pingMs)}${NBSP}мс` : '—'],
                 ].map(([label, value]) => (
                   <div key={label} className="flex items-baseline justify-between gap-4 py-2.5">
                     <dt className="text-mute">{label}</dt>
@@ -1021,8 +1145,8 @@ const SystemScreen: React.FC = () => {
             <dl className="mt-2 divide-y divide-rule text-sm">
               {(
                 [
-                  ['На сервере', `${backupsQuery.data.local.length} шт.`],
-                  ['В облаке', backupsQuery.data.remote ? `${backupsQuery.data.remote.length} шт.` : 'нет данных'],
+                  ['На сервере', `${backupsQuery.data.local.length}${NBSP}шт.`],
+                  ['В облаке', backupsQuery.data.remote ? `${backupsQuery.data.remote.length}${NBSP}шт.` : 'нет данных'],
                   [
                     'Свежая в облаке',
                     backupsQuery.data.remote?.[0] ? formatWhen(backupsQuery.data.remote[0].at) : '—',

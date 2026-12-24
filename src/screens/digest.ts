@@ -14,6 +14,7 @@ import type {
   TvStatus,
   Weather,
 } from '../api/client';
+import {degrees, num} from '../utils/format.ts';
 
 type Level = 'danger' | 'warn' | null;
 
@@ -39,13 +40,6 @@ export interface Tile {
 }
 
 const NBSP = '\u00a0';
-const num = (value: number, digits = 0) =>
-  value
-    .toLocaleString('ru-RU', {minimumFractionDigits: digits, maximumFractionDigits: digits})
-    .replace(/\u00a0/g, '\u202f');
-// Минус — настоящий знак, а не дефис.
-const degrees = (value: number, digits = 0) =>
-  `${value < 0 && Number(value.toFixed(digits)) !== 0 ? '−' : ''}${num(Math.abs(value), digits)}°`;
 const rate = (value: number) => num(value, value < 20 ? 2 : 0);
 
 export function xboxSummary(tv: TvStatus | null): string {

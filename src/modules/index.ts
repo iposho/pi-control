@@ -20,8 +20,9 @@ import {downloadsModule} from './downloads';
 export const modules: AppModule[] = [
   systemModule,
   climateModule,
-  cameraModule,
+  // Docker открывают каждый день — он в нижнем меню; камера — в «Ещё».
   dockerModule,
+  cameraModule,
   servicesModule,
   mediaModule,
   birdfeederModule,

@@ -1,13 +1,16 @@
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {RefreshCw} from 'lucide-react';
-import {api, formatTimeShort, formatUptime} from '../api/client';
+import {api, formatTimeShort, type ClimateHistoryPoint, type ClimateSensor, type SystemStatus, type Weather} from '../api/client';
+import {Sparkline} from '../components/Sparkline';
 import {useApp} from '../context/AppContext';
 import {useApiQuery} from '../hooks/useApiQuery';
+import {degrees, durationWords, num, plural, withUnit} from '../utils/format';
+import {NORMS, outOfNorm, type Norm} from '../utils/norms';
 import {markReleasesSeen, unseenReleases, type Release} from '../version';
-import {collectAttention} from './attention';
-import {buildMetrics, buildTiles, degrees, weatherLine} from './digest';
+import {collectAttention, DRY_HUMIDITY, ROOM_WHERE, type AttentionItem} from './attention';
+import {buildTiles, weatherLine, type Tile} from './digest';
 
-/** Строка «что нового»: появляется один раз после обновления приложения. */
+/** Строка «что нового»: появляется один раз после обновления. Мелко и внизу — это не новость дня. */
 const WhatsNew: React.FC = () => {
   const {navigateTo} = useApp();
   const [release, setRelease] = useState<Release | null>(() => unseenReleases()[0] ?? null);
@@ -19,46 +22,34 @@ const WhatsNew: React.FC = () => {
   };
 
   return (
-    <p className="max-w-2xl bg-accent px-3.5 py-3 text-sm text-on-accent">
-      <b>Приложение обновилось до версии {release.version}.</b> {release.summary}{' '}
+    <p className="text-sm text-mute">
+      Приложение обновилось до версии {release.version}.{' '}
       <button
         type="button"
         onClick={() => {
           dismiss();
           navigateTo('settings');
         }}
-        className="min-h-[32px] underline decoration-current/40 underline-offset-4"
+        className="link min-h-[32px]"
       >
         Что изменилось
       </button>
       {' · '}
-      <button
-        type="button"
-        onClick={dismiss}
-        className="min-h-[32px] underline decoration-current/40 decoration-dashed underline-offset-4"
-      >
+      <button type="button" onClick={dismiss} className="link-action min-h-[32px]">
         Скрыть
       </button>
     </p>
   );
 };
 
-/** Часы: идут сами, пока главная открыта. */
-function useNow(): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 5_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  return now;
-}
+const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const BAD = 'font-bold text-danger';
+const NBSP = '\u00a0';
+/** «Не отвечает» → «не отвечает», но «5,6 Вт» и «Xbox» не трогаем. */
+const lowerFirst = (text: string) => (/^[А-ЯЁ][а-яё]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
 
-const LEVEL_CLASS = {danger: 'text-danger', warn: 'text-warn'} as const;
-
-export const HomeScreen: React.FC = () => {
-  const {isOnline, lastUpdatedAt, navigateTo, triggerGlobalRefresh} = useApp();
-  const now = useNow();
-  // Те же запросы, что у разделов: данные берутся из общей памяти, лишней нагрузки нет.
+/** Всё, что главная знает о доме и сервере. Запросы те же, что у разделов: данные из общей памяти. */
+function useHomeData() {
   const statusQuery = useApiQuery('system_status', api.system.getStatus);
   const dockerQuery = useApiQuery('docker_list', api.docker.list);
   const sensorsQuery = useApiQuery('climate_sensors', api.climate.getSensors);
@@ -74,10 +65,11 @@ export const HomeScreen: React.FC = () => {
   const downloadsQuery = useApiQuery('downloads_list', api.downloads.list);
   const assistantQuery = useApiQuery('assistant_usage', api.assistant.getUsage);
 
-  const metrics = buildMetrics({status: statusQuery.data, sensors: sensorsQuery.data});
+  const containers = dockerQuery.data;
+  const services = servicesQuery.data;
   const tiles = buildTiles({
-    containers: dockerQuery.data,
-    services: servicesQuery.data,
+    containers,
+    services,
     rates: ratesQuery.data,
     tv: tvQuery.data,
     phone: phoneQuery.data,
@@ -90,125 +82,548 @@ export const HomeScreen: React.FC = () => {
   });
   const attention = collectAttention({
     status: statusQuery.data,
-    containers: dockerQuery.data,
+    containers,
     sensors: sensorsQuery.data,
-    services: servicesQuery.data?.monitors,
+    services: services?.monitors,
   });
-  const weather = weatherQuery.data;
-  const updatedLabel = formatTimeShort(lastUpdatedAt ?? statusQuery.updatedAt);
+  return {
+    status: statusQuery.data,
+    statusUpdatedAt: statusQuery.updatedAt,
+    isRefreshing: statusQuery.isRefreshing,
+    sensors: sensorsQuery.data ?? [],
+    weather: weatherQuery.data,
+    rates: ratesQuery.data,
+    containers,
+    services,
+    tiles,
+    attention,
+  };
+}
+
+type HomeData = ReturnType<typeof useHomeData>;
+
+/** Тревоги — первыми и вывороткой: ради них главную и открывают. */
+const Alerts: React.FC<{items: AttentionItem[]}> = ({items}) => {
+  const {navigateTo} = useApp();
+  if (items.length === 0) return null;
+  return (
+    <ul aria-label="Требует внимания" className="max-w-2xl space-y-2">
+      {items.map((item) => {
+        const [title, detail] = item.text.split(' — ');
+        return (
+          <li
+            key={item.id}
+            className={item.level === 'danger' ? 'bg-accent text-on-accent' : 'border-l-4 border-ink bg-wash text-ink'}
+          >
+            {/* Фон у строки, а не у кнопки: это сообщение, а не кнопка с краем и тенью. */}
+            <button type="button" onClick={() => navigateTo(item.route)} className="block min-h-[44px] w-full px-3.5 py-2.5 text-left">
+              <b className="block text-base">{title}</b>
+              {detail && <span className="block text-sm opacity-70">{detail}</span>}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
+
+/** «Сервер работает 8 дней. Процессор 79 %, …» — норма одним предложением, отклонение жирным. */
+const ServerSentence: React.FC<{status: SystemStatus | null; data: HomeData; short?: boolean}> = ({status, data, short}) => {
+  const {navigateTo} = useApp();
+  const parts: Array<{label: string; value: number | null; unit: string; norm: Norm}> = status
+    ? [
+        {label: 'процессор', value: status.cpuLoad, unit: '%', norm: NORMS.cpuLoad},
+        {label: 'нагрев', value: status.cpuTemp, unit: '°', norm: NORMS.cpuTemp},
+        {label: 'память', value: status.memoryPercent, unit: '%', norm: NORMS.memory},
+        {label: 'диск', value: status.diskPercent, unit: '%', norm: NORMS.disk},
+      ]
+    : [];
+  const shown = (short ? parts.slice(2) : parts).filter((part) => part.value !== null);
+  const {containers, services} = data;
+  const running = containers?.filter((container) => container.status === 'running').length ?? 0;
+  const watched = services?.configured ? services.monitors.filter((monitor) => monitor.status !== 'paused') : [];
+  const down = watched.filter((monitor) => monitor.status === 'down');
 
   return (
-    <div className="space-y-8">
-      <WhatsNew />
+    <p className="max-w-2xl text-base">
+      {status && !short && (
+        <>
+          <button type="button" className="link" onClick={() => navigateTo('system')}>
+            Сервер
+          </button>{' '}
+          работает {durationWords(status.uptimeSeconds)}.{' '}
+        </>
+      )}
+      {shown.map((part, index) => (
+        <React.Fragment key={part.label}>
+          {index === 0 ? cap(part.label) : part.label}{' '}
+          <span className={outOfNorm(part.value, part.norm) ? BAD : index === 0 && !short ? 'font-bold' : ''}>
+            {part.unit === '°' ? degrees(part.value as number) : withUnit(part.value as number, part.unit)}
+          </span>
+          {index < shown.length - 1 ? ', ' : '. '}
+        </React.Fragment>
+      ))}
+      {containers && containers.length > 0 && (
+        <>
+          <button type="button" className="link" onClick={() => navigateTo('docker')}>
+            Контейнеры
+          </button>{' '}
+          {running === containers.length ? (
+            `работают все ${containers.length}`
+          ) : (
+            <span className={BAD}>
+              работают {running} из {containers.length}
+            </span>
+          )}
+          {watched.length > 0 ? ', ' : '.'}
+        </>
+      )}
+      {watched.length > 0 && (
+        <>
+          <button type="button" className="link" onClick={() => navigateTo('services')}>
+            сервисы
+          </button>{' '}
+          {down.length === 0 ? 'отвечают' : <span className={BAD}>не отвечают: {down.map((monitor) => monitor.name).join(', ')}</span>}.
+        </>
+      )}
+    </p>
+  );
+};
 
-      {/* Главное крупно: который час и что на улице. */}
-      <section aria-label="Сейчас" className="grid max-w-3xl grid-cols-2 gap-x-6">
-        <div>
-          <p className="text-sm text-mute">
-            {now.toLocaleDateString('ru-RU', {weekday: 'long', day: 'numeric', month: 'long'})}
-          </p>
-          <p className="figure mt-1 text-[4rem] text-ink">
-            {now.toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'})}
-          </p>
-        </div>
-        <button type="button" onClick={() => navigateTo('daily')} className="text-left">
-          <p className="text-sm text-mute">{weather ? weather.place.name : 'Погода'}</p>
-          <p className="figure mt-1 text-[4rem] text-ink">
-            {weather ? degrees(weather.current.temperature) : '—'}
-          </p>
-        </button>
-        {weather && <p className="col-span-2 mt-3 text-base text-ink">На улице {weatherLine(weather)}.</p>}
-      </section>
+/** Остальные разделы строками: название слева, состояние справа. */
+const Rest: React.FC<{tiles: Tile[]; skip?: string[]}> = ({tiles, skip = []}) => {
+  const {navigateTo} = useApp();
+  return (
+    <ul aria-label="Разделы" className="max-w-2xl border-t border-ink">
+      {tiles
+        .filter((tile) => !skip.includes(tile.id))
+        .map((tile) => (
+          <li key={tile.id} className="border-b border-rule">
+            <button
+              type="button"
+              onClick={() => navigateTo(tile.route)}
+              className="flex min-h-[44px] w-full items-baseline justify-between gap-4 py-2 text-left"
+            >
+              <span className="shrink-0 text-base text-mute">{tile.label}</span>
+              <span className="min-w-0 text-right">
+                <span className={`block text-base tabular-nums ${tile.level === 'danger' ? BAD : 'text-ink'}`}>
+                  {tile.lines ? tile.lines.join(' · ') : tile.value}
+                </span>
+                {tile.note && <span className="block truncate text-xs text-mute">{tile.note}</span>}
+              </span>
+            </button>
+          </li>
+        ))}
+    </ul>
+  );
+};
 
-      {/* Главные числа дома и сервера. */}
-      {metrics.length > 0 && (
-        <section aria-label="Показатели" className="grid max-w-3xl grid-cols-4 gap-x-3 gap-y-5 border-t border-ink pt-3">
-          {metrics.map((metric) => (
-            <button key={metric.id} type="button" onClick={() => navigateTo(metric.route)} className="min-w-0 text-left">
-              <span className="block truncate text-xs text-mute">{metric.label}</span>
-              <span
-                className={`mt-0.5 block text-[1.55rem] leading-tight font-bold tracking-tight whitespace-nowrap tabular-nums ${metric.level ? LEVEL_CLASS[metric.level] : 'text-ink'}`}
+const WeatherRow: React.FC<{weather: Weather | null}> = ({weather}) => {
+  const {navigateTo} = useApp();
+  if (!weather) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => navigateTo('daily')}
+      className="flex w-full max-w-2xl items-end justify-between gap-4 border-t border-ink pt-3 text-left"
+    >
+      <span className="figure text-[3.25rem] text-ink">{degrees(weather.current.temperature)}</span>
+      <span className="text-right text-sm text-mute">
+        {weather.place.name}
+        <br />
+        {weatherLine(weather)}
+      </span>
+    </button>
+  );
+};
+
+/** Вид «Таблицы»: тревоги, погода, комнаты таблицей, сервер одним предложением. */
+const HomeTables: React.FC<{data: HomeData}> = ({data}) => {
+  const {navigateTo} = useApp();
+  return (
+    <>
+      <Alerts items={data.attention} />
+      <WeatherRow weather={data.weather} />
+      {data.sensors.length > 0 && (
+        <table className="w-full max-w-2xl border-t border-ink text-base">
+          <tbody>
+            {data.sensors.map((sensor) => (
+              <tr key={sensor.id} className="cursor-pointer border-b border-rule" onClick={() => navigateTo('climate')}>
+                <th scope="row" className="py-2.5 text-left font-normal text-mute">
+                  <button type="button" onClick={() => navigateTo('climate')}>
+                    {sensor.name}
+                  </button>
+                </th>
+                <td className="py-2.5 text-right tabular-nums">
+                  {sensor.temperature !== null && <b>{degrees(sensor.temperature, 1)}</b>}
+                  {sensor.humidity !== null && (
+                    <>
+                      {' · '}
+                      <span className={sensor.id !== 'balcony' && sensor.humidity < DRY_HUMIDITY ? BAD : ''}>
+                        {withUnit(sensor.humidity, '%')}
+                      </span>
+                    </>
+                  )}
+                  {sensor.co2 !== null && (
+                    <>
+                      {' · '}
+                      <span className={outOfNorm(sensor.co2, NORMS.co2) ? BAD : ''}>{withUnit(sensor.co2, 'ppm')}</span>
+                    </>
+                  )}
+                  {outOfNorm(sensor.pm25, NORMS.pm25) && (
+                    <>
+                      {' · '}
+                      <span className={BAD}>PM2.5 {num(sensor.pm25 as number)}</span>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <ServerSentence status={data.status} data={data} />
+      <Rest tiles={data.tiles} skip={['docker', 'services']} />
+    </>
+  );
+};
+
+const CURRENCY_NAME: Record<string, string> = {USD: 'доллар', EUR: 'евро', RUB: 'рубль', GBP: 'фунт'};
+
+/** Одна комната одним предложением: «В квартире 25,1°, влажность 15 % — мало». */
+function roomSentence(sensor: ClimateSensor): React.ReactNode {
+  const indoor = sensor.id !== 'balcony';
+  const bits: React.ReactNode[] = [];
+  if (sensor.temperature !== null) bits.push(degrees(sensor.temperature, 1));
+  if (indoor && sensor.humidity !== null) {
+    const dry = sensor.humidity < DRY_HUMIDITY;
+    bits.push(
+      <>
+        влажность <span className={dry ? BAD : ''}>{withUnit(sensor.humidity, '%')}</span>
+        {dry ? ' — мало' : ''}
+      </>
+    );
+  }
+  if (outOfNorm(sensor.co2, NORMS.co2)) {
+    bits.push(
+      <>
+        CO₂ <span className={BAD}>{withUnit(sensor.co2 as number, 'ppm')}</span> — пора проветрить
+      </>
+    );
+  }
+  if (outOfNorm(sensor.pm25, NORMS.pm25)) {
+    bits.push(
+      <>
+        пыль <span className={BAD}>PM2.5 {num(sensor.pm25 as number)}</span>
+        {indoor ? '' : ', окно лучше не открывать'}
+      </>
+    );
+  }
+  return bits.map((bit, index) => (
+    <React.Fragment key={index}>
+      {index > 0 ? ', ' : ' '}
+      {bit}
+    </React.Fragment>
+  ));
+}
+
+/** Вид «Текст»: главная — записка от дома. Заголовок сообщает новость, а не называет экран. */
+const HomeText: React.FC<{data: HomeData}> = ({data}) => {
+  const {navigateTo} = useApp();
+  const {attention, sensors, weather, rates, tiles} = data;
+  // До трёх новостей — словами; дальше заголовок перестаёт читаться, остальное считаем.
+  const news = attention.slice(0, attention.length > 3 ? 2 : 3).map((item) => item.short);
+  const more = attention.length - news.length;
+  const headline =
+    attention.length === 0
+      ? 'Дома и на сервере всё в порядке'
+      : cap(
+          more > 0
+            ? `${news.join(', ')} — и ещё ${more}${NBSP}${plural(more, 'замечание', 'замечания', 'замечаний')}`
+            : news.length > 1
+              ? `${news.slice(0, -1).join(', ')} и ${news[news.length - 1]}`
+              : news[0]
+        );
+  // Пустые состояния («0 готово», «неизвестно») в записке — шум: о них молчим.
+  const rest = tiles.filter(
+    (tile) =>
+      !['docker', 'services', 'rates', 'assistant'].includes(tile.id) &&
+      tile.value !== '—' &&
+      !/^0\s/.test(tile.value) &&
+      tile.value !== 'Неизвестно'
+  );
+
+  return (
+    <>
+      <div className="max-w-2xl">
+        <p className="text-sm text-mute">
+          {new Date().toLocaleDateString('ru-RU', {weekday: 'long', day: 'numeric', month: 'long'})}
+        </p>
+        <h2 className="screen-title mt-1">
+          {attention.length > 0 ? (
+            <button type="button" className="text-left" onClick={() => navigateTo(attention[0].route)}>
+              {headline}
+            </button>
+          ) : (
+            headline
+          )}
+        </h2>
+      </div>
+
+      <div className="max-w-2xl space-y-3 text-[1.0625rem] leading-relaxed">
+        {sensors.length > 0 && (
+          <p>
+            {sensors.map((sensor) => (
+              <React.Fragment key={sensor.id}>
+                <button type="button" className="link" onClick={() => navigateTo('climate')}>
+                  {cap(ROOM_WHERE[sensor.id] ?? sensor.name)}
+                </button>
+                {roomSentence(sensor)}.{' '}
+              </React.Fragment>
+            ))}
+          </p>
+        )}
+        {weather && (
+          <p>
+            <button type="button" className="link" onClick={() => navigateTo('daily')}>
+              На улице
+            </button>{' '}
+            {degrees(weather.current.temperature)}, {weatherLine(weather)}.
+          </p>
+        )}
+        <ServerSentence status={data.status} data={data} />
+        {rest.length > 0 && (
+          <p>
+            {rest.map((tile) => (
+              <React.Fragment key={tile.id}>
+                <button type="button" className="link" onClick={() => navigateTo(tile.route)}>
+                  {tile.label}
+                </button>
+                {' — '}
+                {lowerFirst(tile.value)}.{' '}
+              </React.Fragment>
+            ))}
+          </p>
+        )}
+        {rates && rates.currencies.length > 0 && (
+          <p className="text-mute">
+            {cap(
+              rates.currencies
+                .map(
+                  (currency) =>
+                    `${CURRENCY_NAME[currency.code] ?? currency.code} ${num(currency.buy, currency.buy < 20 ? 2 : 0)} / ${num(currency.sell, currency.sell < 20 ? 2 : 0)}`
+                )
+                .join(', ')
+            )}{' '}
+            ֏.{' '}
+            <button type="button" className="link" onClick={() => navigateTo('daily')}>
+              Все курсы
+            </button>
+          </p>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => navigateTo('assistant')}
+        className="block min-h-[52px] w-full max-w-2xl bg-accent px-4 text-base text-on-accent"
+      >
+        Спросить помощника
+      </button>
+    </>
+  );
+};
+
+/** Не больше сорока точек: на телефоне строчный график шире не бывает. */
+function thin<T>(points: T[], limit = 40): T[] {
+  if (points.length <= limit) return points;
+  const step = points.length / limit;
+  const out = Array.from({length: limit}, (_, index) => points[Math.floor(index * step)]);
+  out[limit - 1] = points[points.length - 1];
+  return out;
+}
+
+interface ChartCell {
+  id: string;
+  label: string;
+  value: string;
+  bad: boolean;
+  values: Array<number | null>;
+  norm?: Norm;
+  route: string;
+}
+
+/** Вид «Графики»: у каждой цифры — её сутки и серая полоса нормы. */
+const HomeCharts: React.FC<{data: HomeData}> = ({data}) => {
+  const {navigateTo} = useApp();
+  const {sensors, status, weather, attention} = data;
+  // Порядок запросов постоянный: датчиков всегда три.
+  const apartment = useApiQuery('climate_history_apartment', () => api.climate.getHistory('apartment'), {autoRefresh: false});
+  const bedroom = useApiQuery('climate_history_bedroom', () => api.climate.getHistory('bedroom'), {autoRefresh: false});
+  const balcony = useApiQuery('climate_history_balcony', () => api.climate.getHistory('balcony'), {autoRefresh: false});
+  const systemDay = useApiQuery('system_history_day', () => api.system.getHistory('day'), {autoRefresh: false});
+  const history: Record<ClimateSensor['id'], ClimateHistoryPoint[]> = {
+    apartment: thin(apartment.data ?? []),
+    bedroom: thin(bedroom.data ?? []),
+    balcony: thin(balcony.data ?? []),
+  };
+  const system = thin(systemDay.data ?? []);
+
+  const cells: ChartCell[] = [];
+  for (const sensor of sensors) {
+    const indoor = sensor.id !== 'balcony';
+    const series = history[sensor.id] ?? [];
+    if (sensor.temperature !== null) {
+      cells.push({
+        id: `t-${sensor.id}`,
+        label: sensor.name,
+        value: degrees(sensor.temperature, 1),
+        bad: false,
+        values: series.map((point) => point.temperature),
+        norm: indoor ? NORMS.roomTemperature : undefined,
+        route: 'climate',
+      });
+    }
+    if (indoor && sensor.humidity !== null) {
+      cells.push({
+        id: `h-${sensor.id}`,
+        label: `Влажность ${ROOM_WHERE[sensor.id] ?? ''}`.trim(),
+        value: withUnit(sensor.humidity, '%'),
+        bad: sensor.humidity < DRY_HUMIDITY,
+        values: series.map((point) => point.humidity),
+        norm: NORMS.humidity,
+        route: 'climate',
+      });
+    }
+    if (sensor.co2 !== null) {
+      cells.push({
+        id: `co2-${sensor.id}`,
+        label: 'CO₂, ppm',
+        value: num(sensor.co2),
+        bad: outOfNorm(sensor.co2, NORMS.co2),
+        values: series.map((point) => point.co2),
+        norm: NORMS.co2,
+        route: 'climate',
+      });
+    }
+    if (sensor.pm25 !== null) {
+      cells.push({
+        id: `pm-${sensor.id}`,
+        label: `PM2.5 ${ROOM_WHERE[sensor.id] ?? ''}`.trim(),
+        value: num(sensor.pm25),
+        bad: outOfNorm(sensor.pm25, NORMS.pm25),
+        values: series.map((point) => point.pm25),
+        norm: NORMS.pm25,
+        route: 'climate',
+      });
+    }
+  }
+  if (status?.cpuLoad != null) {
+    cells.push({
+      id: 'cpu',
+      label: 'Процессор',
+      value: withUnit(status.cpuLoad, '%'),
+      bad: outOfNorm(status.cpuLoad, NORMS.cpuLoad),
+      values: system.map((point) => point.cpu),
+      norm: NORMS.cpuLoad,
+      route: 'system',
+    });
+  }
+  if (status?.cpuTemp != null) {
+    cells.push({
+      id: 'temp',
+      label: 'Нагрев',
+      value: degrees(status.cpuTemp),
+      bad: outOfNorm(status.cpuTemp, NORMS.cpuTemp),
+      values: system.map((point) => point.temp),
+      norm: NORMS.cpuTemp,
+      route: 'system',
+    });
+  }
+
+  return (
+    <>
+      {attention.length > 0 && (
+        <ul aria-label="Требует внимания" className="max-w-2xl">
+          {attention.map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => navigateTo(item.route)}
+                className={`min-h-[32px] text-left text-base ${item.level === 'danger' ? BAD : 'font-bold text-ink'}`}
               >
-                {metric.value}
+                {item.text}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {weather && (
+        <p className="max-w-2xl text-sm text-mute">
+          <button type="button" className="link" onClick={() => navigateTo('daily')}>
+            {weather.place.name}
+          </button>
+          : {degrees(weather.current.temperature)}, {weatherLine(weather)}.
+        </p>
+      )}
+      {cells.length > 0 && (
+        <div className="grid max-w-2xl grid-cols-2 gap-x-6 gap-y-4 border-t border-ink pt-3 sm:grid-cols-3">
+          {cells.map((cell) => (
+            <button key={cell.id} type="button" onClick={() => navigateTo(cell.route)} className="min-w-0 text-left">
+              <span className="block truncate text-xs text-mute">{cell.label}</span>
+              <span className="mt-0.5 grid grid-cols-[auto_1fr] items-end gap-2">
+                <span className={`text-[1.4rem] leading-tight font-bold tracking-tight whitespace-nowrap ${cell.bad ? 'text-danger' : 'text-ink'}`}>
+                  {cell.value}
+                </span>
+                <Sparkline values={cell.values} norm={cell.norm} label={`${cell.label} за сутки, сейчас ${cell.value}`} />
               </span>
             </button>
           ))}
-        </section>
+        </div>
       )}
+      <p className="max-w-2xl text-xs text-mute">
+        Серая полоса — норма. Точка — сейчас, красная — за пределами нормы. Слева — сутки назад.
+      </p>
+      <ServerSentence status={status} data={data} short />
+      <Rest tiles={data.tiles} skip={['docker', 'services']} />
+    </>
+  );
+};
 
-      {/* Что не в порядке — только когда есть что сказать. */}
-      {!isOnline ? (
-        <p className="max-w-3xl text-base">
+export const HomeScreen: React.FC = () => {
+  const {isOnline, lastUpdatedAt, settings, triggerGlobalRefresh} = useApp();
+  const data = useHomeData();
+  const updatedLabel = formatTimeShort(lastUpdatedAt ?? data.statusUpdatedAt);
+
+  return (
+    <div className="space-y-7">
+      {!isOnline && (
+        <p className="max-w-2xl text-base">
           <b className="bg-accent px-1 text-on-accent">Нет соединения.</b> Показываю то, что успело загрузиться.
         </p>
+      )}
+      {settings.layout === 'text' ? (
+        <HomeText data={data} />
+      ) : settings.layout === 'charts' ? (
+        <HomeCharts data={data} />
       ) : (
-        attention.length > 0 && (
-          <section aria-label="Требует внимания" className="max-w-3xl">
-            <ul className="border-t border-ink">
-              {attention.map((item) => (
-                <li key={item.id} className="border-b border-rule">
-                  <button
-                    type="button"
-                    onClick={() => navigateTo(item.route)}
-                    className="flex min-h-[44px] w-full items-baseline gap-2.5 py-2 text-left text-base"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`w-3 shrink-0 font-bold ${item.level === 'danger' ? 'text-danger' : 'text-warn'}`}
-                    >
-                      {item.level === 'danger' ? '!' : '·'}
-                    </span>
-                    <span className={item.level === 'danger' ? 'font-bold text-danger' : 'text-ink'}>
-                      {item.text}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )
+        <HomeTables data={data} />
       )}
 
-      {/* Остальное — мелкими блоками. */}
-      <section aria-label="Разделы" className="grid max-w-3xl grid-cols-2 items-start gap-x-6 gap-y-5 md:grid-cols-3 lg:grid-cols-4">
-        {tiles.map((tile) => (
+      <div className="space-y-1">
+        <p className="text-sm text-mute">
+          Данные на&nbsp;{updatedLabel}.{' '}
           <button
-            key={tile.id}
             type="button"
-            onClick={() => navigateTo(tile.route)}
-            className="home-tile min-w-0 border-t border-rule pt-2 text-left"
+            onClick={triggerGlobalRefresh}
+            className="link-action inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap"
           >
-            <span className="block text-xs text-mute">{tile.label}</span>
-            {tile.lines ? (
-              tile.lines.map((line) => (
-                <span key={line} className="block text-sm font-bold whitespace-nowrap tabular-nums text-ink">
-                  {line}
-                </span>
-              ))
-            ) : (
-              <span
-                className={`block truncate text-base font-bold tabular-nums ${tile.level ? LEVEL_CLASS[tile.level] : 'text-ink'}`}
-              >
-                {tile.value}
-              </span>
-            )}
-            {tile.note && <span className="block truncate text-xs text-mute">{tile.note}</span>}
+            <RefreshCw className={`h-4 w-4 ${data.isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+            Обновить
           </button>
-        ))}
-      </section>
-
-      <p className="text-sm text-mute">
-        {statusQuery.data && <>Сервер работает {formatUptime(statusQuery.data.uptimeSeconds)}. </>}
-        Данные на&nbsp;{updatedLabel}.{' '}
-        <button
-          type="button"
-          onClick={triggerGlobalRefresh}
-          className="link-action inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap"
-        >
-          <RefreshCw className={`h-4 w-4 ${statusQuery.isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
-          Обновить
-        </button>
-      </p>
+        </p>
+        <WhatsNew />
+      </div>
     </div>
   );
 };

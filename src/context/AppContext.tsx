@@ -11,6 +11,14 @@ import {api, ApiError} from '../api/client';
 
 export type ThemeMode = 'dark' | 'light' | 'system';
 
+/**
+ * Вид экранов. Меняет подачу, а не данные:
+ * tables — выводы и таблицы; text — экран как записка словами, отмена вместо вопроса;
+ * charts — у каждой цифры график за сутки и полоса нормы.
+ */
+export type LayoutMode = 'tables' | 'text' | 'charts';
+export const LAYOUT_MODES: LayoutMode[] = ['tables', 'text', 'charts'];
+
 export interface NotificationSettings {
   highCpuTemp: boolean;
   highCo2: boolean;
@@ -21,6 +29,7 @@ export interface NotificationSettings {
 
 export interface AppSettings {
   theme: ThemeMode;
+  layout: LayoutMode;
   refreshIntervalMs: number; // 0 = выключено
   notifications: NotificationSettings;
 }
@@ -55,6 +64,7 @@ function readRouteFromHash(): string {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
+  layout: 'tables',
   refreshIntervalMs: 15000,
   notifications: {
     highCpuTemp: true,
@@ -82,6 +92,7 @@ function loadSettings(): AppSettings {
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
     return {
       theme: parsed.theme ?? DEFAULT_SETTINGS.theme,
+      layout: LAYOUT_MODES.includes(parsed.layout as LayoutMode) ? (parsed.layout as LayoutMode) : DEFAULT_SETTINGS.layout,
       refreshIntervalMs:
         typeof parsed.refreshIntervalMs === 'number'
           ? parsed.refreshIntervalMs

@@ -1,16 +1,19 @@
 import React, {useEffect, useState} from 'react';
 import {useAuth} from '../context/AuthContext';
 import {
+  AlignLeft,
   Bell,
   Bug,
   ChevronDown,
   ChevronUp,
   Clock,
+  LineChart,
   LogOut,
   Monitor,
   Moon,
   Smartphone,
   Sun,
+  Table,
 } from 'lucide-react';
 import {api, type ApiErrorCode, type DebugConfig} from '../api/client';
 import {
@@ -27,10 +30,12 @@ import {PWAInstallButton} from '../components/PWAInstallButton';
 import {APP_VERSION, BUILD_DATE, RELEASES} from '../version';
 import {
   useApp,
+  type LayoutMode,
   type NotificationSettings,
   type ThemeMode,
 } from '../context/AppContext';
 import {clearQueryCache} from '../hooks/useApiQuery';
+import {withUnit} from '../utils/format';
 
 const THEME_OPTIONS: {
   value: ThemeMode;
@@ -42,43 +47,90 @@ const THEME_OPTIONS: {
   {value: 'system', label: 'Как в системе', icon: Monitor},
 ];
 
-const INTERVAL_OPTIONS: {value: number; label: string}[] = [
-  {value: 5000, label: '5 с'},
-  {value: 15000, label: '15 с'},
-  {value: 30000, label: '30 с'},
-  {value: 60000, label: '60 с'},
-  {value: 0, label: 'Выкл.'},
+/** Вид экранов: подача меняется, данные те же. `word` — слово для предложения в виде «Текст». */
+const LAYOUT_OPTIONS: {
+  value: LayoutMode;
+  label: string;
+  word: string;
+  description: string;
+  icon: React.FC<{className?: string}>;
+}[] = [
+  {
+    value: 'tables',
+    label: 'Таблицы',
+    word: 'таблицы',
+    description: 'Вывод словами, потом таблица. Спокойный вид по умолчанию.',
+    icon: Table,
+  },
+  {
+    value: 'text',
+    label: 'Текст',
+    word: 'текст',
+    description: 'Главная читается как записка. Вместо вопроса «вы уверены?» — отмена.',
+    icon: AlignLeft,
+  },
+  {
+    value: 'charts',
+    label: 'Графики',
+    word: 'графики',
+    description: 'У каждой цифры график за сутки и полоса нормы.',
+    icon: LineChart,
+  },
+];
+const LAYOUT_NOTE = 'Меняются главная, климат, система, Docker и этот экран. Данные те же.';
+
+/** Слова для предложения «Оформление как в системе». */
+const THEME_WORDS: Record<ThemeMode, string> = {
+  dark: 'тёмное',
+  light: 'светлое',
+  system: 'как в системе',
+};
+
+// `phrase` встаёт в предложение «Обновлять данные …»: предлог согласован с числом внутри самой фразы.
+const INTERVAL_OPTIONS: {value: number; label: string; phrase: string}[] = [
+  {value: 5000, label: '5 с', phrase: 'каждые 5 секунд'},
+  {value: 15000, label: '15 с', phrase: 'каждые 15 секунд'},
+  {value: 30000, label: '30 с', phrase: 'каждые 30 секунд'},
+  {value: 60000, label: '60 с', phrase: 'каждую минуту'},
+  {value: 0, label: 'Выкл.', phrase: 'не обновлять'},
 ];
 
 const NOTIFICATION_ITEMS: {
   key: keyof NotificationSettings;
   title: string;
   description: string;
+  /** Продолжение фразы «Сообщать на этот телефон, …» для вида «Текст». Пороги те же, что в описании. */
+  phrase: string;
 }[] = [
   {
     key: 'highCpuTemp',
     title: 'Нагрев процессора',
     description: 'Предупреждать, если температура CPU выше 75 °C',
+    phrase: 'если процессор нагреется выше 75\u00a0°C',
   },
   {
     key: 'highCo2',
     title: 'Качество воздуха (CO₂)',
     description: 'Уведомлять при превышении 1000 ppm на любом датчике',
+    phrase: 'если CO₂ на любом датчике выше 1000\u00a0ppm',
   },
   {
     key: 'containerStopped',
     title: 'События Docker',
     description: 'Сообщать, если работавший контейнер остановился',
+    phrase: 'если работавший контейнер остановился',
   },
   {
     key: 'systemUpdates',
     title: 'Обновления системы',
     description: 'Сообщать, когда появляются обновления пакетов',
+    phrase: 'если появились обновления пакетов',
   },
   {
     key: 'serverLifecycle',
     title: 'Запуск и остановка сервера',
     description: 'Сообщать, когда сервер останавливается, запускается или перезагружается',
+    phrase: 'если сервер останавливается, запускается или перезагружается',
   },
 ];
 
@@ -134,6 +186,42 @@ const ToggleSwitch: React.FC<{
       />
     </span>
   </button>
+);
+
+/**
+ * Изменяемое слово внутри предложения: выглядит как пунктирная ссылка со стрелкой,
+ * а работает как обычный список. Настоящий select лежит поверх слова невидимым:
+ * так ширина равна слову, пунктир стоит под текстом, а клавиатура и экранный диктор
+ * получают стандартный элемент. Рамка фокуса рисуется на обёртке.
+ */
+const InlineSelect: React.FC<{
+  label: string;
+  value: string;
+  /** Что написано в предложении, если это не название выбранного пункта. */
+  text?: string;
+  options: {value: string; label: string}[];
+  onChange: (value: string) => void;
+}> = ({label, value, text, options, onChange}) => (
+  <span className="relative inline-flex min-h-[44px] items-center gap-1 align-middle has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
+    <span aria-hidden="true" className="link-action">
+      {text ?? options.find((opt) => opt.value === value)?.label ?? value}
+    </span>
+    <span aria-hidden="true" className="text-xs text-mute">
+      ▾
+    </span>
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+    >
+      {options.map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+    </select>
+  </span>
 );
 
 export const SettingsScreen: React.FC = () => {
@@ -238,139 +326,276 @@ export const SettingsScreen: React.FC = () => {
     triggerGlobalRefresh();
   };
 
+  const layoutOption = LAYOUT_OPTIONS.find((opt) => opt.value === settings.layout) ?? LAYOUT_OPTIONS[0];
+  const intervalOption = INTERVAL_OPTIONS.find((opt) => opt.value === settings.refreshIntervalMs);
+
   return (
     <div className="max-w-2xl space-y-10">
-      {/* Тема оформления */}
-      <section className="surface-card">
-        <h2 className="section-title text-ink">
-          Оформление
-        </h2>
-
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          {THEME_OPTIONS.map((opt) => {
-            const Icon = opt.icon;
-            const active = settings.theme === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => updateSettings({theme: opt.value})}
-                className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-ui px-2 py-3 text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-accent text-on-accent  '
-                    : 'bg-wash text-ink hover:bg-wash-2   '
-                }`}
-              >
-                <Icon className="h-[18px] w-[18px]" />
-                <span className="truncate whitespace-nowrap">{opt.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Интервал автообновления */}
-      <section className="surface-card">
-        <div className="flex items-center gap-2">
-          <h2 className="section-title text-ink">
-            Как часто обновлять данные
-          </h2>
-        </div>
-        <p className="mt-1 text-xs text-mute">
-          Чем чаще, тем свежее цифры и тем больше расход батареи телефона
-        </p>
-
-        <div className="mt-4 grid grid-cols-5 gap-1.5">
-          {INTERVAL_OPTIONS.map((opt) => {
-            const active = settings.refreshIntervalMs === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => {
-                  updateSettings({refreshIntervalMs: opt.value});
-                  showToast({
-                    title:
-                      opt.value === 0
-                        ? 'Автообновление отключено'
-                        : `Интервал обновления: ${opt.label}`,
-                    variant: 'info',
-                  });
-                }}
-                className={`min-h-[44px] rounded-ui text-xs font-medium tabular-nums transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-accent text-on-accent  '
-                    : 'bg-wash text-ink hover:bg-wash-2   '
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Уведомления */}
-      <section className="surface-card">
-        <div className="flex items-center gap-2">
-          <h2 className="section-title text-ink">
-            Уведомления
-          </h2>
-        </div>
-
-        <div className="mt-3 flex min-h-[64px] items-center justify-between gap-4 border-b border-rule py-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-ink">
-              Уведомления на этом устройстве
+      {settings.layout === 'text' ? (
+        <>
+          {/* Вид «Текст»: простой выбор записан предложением, изменяемое слово — список внутри строки. */}
+          <section className="surface-card text-base text-ink">
+            <p>
+              Оформление{' '}
+              <InlineSelect
+                label="Оформление"
+                value={settings.theme}
+                options={THEME_OPTIONS.map((opt) => ({value: opt.value, label: THEME_WORDS[opt.value]}))}
+                onChange={(value) => updateSettings({theme: value as ThemeMode})}
+              />
+              .
             </p>
-            <p className="mt-0.5 text-xs text-mute">{pushHint}</p>
-            {pushState === 'on' && (
-              <button
-                type="button"
-                onClick={() => void testPush()}
-                disabled={pushBusy}
-                className="mt-1 min-h-[32px] text-xs font-medium text-link disabled:opacity-50"
-              >
-                Отправить проверочное
-              </button>
+            <p>
+              Вид экранов —{' '}
+              <InlineSelect
+                label="Вид экранов"
+                value={settings.layout}
+                options={LAYOUT_OPTIONS.map((opt) => ({value: opt.value, label: opt.word}))}
+                onChange={(value) => updateSettings({layout: value as LayoutMode})}
+              />
+              .
+            </p>
+            <p className="text-sm text-mute">
+              {layoutOption.description} {LAYOUT_NOTE}
+            </p>
+            <p className="mt-3">
+              {settings.refreshIntervalMs === 0 ? 'Данные сами не обновляются — ' : 'Обновлять данные '}
+              <InlineSelect
+                label="Как часто обновлять данные"
+                value={String(settings.refreshIntervalMs)}
+                text={
+                  settings.refreshIntervalMs === 0
+                    ? 'изменить'
+                    : (intervalOption?.phrase ?? `каждые ${withUnit(settings.refreshIntervalMs / 1000, 'с')}`)
+                }
+                options={INTERVAL_OPTIONS.map((opt) => ({value: String(opt.value), label: opt.phrase}))}
+                onChange={(value) => updateSettings({refreshIntervalMs: Number(value)})}
+              />
+              .
+            </p>
+            <p className="text-sm text-mute">Чаще — свежее цифры и быстрее садится телефон.</p>
+          </section>
+
+          <section className="surface-card">
+            <h2 className="section-title text-ink">
+              Сообщать на этот телефон
+            </h2>
+
+            <div className="mt-2 flex min-h-[64px] items-center justify-between gap-4 border-b border-rule py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-ink">
+                  Уведомления на этом устройстве
+                </p>
+                <p className="mt-0.5 text-xs text-mute">{pushHint}</p>
+                {pushState === 'on' && (
+                  <button
+                    type="button"
+                    onClick={() => void testPush()}
+                    disabled={pushBusy}
+                    className="mt-1 min-h-[32px] text-xs font-medium text-link disabled:opacity-50"
+                  >
+                    Отправить проверочное
+                  </button>
+                )}
+              </div>
+              {(pushState === 'on' || pushState === 'off') && (
+                <ToggleSwitch
+                  checked={pushState === 'on'}
+                  label="Уведомления на этом устройстве"
+                  onChange={() => void togglePush()}
+                />
+              )}
+            </div>
+
+
+            <ul className="mt-1">
+              {NOTIFICATION_ITEMS.map((item, index) => (
+                <li key={item.key}>
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-3 py-1.5 text-base text-ink">
+                    <input
+                      type="checkbox"
+                      checked={settings.notifications[item.key]}
+                      onChange={(event) => changeNotification(item.key, event.target.checked)}
+                      className="h-5 w-5 shrink-0 accent-ink"
+                    />
+                    <span>
+                      {item.phrase}
+                      {index === NOTIFICATION_ITEMS.length - 1 ? '.' : ';'}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs text-mute">Сохраняется сразу.</p>
+          </section>
+        </>
+      ) : (
+        <>
+        {/* Тема оформления */}
+        <section className="surface-card">
+          <h2 className="section-title text-ink">
+            Оформление
+          </h2>
+
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            {THEME_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const active = settings.theme === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => updateSettings({theme: opt.value})}
+                  className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-ui px-2 py-3 text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-accent text-on-accent  '
+                      : 'bg-wash text-ink hover:bg-wash-2   '
+                  }`}
+                >
+                  <Icon className="h-[18px] w-[18px]" />
+                  <span className="truncate whitespace-nowrap">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Вид экранов */}
+        <section className="surface-card">
+          <h2 className="section-title text-ink">
+            Вид экранов
+          </h2>
+
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            {LAYOUT_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const active = settings.layout === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => updateSettings({layout: opt.value})}
+                  className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-ui px-2 py-3 text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-accent text-on-accent'
+                      : 'bg-wash text-ink hover:bg-wash-2'
+                  }`}
+                >
+                  <Icon className="h-[18px] w-[18px]" />
+                  <span className="truncate whitespace-nowrap">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-sm text-ink">{layoutOption.description}</p>
+          <p className="mt-1 text-xs text-mute">{LAYOUT_NOTE}</p>
+        </section>
+
+        {/* Интервал автообновления */}
+        <section className="surface-card">
+          <div className="flex items-center gap-2">
+            <h2 className="section-title text-ink">
+              Как часто обновлять данные
+            </h2>
+          </div>
+          <p className="mt-1 text-xs text-mute">
+            Чем чаще, тем свежее цифры и тем больше расход батареи телефона
+          </p>
+
+          <div className="mt-4 grid grid-cols-5 gap-1.5">
+            {INTERVAL_OPTIONS.map((opt) => {
+              const active = settings.refreshIntervalMs === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    updateSettings({refreshIntervalMs: opt.value});
+                    showToast({
+                      title:
+                        opt.value === 0
+                          ? 'Автообновление отключено'
+                          : `Интервал обновления: ${opt.label}`,
+                      variant: 'info',
+                    });
+                  }}
+                  className={`min-h-[44px] rounded-ui text-xs font-medium tabular-nums transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-accent text-on-accent  '
+                      : 'bg-wash text-ink hover:bg-wash-2   '
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Уведомления */}
+        <section className="surface-card">
+          <div className="flex items-center gap-2">
+            <h2 className="section-title text-ink">
+              Уведомления
+            </h2>
+          </div>
+
+          <div className="mt-3 flex min-h-[64px] items-center justify-between gap-4 border-b border-rule py-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-ink">
+                Уведомления на этом устройстве
+              </p>
+              <p className="mt-0.5 text-xs text-mute">{pushHint}</p>
+              {pushState === 'on' && (
+                <button
+                  type="button"
+                  onClick={() => void testPush()}
+                  disabled={pushBusy}
+                  className="mt-1 min-h-[32px] text-xs font-medium text-link disabled:opacity-50"
+                >
+                  Отправить проверочное
+                </button>
+              )}
+            </div>
+            {(pushState === 'on' || pushState === 'off') && (
+              <ToggleSwitch
+                checked={pushState === 'on'}
+                label="Уведомления на этом устройстве"
+                onChange={() => void togglePush()}
+              />
             )}
           </div>
-          {(pushState === 'on' || pushState === 'off') && (
-            <ToggleSwitch
-              checked={pushState === 'on'}
-              label="Уведомления на этом устройстве"
-              onChange={() => void togglePush()}
-            />
-          )}
-        </div>
 
-        <div className="divide-y divide-rule">
-          {NOTIFICATION_ITEMS.map((item) => {
-            const checked = settings.notifications[item.key];
-            return (
-              <div
-                key={item.key}
-                className="flex min-h-[64px] items-center justify-between gap-4 py-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-ink">
-                    {item.title}
-                  </p>
-                  <p className="mt-0.5 text-xs text-mute">
-                    {item.description}
-                  </p>
+          <div className="divide-y divide-rule">
+            {NOTIFICATION_ITEMS.map((item) => {
+              const checked = settings.notifications[item.key];
+              return (
+                <div
+                  key={item.key}
+                  className="flex min-h-[64px] items-center justify-between gap-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-ink">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-mute">
+                      {item.description}
+                    </p>
+                  </div>
+
+                  <ToggleSwitch
+                    checked={checked}
+                    label={item.title}
+                    onChange={() => changeNotification(item.key, !checked)}
+                  />
                 </div>
-
-                <ToggleSwitch
-                  checked={checked}
-                  label={item.title}
-                  onChange={() => changeNotification(item.key, !checked)}
-                />
-              </div>
-            );
-          })}
-        </div>
-      </section>
+              );
+            })}
+          </div>
+        </section>
+        </>
+      )}
 
       {/* Установка PWA на устройство */}
       <section className="surface-card">

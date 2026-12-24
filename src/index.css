@@ -505,6 +505,13 @@ html[data-layout='tj'] label.bg-wash {
   background: var(--paper);
 }
 
+/* Кнопка не на белом листе, а прямо на сером поле: там серая слилась бы с фоном, поэтому она цвета листа. */
+html[data-layout='tj'] button.bg-wash:not(.surface-card *, [role='dialog'] *, [role='alertdialog'] *),
+html[data-layout='tj'] label.bg-wash:not(.surface-card *, [role='dialog'] *, [role='alertdialog'] *),
+html[data-layout='tj'] a.btn.bg-wash:not(.surface-card *, [role='dialog'] *, [role='alertdialog'] *) {
+  background: var(--sheet);
+}
+
 html[data-layout='tj'] button.bg-wash:active:not(:disabled),
 html[data-layout='tj'] label.bg-wash:active {
   background: var(--wash-2);

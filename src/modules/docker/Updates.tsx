@@ -97,7 +97,7 @@ export const UpdatesSection: React.FC<{onChanged: () => void}> = ({onChanged}) =
   );
 
   return (
-    <section>
+    <section className="surface-card max-w-3xl">
       <h2 className="section-title text-ink">Обновления образов</h2>
       {!data ? (
         <p className="mt-2 text-sm text-mute">{query.loading ? 'Загрузка…' : query.error ?? 'Нет данных.'}</p>

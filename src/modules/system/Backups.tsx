@@ -357,7 +357,7 @@ const SettingsSection: React.FC = () => {
       value={draft.keepDays}
       onChange={(event) => patch({keepDays: event.target.value})}
       aria-label="Сколько дней хранить копии"
-      className={`${inputClass} w-16 text-right`}
+      className={`${inputClass} ${textLayout ? 'w-12 text-center' : 'w-20 text-right'} tabular-nums`}
     />
   );
   const sizeInput = (key: 'maxArchiveGb' | 'minFreeGb', label: string) => (
@@ -367,7 +367,7 @@ const SettingsSection: React.FC = () => {
       value={draft[key]}
       onChange={(event) => patch({[key]: event.target.value})}
       aria-label={label}
-      className={`${inputClass} w-20 text-right`}
+      className={`${inputClass} ${textLayout ? 'w-14 text-center' : 'w-20 text-right'} tabular-nums`}
     />
   );
   const keepWord = plural(Number(draft.keepDays) || 0, 'день', 'дня', 'дней');
@@ -387,34 +387,31 @@ const SettingsSection: React.FC = () => {
             {NBSP}ГБ.
           </p>
           <p>
-            Оставлять в облаке свободными не меньше {sizeInput('minFreeGb', 'Запас места в облаке, ГБ')}
-            {NBSP}ГБ.
+            Оставлять в облаке не меньше {sizeInput('minFreeGb', 'Запас места в облаке, ГБ')}
+            {NBSP}ГБ свободными.
           </p>
         </div>
       ) : (
         <dl className="mt-2 divide-y divide-rule text-sm">
           <div className="flex items-center justify-between gap-4 py-2">
             <dt className="text-mute">Хранить копии на сервере и в облаке</dt>
-            <dd className="whitespace-nowrap text-ink">
+            <dd className="flex shrink-0 items-center gap-2 text-ink">
               {keepInput}
-              {NBSP}
-              <span className="text-faint">{keepWord}</span>
+              <span className="w-9 text-faint">{keepWord}</span>
             </dd>
           </div>
           <div className="flex items-center justify-between gap-4 py-2">
             <dt className="text-mute">Наибольший размер архива</dt>
-            <dd className="whitespace-nowrap text-ink">
+            <dd className="flex shrink-0 items-center gap-2 text-ink">
               {sizeInput('maxArchiveGb', 'Наибольший размер архива, ГБ')}
-              {NBSP}
-              <span className="text-faint">ГБ</span>
+              <span className="w-9 text-faint">ГБ</span>
             </dd>
           </div>
           <div className="flex items-center justify-between gap-4 py-2">
             <dt className="text-mute">Оставлять свободным в облаке</dt>
-            <dd className="whitespace-nowrap text-ink">
+            <dd className="flex shrink-0 items-center gap-2 text-ink">
               {sizeInput('minFreeGb', 'Запас места в облаке, ГБ')}
-              {NBSP}
-              <span className="text-faint">ГБ</span>
+              <span className="w-9 text-faint">ГБ</span>
             </dd>
           </div>
         </dl>

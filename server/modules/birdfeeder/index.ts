@@ -19,8 +19,26 @@ const str = (value: unknown): string | null => (typeof value === 'string' && val
 const num = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
 
 /** Собирает состояние кормушки из трёх ответов шлюза; списки могут отсутствовать. */
-export function buildState(main: Json, birds: Json | null, stats: Json | null): BirdfeederState {
-  const shots = Array.isArray(birds?.shots) ? (birds.shots as Json[]) : [];
+/** Местная дата в виде ГГГГ-ММ-ДД. */
+const localDay = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+
+/** Сколько снимков за сегодня показывать лентой и сколько дней — в счёте. */
+const TODAY_LIMIT = 60;
+const DAYS_SHOWN = 14;
+
+export function buildState(main: Json, birds: Json | null, stats: Json | null, now: Date = new Date()): BirdfeederState {
+  const shots = (Array.isArray(birds?.shots) ? (birds.shots as Json[]) : []).filter((shot) => Number.isInteger(shot.id));
+  const toShot = (shot: Json) => ({
+    id: shot.id as number,
+    at: str(shot.at),
+    species: str(shot.species),
+    url: `/api/v1/birdfeeder/shots/${shot.id as number}`,
+  });
+  const today = localDay(now);
+  const byDay = (Array.isArray(stats?.byDay) ? (stats.byDay as Json[]) : [])
+    .filter((row) => typeof row.date === 'string')
+    .slice(-DAYS_SHOWN)
+    .map((row) => ({date: row.date as string, visits: num(row.visits)}));
   const species = Array.isArray(stats?.species) ? (stats.species as Json[]) : [];
   return {
     online: main.online === true,
@@ -33,15 +51,15 @@ export function buildState(main: Json, birds: Json | null, stats: Json | null): 
     updatedAt: str(main.updatedAt),
     frameUrl: '/api/v1/birdfeeder/frame',
     lastShotUrl: num(main.birdPhotoId) > 0 ? `/api/v1/birdfeeder/shots/${num(main.birdPhotoId)}` : null,
-    shots: shots
-      .filter((shot) => Number.isInteger(shot.id))
-      .slice(0, 12)
-      .map((shot) => ({
-        id: shot.id as number,
-        at: str(shot.at),
-        species: str(shot.species),
-        url: `/api/v1/birdfeeder/shots/${shot.id as number}`,
-      })),
+    shots: shots.slice(0, 12).map(toShot),
+    today: shots
+      .filter((shot) => {
+        const at = str(shot.at);
+        return at !== null && localDay(new Date(at)) === today;
+      })
+      .slice(0, TODAY_LIMIT)
+      .map(toShot),
+    byDay,
     species: species.slice(0, 10).map((row) => ({
       name: str(row.species) ?? 'Неизвестный вид',
       latin: str(row.latin),

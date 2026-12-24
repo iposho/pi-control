@@ -448,3 +448,38 @@ describe('место на Google Drive', () => {
     assert.equal(sent.length, 1);
   });
 });
+
+test('тихие часы: несрочное придерживается и приходит одним уведомлением после, срочное — сразу', async () => {
+  const {createPushStore} = await import('./store.ts');
+  const {deliverEvent, flushHeld, isQuiet, parseQuiet} = await import('./push.ts');
+  assert.deepEqual(parseQuiet({from: '23:00', to: '08:00'}), {from: '23:00', to: '08:00'});
+  assert.equal(parseQuiet(null), null);
+  assert.equal(parseQuiet({from: '25:00', to: '08:00'}), undefined);
+  assert.equal(parseQuiet({from: '08:00', to: '08:00'}), undefined);
+  const night = {from: '23:00', to: '08:00'};
+  const at = (time: string) => new Date(`2026-12-25T${time}:00`);
+  assert.deepEqual([isQuiet(night, at('23:00')), isQuiet(night, at('03:00')), isQuiet(night, at('08:00')), isQuiet(night, at('12:00'))], [true, true, false, false]);
+  assert.deepEqual([isQuiet({from: '13:00', to: '15:00'}, at('14:00')), isQuiet({from: '13:00', to: '15:00'}, at('16:00')), isQuiet(null, at('03:00'))], [true, false, false]);
+
+  const store = createPushStore(null);
+  const key = {keys: {p256dh: 'k', auth: 'a'}, userId: 'u', prefs: {...allOn}, createdAt: ''};
+  store.upsert({...key, endpoint: 'quiet', quiet: night});
+  store.upsert({...key, endpoint: 'loud', quiet: null});
+  const got: string[] = [];
+  const send = async (subscription: {endpoint: string}, payload: {title: string; body: string}) => {
+    got.push(`${subscription.endpoint}: ${payload.title} ${payload.body}`);
+    return 'ok' as const;
+  };
+  await deliverEvent(store, send, {kind: 'highCo2', title: 'Душно', body: '', tag: 't'}, at('02:00'));
+  await deliverEvent(store, send, {kind: 'scripts', title: 'Копия', body: '', tag: 't2'}, at('02:10'));
+  await deliverEvent(store, send, {kind: 'containerStopped', title: 'Упал n8n', body: '', tag: 't3'}, at('02:20'));
+  assert.deepEqual(got.sort(), ['loud: Душно ', 'loud: Копия ', 'loud: Упал n8n ', 'quiet: Упал n8n ']);
+  // Всё придержанное осталось в истории, и счёт переживает обновление подписки.
+  assert.equal(store.history().length, 3);
+  store.upsert({...key, endpoint: 'quiet', quiet: night});
+  got.length = 0;
+  assert.equal(await flushHeld(store, send, at('07:59')), 0);
+  assert.equal(await flushHeld(store, send, at('08:00')), 1);
+  assert.deepEqual(got, ['quiet: Пока было тихо 2 уведомления — в журнале.']);
+  assert.equal(await flushHeld(store, send, at('08:01')), 0);
+});

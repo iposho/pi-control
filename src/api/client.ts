@@ -5,7 +5,7 @@
 
 import {ApiError} from './errors';
 import type {ApiErrorCode} from './errors';
-import {request} from './http';
+import {request, upload} from './http';
 
 export {ApiError} from './errors';
 export type {ApiErrorCode} from './errors';
@@ -125,6 +125,9 @@ export interface Board {
   /** Что устройство само сообщает о сбоях; пусто — всё в порядке. */
   problems: string[];
 }
+
+/** История платы по дням, от старых к новым; ключ — имя платы. */
+export type BoardHistory = Record<string, {day: string; drops: number; signalDbm: number | null; messages: number}[]>;
 
 /** Отчёт за неделю: климат, электричество, простои служб, обрывы плат, место на диске. */
 export interface WeeklyReport {
@@ -755,6 +758,13 @@ export interface EnergySettings {
   canEdit: boolean;
 }
 
+/** Ссылка на снимок камеры, которую можно открыть без входа. */
+export interface SnapshotShare {
+  /** Путь на этом сайте: /s/<ключ>. */
+  path: string;
+  expiresAt: string;
+}
+
 export interface BirdfeederState {
   online: boolean;
   daylight: boolean;
@@ -767,6 +777,10 @@ export interface BirdfeederState {
   frameUrl: string;
   lastShotUrl: string | null;
   shots: {id: number; at: string | null; species: string | null; url: string}[];
+  /** Снимки с птицами за сегодня, новые первыми. */
+  today: {id: number; at: string | null; species: string | null; url: string}[];
+  /** Визиты по дням за две недели, от старых к новым. */
+  byDay: {date: string; visits: number}[];
   species: {name: string; latin: string | null; visits: number; lastSeenAt: string | null}[];
 }
 
@@ -851,7 +865,7 @@ export const api = {
   jobs: {
     /** GET /api/v1/jobs/:id */
     /** GET /api/v1/jobs/active — задача, которая идёт сейчас, или null */
-    async getActive(): Promise<(JobInfo & {kind: 'reboot' | 'update' | 'clean' | 'benchmark' | 'backup' | 'backupIndex' | 'restore' | 'containerUpdate'}) | null> {
+    async getActive(): Promise<(JobInfo & {kind: 'reboot' | 'update' | 'clean' | 'benchmark' | 'backup' | 'backupIndex' | 'restore' | 'containerUpdate' | 'firmware'}) | null> {
       return request('GET', '/jobs/active');
     },
 
@@ -986,11 +1000,30 @@ export const api = {
     },
   },
 
+  transfer: {
+    /** GET /api/v1/transfer/export — настройки сервера одним файлом */
+    async export(withSecrets: boolean): Promise<{files: Record<string, string>; skipped: string[]; withSecrets: boolean}> {
+      return request('GET', `/transfer/export${withSecrets ? '?secrets=1' : ''}`);
+    },
+  },
+
   boards: {
     /** GET /api/v1/boards */
     async list(): Promise<Board[]> {
       throwForcedDebugError();
       return request<Board[]>('GET', '/boards');
+    },
+    /** GET /api/v1/boards/history */
+    async history(): Promise<BoardHistory> {
+      return request<BoardHistory>('GET', '/boards/history', undefined, {timeoutMs: 60_000});
+    },
+    /** GET /api/v1/boards/firmware */
+    async firmware(): Promise<{available: boolean; canFlash: boolean}> {
+      return request('GET', '/boards/firmware');
+    },
+    /** POST /api/v1/boards/:id/firmware — тело запроса — файл прошивки */
+    async flash(id: string, file: Blob): Promise<{jobId: string}> {
+      return upload<{jobId: string}>(`/boards/${encodeURIComponent(id)}/firmware`, file);
     },
   },
 
@@ -1041,6 +1074,19 @@ export const api = {
       });
       debugConfig.emptyCameraSnapshot = false;
       return result;
+    },
+
+    /** POST /api/v1/camera/share — ссылка на последний снимок на час */
+    async share(): Promise<SnapshotShare & {capturedAt: string}> {
+      return request('POST', '/camera/share');
+    },
+    /** GET /api/v1/camera/shares */
+    async shares(): Promise<SnapshotShare[]> {
+      return request<SnapshotShare[]>('GET', '/camera/shares');
+    },
+    /** DELETE /api/v1/camera/shares */
+    async revokeShares(): Promise<ActionResult> {
+      return request<ActionResult>('DELETE', '/camera/shares');
     },
 
     /** Переключатель трансляции на экране. */

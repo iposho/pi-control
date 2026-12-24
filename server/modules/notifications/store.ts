@@ -14,6 +14,16 @@ export interface StoredSubscription extends PushSubscriptionData {
   userId: string;
   prefs: NotificationSettings;
   createdAt: string;
+  /** Тихие часы этого устройства по часам сервера; нет — уведомления приходят всегда. */
+  quiet?: QuietHours | null;
+  /** Сколько несрочных уведомлений придержано в тихие часы. */
+  held?: number;
+}
+
+/** «23:00»–«08:00»; может переходить через полночь. */
+export interface QuietHours {
+  from: string;
+  to: string;
 }
 
 export interface VapidKeys {
@@ -51,6 +61,8 @@ export interface PushStore {
   listFor(userId: string): StoredSubscription[];
   upsert(subscription: StoredSubscription): void;
   remove(endpoint: string, userId?: string): boolean;
+  /** Запоминает, сколько уведомлений придержано для подписки. */
+  setHeld(endpoint: string, held: number): void;
   rules(): RuleState;
   setRules(state: RuleState): void;
   /** Что сервер сообщал, новые сверху. */
@@ -110,8 +122,10 @@ export function createPushStore(filePath: string | null): PushStore {
     list: () => [...data.subscriptions],
     listFor: (userId) => data.subscriptions.filter((s) => s.userId === userId),
     upsert(subscription) {
+      // Придержанное в тихие часы не теряется, когда устройство обновляет свой выбор.
+      const held = data.subscriptions.find((s) => s.endpoint === subscription.endpoint)?.held ?? 0;
       data.subscriptions = data.subscriptions.filter((s) => s.endpoint !== subscription.endpoint);
-      data.subscriptions.push(subscription);
+      data.subscriptions.push({...subscription, held});
       // У одного человека остаются самые новые подписки.
       const own = data.subscriptions.filter((s) => s.userId === subscription.userId);
       const extra = own.slice(0, Math.max(0, own.length - MAX_SUBSCRIPTIONS_PER_USER));
@@ -126,6 +140,12 @@ export function createPushStore(filePath: string | null): PushStore {
       if (data.subscriptions.length === before) return false;
       save();
       return true;
+    },
+    setHeld(endpoint, held) {
+      const subscription = data.subscriptions.find((s) => s.endpoint === endpoint);
+      if (!subscription || (subscription.held ?? 0) === held) return;
+      subscription.held = held;
+      save();
     },
     rules: () => data.rules,
     setRules(state) {

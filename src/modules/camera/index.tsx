@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Camera, Radio, Video} from 'lucide-react';
+import {Camera, Radio, Share2, Video} from 'lucide-react';
 import {api, ApiError, formatTimeShort, type CameraClip} from '../../api/client';
 import {ConfirmAction} from '../../components/ConfirmAction';
 import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/States';
@@ -365,6 +365,87 @@ const VideoSection: React.FC<{isStreaming: boolean}> = ({isStreaming}) => {
   );
 };
 
+/** Ссылка на последний снимок: её можно отправить тому, у кого нет входа в приложение. */
+const ShareBlock: React.FC = () => {
+  const {showToast, logAction} = useApp();
+  const shares = useApiQuery('camera_shares', api.camera.shares);
+  const [link, setLink] = useState<{url: string; expiresAt: string} | null>(null);
+  const [busy, setBusy] = useState(false);
+  const active = shares.data?.length ?? 0;
+
+  const copy = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast({title: 'Ссылка скопирована', variant: 'success'});
+    } catch {
+      showToast({title: 'Скопировать не получилось', description: 'Выделите ссылку и скопируйте её вручную.', variant: 'info'});
+    }
+  };
+
+  const create = async () => {
+    setBusy(true);
+    try {
+      const share = await api.camera.share();
+      const url = `${window.location.origin}${share.path}`;
+      setLink({url, expiresAt: share.expiresAt});
+      logAction({action: 'Ссылка на снимок камеры', module: 'Камера', status: 'success', result: `Действует до ${formatTimeShort(share.expiresAt)}`});
+      void shares.refetch();
+      if (typeof navigator.share === 'function') {
+        // Системное окно «Поделиться» можно закрыть — ссылка всё равно останется на экране.
+        await navigator.share({title: 'Снимок с камеры', url}).catch(() => {});
+      } else {
+        await copy(url);
+      }
+    } catch (error) {
+      showToast({title: 'Ссылка не создана', description: error instanceof Error ? error.message : undefined, variant: 'error'});
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async () => {
+    try {
+      const result = await api.camera.revokeShares();
+      setLink(null);
+      showToast({title: result.message, variant: 'success'});
+      void shares.refetch();
+    } catch (error) {
+      showToast({title: 'Отозвать не получилось', description: error instanceof Error ? error.message : undefined, variant: 'error'});
+    }
+  };
+
+  return (
+    <div className="mt-5 border-t border-rule pt-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button type="button" disabled={busy} onClick={() => void create()} className="btn bg-wash inline-flex min-h-[44px] items-center gap-2 px-4 text-sm font-medium text-ink disabled:opacity-60">
+          <Share2 className="h-4 w-4" />
+          {busy ? 'Создаю ссылку…' : 'Поделиться снимком'}
+        </button>
+        {active > 0 && (
+          <button type="button" onClick={() => void revoke()} className="min-h-[44px] text-sm text-mute underline underline-offset-4 hover:text-ink">
+            Отозвать {active === 1 ? 'ссылку' : `все ссылки (${active})`}
+          </button>
+        )}
+      </div>
+      {link ? (
+        <div className="mt-3">
+          <div className="flex gap-2">
+            <input readOnly value={link.url} aria-label="Ссылка на снимок" onFocus={(event) => event.target.select()} className="font-mono-data min-h-[44px] min-w-0 flex-1 rounded-ui border border-rule bg-paper px-3 text-sm text-ink" />
+            <button type="button" onClick={() => void copy(link.url)} className="btn bg-wash min-h-[44px] shrink-0 px-3 text-sm text-ink">
+              Скопировать
+            </button>
+          </div>
+          <p className="mt-1.5 text-xs text-mute">
+            Откроется без входа у любого, кому вы её отправите, до {formatTimeShort(link.expiresAt)}. По ссылке виден только этот снимок.
+          </p>
+        </div>
+      ) : (
+        <p className="mt-2 text-xs text-mute">Ссылка на последний снимок: открывается без входа и действует один час.</p>
+      )}
+    </div>
+  );
+};
+
 const CameraScreen: React.FC = () => {
   const {logAction, showToast, handleApiError} = useApp();
   const cameraQuery = useApiQuery('camera_state', api.camera.getState);
@@ -534,6 +615,7 @@ const CameraScreen: React.FC = () => {
           </button>
           )}
         </div>
+        {hasSnapshot && !cam.isStreaming && <ShareBlock />}
       </div>
 
       <VideoSection isStreaming={cam.isStreaming} />

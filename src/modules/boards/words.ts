@@ -21,3 +21,33 @@ export function boardsSummary(boards: Board[]): {text: string; level: 'warn' | '
   // Половина и больше молчит — это уже не один прилёгший датчик.
   return {text: parts.join(', '), level: silent.length * 2 >= boards.length ? 'danger' : 'warn'};
 }
+
+export interface HistoryDay {
+  day: string;
+  drops: number;
+  signalDbm: number | null;
+  messages: number;
+}
+
+const times = (count: number) => {
+  const tail = count % 100 > 10 && count % 100 < 20 ? 'раз' : count % 10 >= 2 && count % 10 <= 4 ? 'раза' : 'раз';
+  return `${count} ${tail}`;
+};
+
+/**
+ * Что стало со связью платы: сравнивает последние три дня с предыдущими.
+ * Сегодняшний день неполный, поэтому сравниваются обрывы в среднем за день.
+ */
+export function historyLine(days: HistoryDay[]): string {
+  if (days.length === 0) return 'За две недели от платы не было ни одного сообщения.';
+  const total = days.reduce((sum, day) => sum + day.drops, 0);
+  if (total === 0) return `За ${days.length === 1 ? 'день' : `${days.length} дн.`} связь не обрывалась ни разу.`;
+  const head = `За ${days.length} дн. связь обрывалась ${times(total)}`;
+  if (days.length < 6) return `${head}.`;
+  const perDay = (list: HistoryDay[]) => list.reduce((sum, day) => sum + day.drops, 0) / list.length;
+  const [before, recent] = [perDay(days.slice(0, -3)), perDay(days.slice(-3))];
+  const round = (value: number) => (value >= 10 ? Math.round(value) : Math.round(value * 10) / 10).toLocaleString('ru-RU');
+  if (recent <= before * 0.5) return `${head}; в последние три дня стало лучше: ${round(recent)} в день против ${round(before)}.`;
+  if (recent >= before * 2 && recent - before >= 1) return `${head}; в последние три дня стало хуже: ${round(recent)} в день против ${round(before)}.`;
+  return `${head}, в среднем ${round(total / days.length)} в день — без заметных перемен.`;
+}

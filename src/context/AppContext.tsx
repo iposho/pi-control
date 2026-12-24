@@ -39,6 +39,8 @@ export interface AppSettings {
   layout: LayoutMode;
   refreshIntervalMs: number; // 0 = выключено
   notifications: NotificationSettings;
+  /** Тихие часы на этом устройстве: несрочные уведомления ждут их конца. */
+  quietHours: {enabled: boolean; from: string; to: string};
   /** Порядок блоков главной и что из них скрыто — на этом устройстве. */
   homeTiles: HomeTilesSetup;
 }
@@ -85,6 +87,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     scripts: true,
     weeklyReport: true,
   },
+  quietHours: {enabled: false, from: '23:00', to: '08:00'},
   homeTiles: DEFAULT_HOME_TILES,
 };
 
@@ -102,7 +105,16 @@ function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    return cleanSettings(JSON.parse(raw));
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+/** Приводит настройки из хранилища или из файла к известному виду: незнакомое отбрасывается. */
+export function cleanSettings(raw: unknown): AppSettings {
+  {
+    const parsed = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<AppSettings>;
     return {
       theme: parsed.theme ?? DEFAULT_SETTINGS.theme,
       layout: LAYOUT_MODES.includes(parsed.layout as LayoutMode) ? (parsed.layout as LayoutMode) : DEFAULT_SETTINGS.layout,
@@ -114,10 +126,9 @@ function loadSettings(): AppSettings {
         ...DEFAULT_SETTINGS.notifications,
         ...(parsed.notifications ?? {}),
       },
+      quietHours: {...DEFAULT_SETTINGS.quietHours, ...(parsed.quietHours ?? {})},
       homeTiles: cleanSetup(parsed.homeTiles),
     };
-  } catch {
-    return DEFAULT_SETTINGS;
   }
 }
 

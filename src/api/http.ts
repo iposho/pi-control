@@ -123,3 +123,22 @@ export const sessionApi = {
     await send('POST', '/auth/logout');
   },
 };
+
+/** Отправляет файл как есть (не JSON): так сервер получает прошивку платы. */
+export async function upload<T>(path: string, file: Blob, timeoutMs = 60_000): Promise<T> {
+  const once = () =>
+    fetch(`${API_BASE}${path}`, {
+      method: 'POST',
+      headers: {accept: 'application/json', 'content-type': 'application/octet-stream', 'x-pi-control': '1'},
+      body: file,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(timeoutMs),
+    }).catch(() => {
+      throw new ApiError('Сервер не ответил', 'NETWORK');
+    });
+  let response = await once();
+  if (response.status === 401 && (await refreshSession())) response = await once();
+  if (!response.ok) throw await toApiError(response);
+  return parseJson<T>(response);
+}

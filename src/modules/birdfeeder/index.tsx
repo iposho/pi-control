@@ -101,6 +101,14 @@ const BirdfeederScreen: React.FC = () => {
     return <ErrorState message={error ?? 'Кормушка не отвечает'} onRetry={() => void refetch()} />;
   }
 
+  // Пока сегодня никто не прилетал, лента показывает последние снимки.
+  const feedIsToday = data.today.length > 0;
+  const feed = feedIsToday ? data.today : data.shots;
+  const dayLabel = (date: string) => `${Number(date.slice(8))}.${date.slice(5, 7)}`;
+  const daysTotal = data.byDay.reduce((sum, day) => sum + day.visits, 0);
+  const dayTop = Math.max(1, ...data.byDay.map((day) => day.visits));
+  const busiest = data.byDay.reduce((best, day) => (day.visits > best.visits ? day : best), data.byDay[0] ?? {date: '', visits: 0});
+
   return (
     <div className="space-y-10">
       {/* Главная цифра и вывод словами — раньше картинок. */}
@@ -158,26 +166,50 @@ const BirdfeederScreen: React.FC = () => {
         </div>
       </div>
 
-      {data.shots.length > 0 && (
+      <div className="surface-card">
+        <h2 className="section-title text-ink">Сегодня</h2>
+        {feed.length > 0 ? (
+          <>
+            <p className="mt-1 text-sm text-mute">
+              {feedIsToday ? `${feed.length} ${plural(feed.length, 'снимок', 'снимка', 'снимков')} с птицами, новые первыми.` : 'Сегодня птиц ещё не снимали — вот последние снимки.'}
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {feed.map((shot) => (
+                <figure key={shot.id}>
+                  <a href={shot.url} target="_blank" rel="noreferrer" aria-label={`Открыть снимок: ${shot.species ?? 'птица'}`}>
+                    <FeederImage src={shot.url} alt={shot.species ?? 'Снимок с птицей'} />
+                  </a>
+                  <figcaption className="mt-1.5 flex items-baseline justify-between gap-2 text-xs">
+                    <span className="truncate font-medium text-ink">{shot.species ?? 'Движение'}</span>
+                    <span className="shrink-0 text-mute tabular-nums">{shot.at ? (feedIsToday ? formatTimeShort(shot.at) : formatDateTime(shot.at)) : ''}</span>
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-mute">Снимков с птицами пока нет.</p>
+        )}
+      </div>
+
+      {data.byDay.some((day) => day.visits > 0) && (
         <div className="surface-card">
-          <h2 className="section-title text-ink">
-            Недавние снимки
-          </h2>
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {data.shots.map((shot) => (
-              <figure key={shot.id}>
-                <FeederImage src={shot.url} alt={shot.species ?? 'Снимок с птицей'} />
-                <figcaption className="mt-1.5 flex items-baseline justify-between gap-2 text-xs">
-                  <span className="truncate font-medium text-ink">
-                    {shot.species ?? 'Движение'}
-                  </span>
-                  <span className="shrink-0 text-mute tabular-nums">
-                    {shot.at ? formatTimeShort(shot.at) : ''}
-                  </span>
-                </figcaption>
-              </figure>
+          <h2 className="section-title text-ink">Визиты по дням</h2>
+          <p className="mt-1 text-sm text-mute">
+            За {data.byDay.length} {plural(data.byDay.length, 'день', 'дня', 'дней')} — {daysTotal} {plural(daysTotal, 'визит', 'визита', 'визитов')}, больше всего {dayLabel(busiest.date)}: {busiest.visits}.
+          </p>
+          <div className="mt-3 flex h-24 items-end gap-1" role="img" aria-label={`Визиты по дням: ${data.byDay.map((day) => `${dayLabel(day.date)} — ${day.visits}`).join(', ')}`}>
+            {data.byDay.map((day) => (
+              <div key={day.date} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-0.5" title={`${dayLabel(day.date)}: ${day.visits}`}>
+                <span className="text-[10px] leading-none text-mute tabular-nums">{day.visits > 0 ? day.visits : ''}</span>
+                <span className={`w-full ${day.visits > 0 ? 'bg-ink' : 'bg-rule'}`} style={{height: `${Math.max(2, (day.visits / dayTop) * 78)}%`}} />
+              </div>
             ))}
           </div>
+          <p className="mt-1 flex justify-between text-xs text-mute tabular-nums">
+            <span>{dayLabel(data.byDay[0].date)}</span>
+            <span>{dayLabel(data.byDay[data.byDay.length - 1].date)}</span>
+          </p>
         </div>
       )}
 

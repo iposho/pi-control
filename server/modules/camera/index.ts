@@ -5,6 +5,7 @@ import type {CameraState, CameraVideos} from '../../../src/api/client.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
 import {createSnapshotScheduler, pruneSnapshots} from './schedule.ts';
+import {createShareStore} from './share.ts';
 import {createCameraStream, STREAM_BOUNDARY} from './stream.ts';
 import type {CameraStream} from './stream.ts';
 import {
@@ -32,11 +33,57 @@ export function createCameraModule(
   streamOverride?: CameraStream,
   record: VideoRecorder = recordWithFfmpeg
 ): ServerModule {
+  const shares = createShareStore();
   return {
     id: 'camera',
     title: 'Камера',
+    createPublicRouter() {
+      const router = Router();
+      /** GET /s/:token — снимок по ссылке на час; вход не нужен, ключ в самой ссылке */
+      router.get('/s/:token', (req, res) => {
+        const name = shares.resolve(String(req.params.token));
+        const gone = () => res.status(404).type('text/plain; charset=utf-8').send('Ссылка не действует: её срок вышел или её отозвали.');
+        if (!name || !isSnapshotName(name)) {
+          gone();
+          return;
+        }
+        // Снимок не должен оседать в кэшах и поисковиках: через час его здесь уже нет.
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        res.setHeader('Referrer-Policy', 'no-referrer');
+        res.sendFile(path.join(path.resolve(options.snapshotsDir), name), (error) => {
+          if (error && !res.headersSent) gone();
+        });
+      });
+      return router;
+    },
     createRouter() {
       const router = Router();
+
+      const shareList = () => shares.active().map((share) => ({path: `/s/${share.token}`, expiresAt: new Date(share.expiresAt).toISOString()}));
+
+      /** GET /api/v1/camera/shares — действующие ссылки на снимки */
+      router.get('/shares', (_req, res) => {
+        res.json(shareList());
+      });
+
+      /** POST /api/v1/camera/share — ссылка на последний снимок, действует час */
+      router.post('/share', async (_req, res) => {
+        const latest = await findLatestSnapshot(options.snapshotsDir);
+        if (!latest) {
+          sendError(res, 409, 'BAD_REQUEST', 'Снимков пока нет — делиться нечем');
+          return;
+        }
+        const share = shares.create(latest.name);
+        res.json({path: `/s/${share.token}`, expiresAt: new Date(share.expiresAt).toISOString(), capturedAt: latest.capturedAt.toISOString()});
+      });
+
+      /** DELETE /api/v1/camera/shares — отозвать все ссылки сразу */
+      router.delete('/shares', (_req, res) => {
+        const count = shares.revokeAll();
+        res.json({ok: true, message: count > 0 ? `Отозвано ссылок: ${count}` : 'Действующих ссылок не было'});
+      });
+
       const stream = streamOverride ?? createCameraStream({});
 
       // Камера одна: одновременные запросы снимка получают один и тот же кадр.

@@ -832,7 +832,7 @@ const SystemScreen: React.FC = () => {
 
   // За чтением копии и извлечением следит сам блок «Достать из копии».
   const resumable =
-    resumeJob && resumeJob.kind !== 'backupIndex' && resumeJob.kind !== 'restore' && resumeJob.kind !== 'containerUpdate'
+    resumeJob && resumeJob.kind !== 'backupIndex' && resumeJob.kind !== 'restore' && resumeJob.kind !== 'containerUpdate' && resumeJob.kind !== 'firmware'
       ? (resumeJob as typeof resumeJob & {kind: 'reboot' | 'update' | 'clean' | 'benchmark' | 'backup'})
       : null;
   if (resumable && !resumedRef.current && pollTimerRef.current === null) {

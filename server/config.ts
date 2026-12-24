@@ -28,6 +28,8 @@ export interface ServerConfig {
   };
   /** Кормушка: адрес шлюза ESP32 и его токен; null — раздел выключен. */
   birdfeeder: {url: string; token: string} | null;
+  /** Шлюз ESP32 на этом же сервере: через него платы получают прошивку. null — кнопки прошивки нет. */
+  esp32Gateway: {envFile: string; baseUrl: string | null} | null;
   /** Публичный адрес сайта (https://…); нужен для push-уведомлений. null — они выключены. */
   publicUrl: string | null;
   /** Папка для служебных данных сервера (состояние задач). */
@@ -161,6 +163,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
       env.BIRDFEEDER_URL?.trim() && env.BIRDFEEDER_TOKEN?.trim()
         ? {url: env.BIRDFEEDER_URL.trim(), token: env.BIRDFEEDER_TOKEN.trim()}
         : null,
+    esp32Gateway: env.ESP32_GATEWAY_ENV_FILE?.trim()
+      ? {envFile: env.ESP32_GATEWAY_ENV_FILE.trim(), baseUrl: env.ESP32_GATEWAY_URL?.trim() || null}
+      : null,
     publicUrl: readPublicUrl(env.PUBLIC_URL),
     dataDir: env.DATA_DIR?.trim() || 'data',
     backups: {

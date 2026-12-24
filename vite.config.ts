@@ -74,7 +74,7 @@ export default defineConfig(() => {
           // Показ push-уведомлений: public/push-sw.js.
           importScripts: ['push-sw.js'],
           // Адреса API никогда не подменяются страницей приложения из кэша.
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/s\//],
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
         },
         devOptions: {

@@ -68,3 +68,20 @@ describe('кормушка', () => {
     }
   });
 });
+
+test('лента за сегодня и визиты по дням: чужие дни в ленту не попадают, счёт — за две недели', async () => {
+  const {buildState} = await import('./index.ts');
+  const now = new Date(2026, 11, 25, 15, 0);
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 0).toISOString();
+  const state = buildState(
+    {online: true},
+    {shots: [{id: 3, at: at(25, 14), species: 'Синица'}, {id: 2, at: at(25, 9), species: null}, {id: 1, at: at(24, 16), species: 'Воробей'}, {id: 'x', at: at(25, 8)}]},
+    {byDay: Array.from({length: 30}, (_, index) => ({date: `2026-11-${String(index + 1).padStart(2, '0')}`, visits: index}))},
+    now
+  );
+  assert.deepEqual(state.today.map((shot) => shot.id), [3, 2]);
+  assert.equal(state.shots.length, 3);
+  assert.equal(state.byDay.length, 14);
+  assert.deepEqual(state.byDay.at(-1), {date: '2026-11-30', visits: 29});
+  assert.deepEqual(buildState({}, null, null, now).byDay, []);
+});

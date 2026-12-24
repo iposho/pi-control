@@ -2,7 +2,7 @@ import express, {Router} from 'express';
 import {getUser} from '../../auth.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
-import {deliver, deliverEvent, parsePrefs, parseSubscription, wants} from './push.ts';
+import {deliver, deliverEvent, flushHeld, parsePrefs, parseQuiet, parseSubscription, wants} from './push.ts';
 import type {PushSender} from './push.ts';
 import {evaluate} from './rules.ts';
 import type {PushEvent, Snapshot} from './rules.ts';
@@ -80,6 +80,8 @@ export function scriptEvent(raw: unknown): PushEvent | null {
 export async function runCheck(
   options: Pick<NotificationsOptions, 'store' | 'send' | 'readSnapshot'>
 ): Promise<number> {
+  // Сначала — придержанное за тихие часы: оно не зависит от того, прочитается ли состояние сервера.
+  await flushHeld(options.store, options.send).catch((error: unknown) => console.error('[notifications] придержанные уведомления:', error));
   const {state, events} = evaluate(options.store.rules(), await options.readSnapshot());
   options.store.setRules(state);
   for (const event of events) {
@@ -201,10 +203,11 @@ export function createNotificationsModule(options: NotificationsOptions): Server
           sendError(res, 503, 'SERVER', 'Уведомления на сервере не настроены');
           return;
         }
-        const body = (req.body ?? {}) as {subscription?: unknown; prefs?: unknown};
+        const body = (req.body ?? {}) as {subscription?: unknown; prefs?: unknown; quiet?: unknown};
         const subscription = parseSubscription(body.subscription);
         const prefs = parsePrefs(body.prefs);
-        if (!subscription || !prefs) {
+        const quiet = parseQuiet(body.quiet);
+        if (!subscription || !prefs || quiet === undefined) {
           sendError(res, 400, 'BAD_REQUEST', 'Некорректная подписка');
           return;
         }
@@ -212,6 +215,7 @@ export function createNotificationsModule(options: NotificationsOptions): Server
           ...subscription,
           userId: getUser(res).id,
           prefs,
+          quiet,
           createdAt: new Date().toISOString(),
         });
         res.json({ok: true});

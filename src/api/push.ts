@@ -31,8 +31,14 @@ export async function getPushState(): Promise<PushState> {
   return (await reg.pushManager.getSubscription()) ? 'on' : 'off';
 }
 
+/** Тихие часы для сервера: null — выключены. */
+export type QuietChoice = {from: string; to: string} | null;
+
+export const quietChoice = (hours: {enabled: boolean; from: string; to: string}): QuietChoice =>
+  hours.enabled && hours.from !== hours.to ? {from: hours.from, to: hours.to} : null;
+
 /** Включает уведомления: спрашивает разрешение, подписывает браузер, сообщает серверу. */
-export async function enablePush(prefs: NotificationSettings): Promise<PushState> {
+export async function enablePush(prefs: NotificationSettings, quiet: QuietChoice = null): Promise<PushState> {
   const reg = await registration();
   if (!reg) return 'unsupported';
   const permission = await Notification.requestPermission();
@@ -47,7 +53,7 @@ export async function enablePush(prefs: NotificationSettings): Promise<PushState
     applicationServerKey: decodeKey(publicKey),
   });
   try {
-    await request('POST', '/notifications/subscribe', {subscription: subscription.toJSON(), prefs});
+    await request('POST', '/notifications/subscribe', {subscription: subscription.toJSON(), prefs, quiet});
   } catch (error) {
     // Сервер о подписке не узнал — не оставляем её висеть в браузере.
     await subscription.unsubscribe().catch(() => {});
@@ -66,10 +72,10 @@ export async function disablePush(): Promise<void> {
 }
 
 /** Передаёт серверу новый выбор событий, если уведомления на устройстве включены. */
-export async function syncPushPrefs(prefs: NotificationSettings): Promise<void> {
+export async function syncPushPrefs(prefs: NotificationSettings, quiet: QuietChoice = null): Promise<void> {
   const subscription = await (await registration())?.pushManager.getSubscription();
   if (!subscription) return;
-  await request('POST', '/notifications/subscribe', {subscription: subscription.toJSON(), prefs});
+  await request('POST', '/notifications/subscribe', {subscription: subscription.toJSON(), prefs, quiet});
 }
 
 export async function sendTestPush(): Promise<void> {

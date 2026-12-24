@@ -6,7 +6,9 @@ import {findScheduledBackup} from './backups/running.ts';
 import {createBackupsModule, readDriveFree} from './backups/index.ts';
 import {realCrontab} from './backups/schedule.ts';
 import {createBirdfeederModule} from './birdfeeder/index.ts';
+import {readFile} from 'node:fs/promises';
 import {createBoardsModule} from './boards/index.ts';
+import {gatewayDeps, lanAddress} from './boards/firmware.ts';
 import {createCameraModule} from './camera/index.ts';
 import {createClimateModule} from './climate/index.ts';
 import {createSupabaseRowReader} from './climate/sensors.ts';
@@ -24,6 +26,7 @@ import {createWeekly, createWeeklyModule, readRootDisk} from './weekly/index.ts'
 import {readTrends} from './climate/trends.ts';
 import {readWeekDrops} from './boards/index.ts';
 import type {EnergySummary} from '../../src/api/client.ts';
+import {createTransferModule} from './transfer/index.ts';
 import {createJournalModule, createJournalStore, createNoteStore} from './journal/index.ts';
 import {createNotificationsModule} from './notifications/index.ts';
 import {createWebPushSender, generateVapidKeys} from './notifications/push.ts';
@@ -40,7 +43,7 @@ import type {ServerModule} from './types.ts';
  */
 export function createServerModules(
   config: Pick<ServerConfig, 'supabaseUrl' | 'supabaseAnonKey' | 'camera' | 'publicUrl' | 'birdfeeder' | 'energy'> &
-    Partial<Pick<ServerConfig, 'backups' | 'homeAssistant' | 'telegram' | 'ytDlpCommand' | 'uptimeKumaDb'>> & {
+    Partial<Pick<ServerConfig, 'backups' | 'homeAssistant' | 'telegram' | 'ytDlpCommand' | 'uptimeKumaDb' | 'esp32Gateway'>> & {
     /** null — задачи не сохраняются на диск (тесты). */
     dataDir: string | null;
   }
@@ -67,6 +70,10 @@ export function createServerModules(
   const pushStore = createPushStore(config.dataDir ? path.join(config.dataDir, 'push.json') : null);
   const vapid = config.dataDir && config.publicUrl ? pushStore.vapid(generateVapidKeys) : null;
 
+  // Платы скачивают прошивку по домашней сети, поэтому адрес шлюза — внутренний.
+  const lan = lanAddress();
+  const gatewayUrl = config.esp32Gateway ? (config.esp32Gateway.baseUrl ?? (lan ? `http://${lan}:3000` : null)) : null;
+
   return [
     createSystemModule({
       jobs,
@@ -76,7 +83,12 @@ export function createServerModules(
     createDockerModule(undefined, undefined, {jobs, dataDir: config.dataDir}),
     createServicesModule(config.uptimeKumaDb ? createKumaReader(config.uptimeKumaDb) : null),
     createClimateModule(readRows),
-    createBoardsModule(),
+    createBoardsModule({
+      jobs,
+      ...(gatewayUrl && config.esp32Gateway
+        ? {firmware: (boards) => gatewayDeps({envFile: config.esp32Gateway!.envFile, baseUrl: gatewayUrl}, boards, (file) => readFile(file, 'utf8'))}
+        : {}),
+    }),
     // Видео пишется только когда есть куда: без папки данных раздел «Видео» честно скажет, что записывать некуда.
     createCameraModule({
       ...config.camera,
@@ -133,6 +145,7 @@ export function createServerModules(
     // Копию по расписанию запускает cron: приложение о ней не знает, поэтому ищем сам процесс.
     createJobsModule(jobs, config.backups ? () => findScheduledBackup(config.backups!.command) : undefined),
     createWeeklyModule(weekly),
+    createTransferModule(config.dataDir),
     createJournalModule({
       store: createJournalStore(config.dataDir ? path.join(config.dataDir, 'journal.json') : null),
       notes: createNoteStore(config.dataDir ? path.join(config.dataDir, 'journal-notes.json') : null),

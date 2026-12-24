@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {useAuth} from '../context/AuthContext';
 import {
   AlignLeft,
@@ -24,6 +24,7 @@ import {
   getPushState,
   sendTestPush,
   syncPushPrefs,
+  quietChoice,
   type PushState,
 } from '../api/push';
 import {AssistantSettings} from '../components/AssistantSettings';
@@ -36,6 +37,7 @@ import {
   type LayoutMode,
   type NotificationSettings,
   type ThemeMode,
+  cleanSettings,
 } from '../context/AppContext';
 import {clearQueryCache} from '../hooks/useApiQuery';
 import {withUnit} from '../utils/format';
@@ -253,6 +255,98 @@ const InlineSelect: React.FC<{
   </span>
 );
 
+/** Перенос: настройки сервера и этого устройства одним файлом. */
+const TransferBlock: React.FC<{canExport: boolean}> = ({canExport}) => {
+  const {settings, updateSettings, showToast, logAction} = useApp();
+  const [withSecrets, setWithSecrets] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const bundle = await api.transfer.export(withSecrets);
+      const blob = new Blob([JSON.stringify({...bundle, device: settings}, null, 1)], {type: 'application/json'});
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `pi-control-settings-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+      const count = Object.keys(bundle.files).length;
+      logAction({action: 'Выгрузка настроек', module: 'Настройки', status: 'success', result: `Файлов: ${count}${bundle.withSecrets ? ', с ключами' : ''}`});
+      showToast({
+        title: 'Файл настроек сохранён',
+        description: bundle.withSecrets ? 'В нём ключи и пароли — храните его как пароль.' : bundle.skipped.length > 0 ? 'Ключи и пароли в файл не попали.' : undefined,
+        variant: 'success',
+      });
+    } catch (error) {
+      showToast({title: 'Выгрузить не получилось', description: error instanceof Error ? error.message : undefined, variant: 'error'});
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const load = async (file: File) => {
+    try {
+      const parsed = JSON.parse(await file.text()) as {app?: unknown; device?: unknown};
+      if (parsed.app !== 'pi-control' || typeof parsed.device !== 'object' || parsed.device === null) throw new Error('В файле нет настроек устройства');
+      const {notifications: _skip, ...rest} = cleanSettings(parsed.device);
+      // Выбор уведомлений привязан к подписке этого устройства — его не переносим.
+      updateSettings(rest);
+      // Тихие часы действуют на сервере — сообщаем их и туда, если уведомления на устройстве включены.
+      void syncPushPrefs(settings.notifications, quietChoice(rest.quietHours)).catch(() => {});
+      showToast({title: 'Настройки устройства загружены', description: 'Тема, оформление, блоки главной и тихие часы — как в файле.', variant: 'success'});
+    } catch (error) {
+      showToast({title: 'Файл не подошёл', description: error instanceof Error ? error.message : undefined, variant: 'error'});
+    }
+  };
+
+  return (
+    <section className="surface-card">
+      <h2 className="section-title text-ink">Перенос настроек</h2>
+      <p className="mt-1 max-w-2xl text-sm text-mute">
+        Один файл со всем, что настроено в приложении: имена устройств, тариф, журнал с заметками, отчёты, настройки копирования и вид этого устройства.
+        На новом сервере его раскладывает команда <span className="font-mono-data text-ink">node server/import-settings.ts файл.json</span>. Файл <span className="font-mono-data text-ink">.env</span> переносится отдельно.
+      </p>
+      {canExport ? (
+        <>
+          <label className="mt-3 flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-ink">
+            <input type="checkbox" checked={withSecrets} onChange={(event) => setWithSecrets(event.target.checked)} className="h-5 w-5 accent-[var(--ink)]" />
+            Вместе с ключами и паролями
+          </label>
+          {withSecrets && (
+            <p className="max-w-2xl text-sm text-danger">
+              В файле будут ключи помощника, Spotify, внешнего API и подписки на уведомления. Кто получит файл — получит и доступ.
+            </p>
+          )}
+          <button type="button" disabled={busy} onClick={() => void save()} className="btn bg-wash mt-3 min-h-[44px] px-4 text-sm font-medium text-ink disabled:opacity-60">
+            {busy ? 'Собираю файл…' : 'Сохранить файл настроек'}
+          </button>
+        </>
+      ) : (
+        <p className="mt-3 text-sm text-mute">Выгружать настройки сервера может только главный администратор.</p>
+      )}
+      <div className="mt-4 border-t border-rule pt-3">
+        <input
+          ref={picker}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) void load(file);
+          }}
+        />
+        <button type="button" onClick={() => picker.current?.click()} className="min-h-[44px] text-sm text-ink underline underline-offset-4">
+          Загрузить вид этого устройства из файла
+        </button>
+        <p className="text-xs text-mute">Тема, оформление, блоки главной и тихие часы. Настройки сервера этим не меняются.</p>
+      </div>
+    </section>
+  );
+};
+
 export const SettingsScreen: React.FC = () => {
   const {
     settings,
@@ -286,7 +380,7 @@ export const SettingsScreen: React.FC = () => {
         setPushState('off');
         showToast({title: 'Уведомления на этом устройстве выключены', variant: 'info'});
       } else {
-        const next = await enablePush(settings.notifications);
+        const next = await enablePush(settings.notifications, quietChoice(settings.quietHours));
         setPushState(next);
         if (next === 'on') {
           showToast({title: 'Уведомления включены', variant: 'success'});
@@ -327,7 +421,7 @@ export const SettingsScreen: React.FC = () => {
 
   const changeNotification = (key: keyof NotificationSettings, value: boolean) => {
     updateNotification(key, value);
-    void syncPushPrefs({...settings.notifications, [key]: value}).catch(() => {
+    void syncPushPrefs({...settings.notifications, [key]: value}, quietChoice(settings.quietHours)).catch(() => {
       showToast({
         title: 'Выбор не сохранён на сервере',
         description: 'Проверьте связь и переключите ещё раз.',
@@ -335,6 +429,37 @@ export const SettingsScreen: React.FC = () => {
       });
     });
   };
+
+  const changeQuiet = (patch: Partial<typeof settings.quietHours>) => {
+    const next = {...settings.quietHours, ...patch};
+    updateSettings({quietHours: next});
+    void syncPushPrefs(settings.notifications, quietChoice(next)).catch(() => {
+      showToast({title: 'Тихие часы не сохранены на сервере', description: 'Проверьте связь и попробуйте ещё раз.', variant: 'error'});
+    });
+  };
+  const timeClass = 'min-h-[40px] rounded-ui border border-rule bg-paper px-2 text-base tabular-nums text-ink disabled:opacity-50';
+  const quietBlock = (
+    <div className="mt-4 border-t border-rule pt-3">
+      <div className="flex min-h-[44px] items-center justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-ink">Тихие часы</p>
+          <p className="mt-0.5 text-xs text-mute">
+            В это время приходит только срочное: перегрев, упавший контейнер, остановка сервера. Остальное — одним уведомлением после.
+          </p>
+        </div>
+        <ToggleSwitch checked={settings.quietHours.enabled} label="Тихие часы" onChange={() => changeQuiet({enabled: !settings.quietHours.enabled})} />
+      </div>
+      {settings.quietHours.enabled && (
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink">
+          с
+          <input type="time" aria-label="Начало тихих часов" value={settings.quietHours.from} onChange={(event) => event.target.value && changeQuiet({from: event.target.value})} className={timeClass} />
+          до
+          <input type="time" aria-label="Конец тихих часов" value={settings.quietHours.to} onChange={(event) => event.target.value && changeQuiet({to: event.target.value})} className={timeClass} />
+          <span className="text-xs text-mute">по часам сервера, только на этом устройстве</span>
+        </p>
+      )}
+    </div>
+  );
 
   const pushHint =
     pushState === 'on'
@@ -464,6 +589,7 @@ export const SettingsScreen: React.FC = () => {
               ))}
             </ul>
             <p className="mt-2 text-xs text-mute">Сохраняется сразу.</p>
+            {quietBlock}
           </section>
         </>
       ) : (
@@ -630,6 +756,7 @@ export const SettingsScreen: React.FC = () => {
               );
             })}
           </div>
+          {quietBlock}
         </section>
         </>
       )}
@@ -655,6 +782,8 @@ export const SettingsScreen: React.FC = () => {
       <SpotifySettings />
 
       <ExternalApiSettings />
+
+      <TransferBlock canExport={authState.status === 'signedIn' && authState.user.role === 'superuser'} />
 
       {/* О приложении */}
       <section className="surface-card">

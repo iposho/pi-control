@@ -1,7 +1,7 @@
 import {generateVAPIDKeys, sendNotification} from 'web-push';
 import type {NotificationSettings} from '../../../src/context/AppContext.tsx';
 import type {PushEvent} from './rules.ts';
-import type {PushStore, PushSubscriptionData, StoredSubscription, VapidKeys} from './store.ts';
+import type {PushStore, PushSubscriptionData, QuietHours, StoredSubscription, VapidKeys} from './store.ts';
 
 export interface PushPayload {
   title: string;
@@ -103,6 +103,28 @@ export function parsePrefs(raw: unknown): NotificationSettings | null {
   return prefs;
 }
 
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Тихие часы из запроса: null — выключены; undefined — прислано что-то не то. */
+export function parseQuiet(raw: unknown): QuietHours | null | undefined {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== 'object') return undefined;
+  const {from, to} = raw as Record<string, unknown>;
+  if (typeof from !== 'string' || typeof to !== 'string' || !TIME.test(from) || !TIME.test(to) || from === to) return undefined;
+  return {from, to};
+}
+
+/** Идут ли сейчас тихие часы; промежуток может переходить через полночь. */
+export function isQuiet(quiet: QuietHours | null | undefined, now: Date): boolean {
+  if (!quiet) return false;
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  const [from, to, at] = [minutes(quiet.from), minutes(quiet.to), now.getHours() * 60 + now.getMinutes()];
+  return from < to ? at >= from && at < to : at >= from || at < to;
+}
+
+/** Срочное приходит и в тихие часы: перегрев, упавший контейнер, остановка сервера. */
+export const URGENT_KINDS: ReadonlySet<string> = new Set(['highCpuTemp', 'containerStopped', 'serverLifecycle']);
+
 /** Рассылает уведомление подпискам и удаляет те, что больше не существуют. */
 export async function deliver(
   store: PushStore,
@@ -133,10 +155,37 @@ export async function deliver(
 /** Куда ведёт нажатие на уведомление: список уведомлений в журнале. */
 export const NOTIFICATIONS_URL = '/#/log?tab=notifications';
 
-export async function deliverEvent(store: PushStore, send: PushSender, event: PushEvent): Promise<number> {
-  const targets = store.list().filter((subscription) => wants(subscription.prefs, event.kind));
+export async function deliverEvent(store: PushStore, send: PushSender, event: PushEvent, now: Date = new Date()): Promise<number> {
+  const wanted = store.list().filter((subscription) => wants(subscription.prefs, event.kind));
+  const urgent = URGENT_KINDS.has(event.kind);
+  const targets = wanted.filter((subscription) => urgent || !isQuiet(subscription.quiet, now));
+  // В тихие часы несрочное не будит: оно остаётся в истории, а устройство потом получит одно общее уведомление.
+  for (const subscription of wanted) {
+    if (!targets.includes(subscription)) store.setHeld(subscription.endpoint, (subscription.held ?? 0) + 1);
+  }
   const sent = await deliver(store, send, targets, {title: event.title, body: event.body, tag: event.tag, url: event.url ?? NOTIFICATIONS_URL});
   // Событие остаётся в истории, даже если получать его было некому.
   store.remember({at: new Date().toISOString(), kind: event.kind, title: event.title, body: event.body, sent});
   return sent;
+}
+
+const many = (count: number) => {
+  const tail = count % 100 > 10 && count % 100 < 20 ? 'уведомлений' : count % 10 === 1 ? 'уведомление' : count % 10 >= 2 && count % 10 <= 4 ? 'уведомления' : 'уведомлений';
+  return `${count} ${tail}`;
+};
+
+/** Тихие часы кончились: устройству, для которого что-то придержали, уходит одно уведомление со счётом. */
+export async function flushHeld(store: PushStore, send: PushSender, now: Date = new Date()): Promise<number> {
+  const due = store.list().filter((subscription) => (subscription.held ?? 0) > 0 && !isQuiet(subscription.quiet, now));
+  for (const subscription of due) {
+    const held = subscription.held ?? 0;
+    store.setHeld(subscription.endpoint, 0);
+    await deliver(store, send, [subscription], {
+      title: 'Пока было тихо',
+      body: `${many(held).replace(/^./, (letter) => letter.toUpperCase())} — в журнале.`,
+      tag: 'quiet-hours',
+      url: NOTIFICATIONS_URL,
+    });
+  }
+  return due.length;
 }

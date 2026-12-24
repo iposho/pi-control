@@ -135,7 +135,7 @@ const DownloadsScreen: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto flex max-w-[46rem] flex-col gap-4">
+    <div className="flex w-full flex-col gap-4">
       <form onSubmit={add} className={card}>
         <h2 className="section-title text-ink">Скачать по ссылке</h2>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">

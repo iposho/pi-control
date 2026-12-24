@@ -1,5 +1,18 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Bot, Paperclip, Send, Trash2, X} from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Bot,
+  ChevronDown,
+  HelpCircle,
+  MessageSquare,
+  Paperclip,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   api,
   type AssistantAttachment,
@@ -123,32 +136,43 @@ const AssistantWidget: React.FC = () => {
   );
 };
 
-/** Одна серая строка под вопросом: что помощник посмотрел и, по нажатию, как рассуждал. */
+/** Компактный сворачиваемый блок: что помощник посмотрел и как рассуждал. */
 const ServiceLine: React.FC<{group: ServiceGroup}> = ({group}) => {
   const [open, setOpen] = useState(false);
   const looked = lookedSentence(group.looked);
+  const hasThinking = group.thinking.length > 0;
+
+  if (!looked && !hasThinking) return null;
+
   return (
-    <div className="mt-2 text-xs text-mute">
-      <p className="[overflow-wrap:anywhere]">
-        {looked}
-        {looked && group.thinking.length > 0 && ' '}
-        {group.thinking.length > 0 && (
-          // Область нажатия в 44 px даёт невидимая накладка: строка при этом остаётся в свой рост
-          // и не раздвигает вопрос и ответ.
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen((value) => !value)}
-            className="link-action relative text-mute after:absolute after:-inset-x-2 after:-inset-y-3.5 after:content-['']"
-          >
-            Ход рассуждений
-          </button>
-        )}
-      </p>
-      {open && (
-        <p className="mt-2 whitespace-pre-wrap border-l border-rule pl-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
-          {group.thinking.join('\n\n')}
+    <div className="my-1">
+      {hasThinking ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          className="inline-flex max-w-full items-center gap-1.5 rounded-ui border border-rule bg-wash/60 px-2.5 py-1 text-left text-xs text-mute hover:bg-wash hover:text-ink"
+        >
+          <span className="truncate [overflow-wrap:anywhere]">
+            {looked ?? 'Ход рассуждений'}
+          </span>
+          <span className="shrink-0 text-faint">·</span>
+          <span className="shrink-0">{open ? 'Скрыть' : 'Рассуждения'}</span>
+          <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      ) : (
+        <p className="inline-flex max-w-full items-center rounded-ui bg-wash/60 px-2.5 py-1 text-xs text-mute [overflow-wrap:anywhere]">
+          {looked}
         </p>
+      )}
+      {open && hasThinking && (
+        <div className="mt-2 space-y-2 rounded-ui border border-rule bg-wash/40 px-3 py-2.5 text-xs leading-relaxed text-mute [overflow-wrap:anywhere]">
+          {group.thinking.map((step, index) => (
+            <p key={index} className="whitespace-pre-wrap">
+              {step}
+            </p>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -172,9 +196,13 @@ const AssistantScreen: React.FC = () => {
   const [showHelp, setShowHelp] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const modelMenuRef = useRef<HTMLDivElement>(null);
+  const sessionsMenuRef = useRef<HTMLDivElement>(null);
 
   // Заголовок уведомления называет, что именно не вышло; описание — что делать.
   const fail = useCallback(
@@ -229,8 +257,34 @@ const AssistantScreen: React.FC = () => {
 
   const itemCount = state?.items.length ?? 0;
   useEffect(() => {
-    endRef.current?.scrollIntoView({block: 'end'});
+    endRef.current?.scrollIntoView({block: 'end', behavior: 'smooth'});
   }, [itemCount, state?.status, sessionId]);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBottom(distance > 140);
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
+    endRef.current?.scrollIntoView({block: 'end', behavior: 'smooth'});
+  }, []);
+
+  useEffect(() => {
+    if (!showModel && !showSessions) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (showModel && modelMenuRef.current && !modelMenuRef.current.contains(target)) {
+        setShowModel(false);
+      }
+      if (showSessions && sessionsMenuRef.current && !sessionsMenuRef.current.contains(target)) {
+        setShowSessions(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [showModel, showSessions]);
 
   // Поле растёт вместе с текстом до шести строк, дальше прокручивается: длинный вопрос виден целиком,
   // а разговор при этом не уезжает за край.
@@ -405,98 +459,117 @@ const AssistantScreen: React.FC = () => {
   );
 
   return (
-    // Высота — почти весь экран, чтобы поле ввода стояло внизу и в пустом разговоре.
-    // Отрицательный отступ снизу съедает запас main под нижнее меню: его место занимает само поле.
-    // Одна колонка на всё: строка настроек, разговор, линейка и поле ввода одной ширины — 40rem,
-    // это 65–70 знаков основного текста. Колонка стоит под заголовком экрана, а не по центру окна.
     <div
-      className="-mb-14 flex min-h-[calc(100dvh-12rem-env(safe-area-inset-top,0px))] w-full max-w-[40rem] flex-col gap-4 lg:mb-0 lg:min-h-[calc(100dvh-13rem)]"
+      className="-mb-16 flex h-[calc(100dvh-11.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full flex-col lg:mb-0 lg:h-[calc(100dvh-11rem)]"
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
         void addFiles([...event.dataTransfer.files]);
       }}
     >
-      {/* Строка настроек: название модели само и есть действие «изменить» — пунктир стоит на том,
-          что меняется. Разделителей нет, три действия помещаются в строку колонки, а на телефоне
-          переносятся целыми словами. */}
-      <div className="-mt-3 flex flex-wrap items-center gap-x-5 text-sm">
-        {models && currentModel && (
-          <button type="button" aria-expanded={showModel} aria-label={`Модель: ${currentModel.title}${EFFORT_PHRASE[state?.effort ?? 'medium']}. Изменить`} onClick={() => setShowModel((value) => !value)} className={`${action} text-left`}>
-            {currentModel.title}
-            {EFFORT_PHRASE[state?.effort ?? 'medium']}
-          </button>
-        )}
-        {list.length > 0 && (
-          <button type="button" aria-expanded={showSessions} onClick={() => setShowSessions((value) => !value)} className={`${action} whitespace-nowrap`}>
-            прошлые разговоры
-          </button>
-        )}
-        {items.length > 0 && (
-          <button type="button" onClick={startNew} className={`${action} whitespace-nowrap`}>
-            новый разговор
-          </button>
-        )}
-      </div>
+      {/* Верхняя панель чата: выбор разговора, новый чат, справка */}
+      <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-rule pb-2.5">
+        <div className="relative min-w-0 flex-1" ref={sessionsMenuRef}>
+          {list.length > 0 ? (
+            <button
+              type="button"
+              aria-expanded={showSessions}
+              onClick={() => {
+                setShowSessions((value) => !value);
+                setShowModel(false);
+              }}
+              className="inline-flex max-w-full items-center gap-1.5 rounded-ui px-2 py-1.5 text-sm font-medium text-ink hover:bg-wash"
+            >
+              <MessageSquare className="h-4 w-4 shrink-0 text-mute" />
+              <span className="truncate">{state?.title || 'Новый разговор'}</span>
+              <ChevronDown className={`h-4 w-4 shrink-0 text-mute transition-transform ${showSessions ? 'rotate-180' : ''}`} />
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-1 py-1.5 text-sm font-medium text-mute">
+              <MessageSquare className="h-4 w-4 shrink-0" />
+              Новый разговор
+            </span>
+          )}
 
-      {showModel && models && (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <select aria-label="Модель" disabled={locked} value={state?.model ?? defaultModel} onChange={(event) => void patch({model: event.target.value})} className={select}>
-            {models.providers.map((provider) => (
-              <optgroup key={provider.id} label={provider.configured ? provider.title : `${provider.title} — нет ключа`}>
-                {models.models
-                  .filter((model) => model.provider === provider.id)
-                  .map((model) => (
-                    // Посреди разговора провайдера сменить нельзя: у каждого свой формат рассуждений.
-                    <option key={model.id} value={model.id} disabled={!provider.configured || (items.length > 0 && provider.id !== currentProvider)}>
-                      {model.title}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
-          <select aria-label="Глубина рассуждений" disabled={locked} value={state?.effort ?? 'medium'} onChange={(event) => void patch({effort: event.target.value as AssistantEffort})} className={select}>
-            {models.efforts.map((effort) => (
-              <option key={effort} value={effort}>
-                Рассуждения: {EFFORT_LABEL[effort].toLowerCase()}
-              </option>
-            ))}
-          </select>
-          {items.length > 0 && (
-            <p className="text-xs text-mute sm:col-span-2">
-              Посреди разговора модель меняется только в пределах одного провайдера. Чтобы перейти к другому, начните новый разговор.
-            </p>
+          {showSessions && list.length > 0 && (
+            <div className="absolute left-0 top-full z-30 mt-1.5 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-ui border border-rule bg-paper shadow-lg">
+              <div className="max-h-64 overflow-y-auto py-1">
+                <button
+                  type="button"
+                  onClick={startNew}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-ink hover:bg-wash"
+                >
+                  <Plus className="h-4 w-4 shrink-0 text-mute" />
+                  <span>Новый разговор</span>
+                </button>
+                <div className="my-1 border-t border-rule" />
+                {list.map((session) => {
+                  const active = session.id === state?.id;
+                  return (
+                    <button
+                      key={session.id}
+                      type="button"
+                      onClick={() => void open(session.id)}
+                      className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm ${
+                        active ? 'bg-accent font-medium text-on-accent' : 'text-ink hover:bg-wash'
+                      }`}
+                    >
+                      <span className="truncate">{session.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {state && (
+                <div className="border-t border-rule p-1">
+                  <button
+                    type="button"
+                    disabled={working}
+                    onClick={() => {
+                      setShowSessions(false);
+                      setConfirmDelete(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-ui px-2.5 py-2 text-left text-sm text-danger hover:bg-wash disabled:opacity-50"
+                  >
+                    <Trash2 className="h-4 w-4 shrink-0" />
+                    <span>Удалить этот разговор</span>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </div>
-      )}
 
-      {showSessions && (
-        <div className="flex items-center gap-2">
-          <select
-            aria-label="Разговор"
-            value={state?.id ?? ''}
-            onChange={(event) => (event.target.value ? void open(event.target.value) : startNew())}
-            className={select}
-          >
-            <option value="">Новый разговор</option>
-            {list.map((session) => (
-              <option key={session.id} value={session.id}>
-                {session.title}
-              </option>
-            ))}
-          </select>
-          {state && (
-            <button type="button" onClick={() => setConfirmDelete(true)} disabled={working} aria-label="Удалить разговор" title="Удалить разговор" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-ui text-danger disabled:opacity-50">
-              <Trash2 className="h-5 w-5" />
+        <div className="flex shrink-0 items-center gap-1">
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={startNew}
+              title="Новый разговор"
+              aria-label="Новый разговор"
+              className="inline-flex h-9 items-center gap-1.5 rounded-ui px-2.5 text-sm text-ink hover:bg-wash"
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">Новый</span>
             </button>
           )}
+          <button
+            type="button"
+            aria-expanded={showHelp}
+            aria-label="Что умеет помощник"
+            title="Что умеет помощник"
+            onClick={() => setShowHelp((value) => !value)}
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-ui ${
+              showHelp ? 'bg-wash text-ink' : 'text-mute hover:bg-wash hover:text-ink'
+            }`}
+          >
+            <HelpCircle className="h-4 w-4" />
+          </button>
         </div>
-      )}
+      </div>
 
-      {/* Без ключа помощник не ответит вовсе, поэтому это не серая сноска, а текст в полный цвет
-          и с действиями: куда пойти и что нажать. */}
+      {/* Предупреждение о ключе */}
       {!configured && (
-        <p className="text-sm text-ink">
+        <div className="mt-3 shrink-0 rounded-ui border border-warn/40 bg-wash px-3.5 py-2.5 text-sm text-ink">
           {isSuperuser ? (
             <>
               Помощник не ответит: для {modelName} не задан ключ{providerTitle ? ` ${providerTitle}` : ''}. Задайте ключ{' '}
@@ -511,33 +584,23 @@ const AssistantScreen: React.FC = () => {
               {anyProvider ? <> или {chooseModel}.</> : '.'}
             </>
           )}
-        </p>
-      )}
-
-      {items.length === 0 && (
-        <div className="text-base text-ink">
-          <p className="text-mute">Спросите, например:</p>
-          <ul>
-            {EXAMPLES.map((question) => (
-              <li key={question}>
-                <button type="button" onClick={() => putExample(question)} className={`${action} text-left`}>
-                  {question}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-sm text-mute">
-            Помощник ничего не меняет сам: опасное действие он предлагает, а выполняете его вы.
-          </p>
-          <button type="button" aria-expanded={showHelp} onClick={() => setShowHelp((value) => !value)} className={`${action} text-sm`}>
-            что он умеет
-          </button>
         </div>
       )}
 
-      {/* Справка — текст для чтения, поэтому чёрным и без линейки сверху; серой остаётся только строка расхода. */}
-      {items.length === 0 && showHelp && (
-        <div className="text-sm leading-relaxed text-ink">
+      {/* Справка (свёрнутая по умолчанию) */}
+      {showHelp && (
+        <div className="mt-3 max-h-60 shrink-0 overflow-y-auto rounded-ui border border-rule bg-wash/60 p-3.5 text-sm leading-relaxed text-ink">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="font-bold">Что умеет помощник</span>
+            <button
+              type="button"
+              aria-label="Закрыть справку"
+              onClick={() => setShowHelp(false)}
+              className="flex h-7 w-7 items-center justify-center rounded-ui text-mute hover:bg-wash hover:text-ink"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
           <p>
             Сам смотрит состояние сервера, контейнеры, службы, пакеты и журналы. Установку, удаление,
             перезапуск, очистку, обновление и перезагрузку только предлагает: действие выполнится,
@@ -547,7 +610,7 @@ const AssistantScreen: React.FC = () => {
             К сообщению можно приложить снимок экрана, PDF или текстовый файл: кнопкой со скрепкой,
             вставкой из буфера или перетаскиванием.
           </p>
-          <p className="mt-2">Модель меняется посреди разговора только в пределах одного провайдера.</p>
+          <p className="mt-2 text-mute">Модель меняется посреди разговора только в пределах одного провайдера.</p>
           {usage && (
             <p className="mt-2 tabular-nums text-mute">
               Расход: сегодня {usd(usage.today.costUsd)}, в этом месяце {usd(usage.month.costUsd)},{' '}
@@ -557,11 +620,11 @@ const AssistantScreen: React.FC = () => {
             </p>
           )}
           {models && (
-            <details className="mt-3">
-              <summary className="min-h-[44px] cursor-pointer py-3 font-medium text-link">
+            <details className="mt-2">
+              <summary className="cursor-pointer py-1 font-medium text-link">
                 Модели и тарифы
               </summary>
-              <table className="w-full text-left text-xs tabular-nums">
+              <table className="mt-1 w-full text-left text-xs tabular-nums">
                 <thead className="text-mute">
                   <tr>
                     <th className="py-1.5 font-normal">Модель</th>
@@ -590,141 +653,298 @@ const AssistantScreen: React.FC = () => {
         </div>
       )}
 
-      {/* Разговор. Отступы задают сами реплики, а не общий gap: вопрос и ответ стоят близко,
-          как одно целое, а между обменами — воздух и тонкая линейка. */}
-      {shown.length > 0 && (
-        <div className="flex min-w-0 flex-col">
-          {shown.map((item, index) => {
-            if (item.kind === 'service') return <ServiceLine key={item.id} group={item} />;
-            if (item.kind === 'user') {
-              // Вопрос — жирная строка на ступень крупнее текста (20 px против 17): так его не спутать
-              // с подзаголовком внутри ответа. Над вопросом 32 + 24 px с линейкой, под ним 8 px.
-              return (
-                <div key={item.id} className="mt-8 border-t border-rule pt-6 first:mt-0 first:border-t-0 first:pt-0">
-                  <p className="whitespace-pre-wrap text-xl font-bold leading-snug text-ink [overflow-wrap:anywhere]">{item.text}</p>
-                  {item.attachments && item.attachments.length > 0 && (
-                    <p className="mt-1 text-xs text-mute [overflow-wrap:anywhere]">
-                      {plural(item.attachments.length, 'Вложение', 'Вложения', 'Вложения')}: {item.attachments.join(', ')}
-                    </p>
-                  )}
-                </div>
-              );
-            }
-            if (item.kind === 'assistant') {
-              return (
-                <div key={item.id} className={`min-w-0 ${shown[index - 1]?.kind === 'assistant' ? 'mt-3' : 'mt-2'}`}>
-                  <Answer text={item.text} />
-                </div>
-              );
-            }
-            if (item.kind === 'note') {
-              return (
-                <p key={item.id} className="mt-2 text-xs text-mute [overflow-wrap:anywhere]">
-                  {item.text}
-                </p>
-              );
-            }
-            // Предложение опасного действия. Рамки нет — только линейка цвета «требует внимания» сверху;
-            // настоящие кнопки на экране разговора встречаются лишь здесь.
-            const forbidden = item.superuserOnly === true && !isSuperuser;
-            const chosen = choices[item.id];
-            const isPending = item.state === 'pending';
-            return (
-              <div key={item.id} className={`mt-4 border-t pt-3 ${isPending ? 'border-warn' : 'border-rule'}`}>
-                <p className={`text-xs ${isPending ? 'font-medium text-warn' : item.state === 'failed' ? 'text-danger' : 'text-mute'}`}>
-                  {isPending
-                    ? 'Ждёт вашего решения'
-                    : item.state === 'done'
-                      ? 'Выполнено'
-                      : item.state === 'rejected'
-                        ? 'Отклонено'
-                        : item.reason
-                          ? `Не выполнено: ${item.reason}. Помощник предложит другой путь.`.replace(/([.!?…])\.(?= Помощник)/, '$1')
-                          : 'Не выполнено. Помощник предложит другой путь.'}
-                </p>
-                <p className={`mt-1 text-[15px] font-medium [overflow-wrap:anywhere] ${isPending ? 'text-ink' : 'text-mute'}`}>{item.text}</p>
-                {isPending && (
-                  <>
-                    {forbidden && (
-                      <p className="mt-2 text-sm text-ink">
-                        Это может выполнить только суперпользователь. Отклоните или позовите его.
-                      </p>
-                    )}
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {/* Кому нельзя выполнять, тому кнопку и не показываем: серая кнопка только дразнит. */}
-                      {!forbidden && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          aria-pressed={pending.length > 1 ? chosen === true : undefined}
-                          onClick={() => void decide({...choices, [item.id]: true})}
-                          className={`btn ${button} bg-accent text-on-accent ${chosen === true ? 'ring-2 ring-ink ring-offset-2 ring-offset-paper' : chosen === false ? 'opacity-40' : ''}`}
-                        >
-                          Выполнить
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-pressed={pending.length > 1 ? chosen === false : undefined}
-                        onClick={() => void decide({...choices, [item.id]: false})}
-                        className={`btn ${button} bg-wash text-ink ${chosen === false ? 'ring-2 ring-ink' : chosen === true ? 'opacity-40' : ''}`}
-                      >
-                        Не надо
-                      </button>
-                    </div>
-                    {pending.length > 1 && chosen !== undefined && (
-                      <p className="mt-2 text-xs text-mute">
-                        Осталось решить по остальным — тогда помощник продолжит.
-                      </p>
-                    )}
-                  </>
-                )}
+      {/* Прокручиваемая область сообщений */}
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          className="h-full overflow-y-auto overscroll-contain px-0.5 py-4 pr-1.5"
+        >
+          {items.length === 0 ? (
+            <div className="flex min-h-full flex-col items-center justify-center py-6 text-center">
+              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-wash text-ink">
+                <Bot className="h-5 w-5" />
               </div>
-            );
-          })}
+              <h2 className="text-lg font-bold text-ink">Спросите о сервере</h2>
+              <p className="mt-1 max-w-md text-sm text-mute">
+                Помощник сам посмотрит состояние системы, контейнеры и журналы. Опасное действие он предложит, а выполните его вы.
+              </p>
+              <div className="mt-5 flex w-full max-w-lg flex-wrap justify-center gap-2">
+                {EXAMPLES.map((question) => (
+                  <button
+                    key={question}
+                    type="button"
+                    onClick={() => putExample(question)}
+                    className="rounded-ui border border-rule bg-paper px-3 py-2 text-left text-sm text-ink hover:border-ink hover:bg-wash"
+                  >
+                    {question}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="flex min-w-0 flex-col gap-4 pb-2">
+              {shown.map((item, index) => {
+                if (item.kind === 'service') {
+                  return (
+                    <div key={item.id} className="pl-9">
+                      <ServiceLine group={item} />
+                    </div>
+                  );
+                }
+                if (item.kind === 'user') {
+                  return (
+                    <div key={item.id} className={`flex justify-end ${index === 0 ? '' : 'mt-2'}`}>
+                      <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-wash px-4 py-2.5 text-base leading-relaxed text-ink">
+                        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</p>
+                        {item.attachments && item.attachments.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {item.attachments.map((name, i) => (
+                              <span
+                                key={`${name}-${i}`}
+                                className="inline-flex max-w-full items-center rounded-ui border border-rule bg-paper px-2 py-0.5 text-xs text-mute"
+                              >
+                                <Paperclip className="mr-1 h-3 w-3 shrink-0" />
+                                <span className="truncate">{name}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+                if (item.kind === 'assistant') {
+                  const continues = shown[index - 1]?.kind === 'assistant';
+                  return (
+                    <div key={item.id} className="flex items-start gap-2.5">
+                      <div className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-wash text-ink ${continues ? 'invisible' : ''}`}>
+                        <Bot className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1 pt-0.5">
+                        <Answer text={item.text} />
+                      </div>
+                    </div>
+                  );
+                }
+                if (item.kind === 'note') {
+                  return (
+                    <p key={item.id} className="pl-9 text-xs text-mute [overflow-wrap:anywhere]">
+                      {item.text}
+                    </p>
+                  );
+                }
+                // Предложение опасного действия
+                const forbidden = item.superuserOnly === true && !isSuperuser;
+                const chosen = choices[item.id];
+                const isPending = item.state === 'pending';
+                return (
+                  <div
+                    key={item.id}
+                    className={`ml-9 rounded-ui border p-3.5 ${
+                      isPending ? 'border-warn/60 bg-wash' : 'border-rule bg-paper'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      {isPending && !working && <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warn" />}
+                      <p className={`text-xs ${isPending ? (working ? 'font-medium text-mute' : 'font-medium text-warn') : item.state === 'failed' ? 'text-danger' : 'text-mute'}`}>
+                        {isPending
+                          ? working
+                            ? 'Выполняется…'
+                            : 'Ждёт вашего решения'
+                          : item.state === 'done'
+                            ? 'Выполнено'
+                            : item.state === 'rejected'
+                              ? 'Отклонено'
+                              : item.reason
+                                ? `Не выполнено: ${item.reason}. Помощник предложит другой путь.`.replace(/([.!?…])\.(?= Помощник)/, '$1')
+                                : 'Не выполнено. Помощник предложит другой путь.'}
+                      </p>
+                    </div>
+                    <p className={`mt-1.5 text-[15px] font-medium [overflow-wrap:anywhere] ${isPending ? 'text-ink' : 'text-mute'}`}>
+                      {item.text}
+                    </p>
+                    {isPending && !working && (
+                      <>
+                        {forbidden && (
+                          <p className="mt-2 text-sm text-ink">
+                            Это может выполнить только суперпользователь. Отклоните или позовите его.
+                          </p>
+                        )}
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {!forbidden && (
+                            <button
+                              type="button"
+                              disabled={busy || working}
+                              aria-pressed={pending.length > 1 ? chosen === true : undefined}
+                              onClick={() => void decide({...choices, [item.id]: true})}
+                              className={`btn ${button} bg-accent text-on-accent ${chosen === true ? 'ring-2 ring-ink ring-offset-2 ring-offset-paper' : chosen === false ? 'opacity-40' : ''}`}
+                            >
+                              Выполнить
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy || working}
+                            aria-pressed={pending.length > 1 ? chosen === false : undefined}
+                            onClick={() => void decide({...choices, [item.id]: false})}
+                            className={`btn ${button} bg-wash text-ink ${chosen === false ? 'ring-2 ring-ink' : chosen === true ? 'opacity-40' : ''}`}
+                          >
+                            Не надо
+                          </button>
+                        </div>
+                        {working && (
+                          <p className="mt-2 text-xs text-mute">
+                            Дождитесь, пока помощник закончит ответ, и выберите решение.
+                          </p>
+                        )}
+                        {pending.length > 1 && chosen !== undefined && (
+                          <p className="mt-2 text-xs text-mute">
+                            Осталось решить по остальным — тогда помощник продолжит.
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+
+              {working && (
+                <div className="flex items-center gap-2.5 text-sm text-mute">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-wash text-ink">
+                    <Bot className="h-4 w-4 animate-pulse" />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span>Помощник думает</span>
+                    <span className="inline-flex gap-0.5">
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-mute [animation-delay:-0.2s]" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-mute [animation-delay:-0.1s]" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-mute" />
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {state?.status === 'error' && state.error && (
+                <p className="ml-9 rounded-ui border border-danger/40 bg-wash px-3 py-2 text-sm text-danger">
+                  {state.error}
+                </p>
+              )}
+            </div>
+          )}
+          <div ref={endRef} />
         </div>
-      )}
 
-      {working && <p className="text-sm text-mute">Помощник работает…</p>}
-      {state?.status === 'error' && state.error && (
-        <p className="text-sm text-danger">{state.error}</p>
-      )}
+        {/* Кнопка прокрутки вниз */}
+        {showScrollBottom && items.length > 0 && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            aria-label="К последнему сообщению"
+            title="К последнему сообщению"
+            className="absolute bottom-3 left-1/2 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-rule bg-paper text-ink shadow-md hover:bg-wash"
+          >
+            <ArrowDown className="h-4 w-4" />
+          </button>
+        )}
+      </div>
 
-      {/* Поле ввода — главное на экране, оно всегда на виду: на телефоне прилипает над нижним меню
-          (56 px, линейка и отступ под жест), на широком экране — к низу окна. */}
+      {/* Единая форма ввода (composer) в стиле современных чат-помощников */}
       <form
         onSubmit={send}
-        className="sticky bottom-[calc(57px+env(safe-area-inset-bottom,0px))] z-30 -mx-4 mt-auto border-t border-rule bg-paper px-4 pt-3 pb-2 lg:bottom-0 lg:mx-0 lg:px-0 lg:pb-4"
+        className="relative shrink-0 pt-2 pb-1"
       >
-        {files.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {files.map((file, index) => (
-              <span key={`${file.name}-${index}`} className="inline-flex max-w-full items-center border border-rule pl-3 text-xs text-ink">
-                <span className="truncate">{file.name}</span>
-                <button type="button" aria-label={`Убрать ${file.name}`} onClick={() => setFiles((prev) => prev.filter((_, i) => i !== index))} className="flex h-11 w-11 shrink-0 items-center justify-center text-mute hover:text-ink">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </span>
-            ))}
+        {/* Поповер выбора модели и глубины рассуждений */}
+        {showModel && models && (
+          <div
+            ref={modelMenuRef}
+            className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm rounded-ui border border-rule bg-paper p-3.5 shadow-lg"
+          >
+            <div className="mb-2.5 flex items-center justify-between">
+              <span className="text-sm font-bold text-ink">Модель и рассуждения</span>
+              <button
+                type="button"
+                aria-label="Закрыть"
+                onClick={() => setShowModel(false)}
+                className="flex h-7 w-7 items-center justify-center rounded-ui text-mute hover:bg-wash hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2.5">
+              <div>
+                <label className="mb-1 block text-xs text-mute">Модель</label>
+                <select
+                  aria-label="Модель"
+                  disabled={locked}
+                  value={state?.model ?? defaultModel}
+                  onChange={(event) => void patch({model: event.target.value})}
+                  className={select}
+                >
+                  {models.providers.map((provider) => (
+                    <optgroup key={provider.id} label={provider.configured ? provider.title : `${provider.title} — нет ключа`}>
+                      {models.models
+                        .filter((model) => model.provider === provider.id)
+                        .map((model) => (
+                          <option
+                            key={model.id}
+                            value={model.id}
+                            disabled={!provider.configured || (items.length > 0 && provider.id !== currentProvider)}
+                          >
+                            {model.title}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-mute">Глубина рассуждений</label>
+                <select
+                  aria-label="Глубина рассуждений"
+                  disabled={locked}
+                  value={state?.effort ?? 'medium'}
+                  onChange={(event) => void patch({effort: event.target.value as AssistantEffort})}
+                  className={select}
+                >
+                  {models.efforts.map((effort) => (
+                    <option key={effort} value={effort}>
+                      {EFFORT_LABEL[effort]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {items.length > 0 && (
+                <p className="text-xs text-mute">
+                  Посреди разговора модель меняется только в пределах одного провайдера. Для другого начните новый разговор.
+                </p>
+              )}
+            </div>
           </div>
         )}
-        <div className="flex items-end gap-2">
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            hidden
-            accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/*,.log,.json,.yml,.yaml,.md,.conf,.ini,.toml,.csv,.sh,.py,.js,.ts,.sql"
-            onChange={(event) => {
-              void addFiles([...(event.target.files ?? [])]);
-              event.target.value = '';
-            }}
-          />
-          {/* Приложить файл — действие без последствий, поэтому значок без подложки, а не кнопка. */}
-          <button type="button" aria-label="Приложить файл" title="Приложить файл" disabled={!configured || locked} onClick={() => fileRef.current?.click()} className="flex h-12 w-11 shrink-0 items-center justify-center text-mute hover:text-ink disabled:text-faint">
-            <Paperclip className="h-5 w-5" />
-          </button>
+
+        <div className="rounded-2xl border border-rule bg-paper px-3 pt-2 pb-2 transition-colors focus-within:border-ink">
+          {files.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {files.map((file, index) => (
+                <span
+                  key={`${file.name}-${index}`}
+                  className="inline-flex max-w-full items-center gap-1 rounded-ui border border-rule bg-wash py-0.5 pl-2.5 pr-1 text-xs text-ink"
+                >
+                  <span className="truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    aria-label={`Убрать ${file.name}`}
+                    onClick={() => setFiles((prev) => prev.filter((_, i) => i !== index))}
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-ui text-mute hover:bg-wash-2 hover:text-ink"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
           <textarea
             ref={textRef}
             value={text}
@@ -733,7 +953,6 @@ const AssistantScreen: React.FC = () => {
               if (event.key === 'Enter' && !event.shiftKey) void send(event);
             }}
             onPaste={(event) => {
-              // Снимок экрана или файл из буфера становится вложением.
               const pasted = [...event.clipboardData.files];
               if (pasted.length > 0) {
                 event.preventDefault();
@@ -743,24 +962,78 @@ const AssistantScreen: React.FC = () => {
             rows={1}
             maxLength={8000}
             aria-label="Сообщение помощнику"
-            placeholder={!configured ? 'Сначала нужен ключ или другая модель' : waiting ? 'Сначала ответьте на предложение выше' : 'Спросите о сервере'}
+            placeholder={
+              !configured
+                ? 'Сначала нужен ключ или другая модель'
+                : waiting
+                  ? 'Сначала ответьте на предложение выше'
+                  : 'Спросите о сервере…'
+            }
             disabled={!configured || locked}
-            className="min-h-[48px] min-w-0 flex-1 resize-none rounded-[3px] px-3 py-3 text-base text-ink disabled:bg-wash"
+            className="w-full resize-none bg-transparent! px-1 py-1.5 text-base leading-relaxed text-ink shadow-none! outline-none disabled:opacity-60"
           />
-          {/* Выключенная отправка не должна выглядеть нажимаемой: без выворотки, края и тени. */}
-          <button
-            type="submit"
-            aria-label="Отправить"
-            disabled={!configured || locked || busy || (text.trim() === '' && files.length === 0)}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[3px] bg-accent text-on-accent disabled:bg-wash disabled:text-faint disabled:shadow-none"
-          >
-            <Send className="h-5 w-5" />
-          </button>
+
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1">
+              <input
+                ref={fileRef}
+                type="file"
+                multiple
+                hidden
+                accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/*,.log,.json,.yml,.yaml,.md,.conf,.ini,.toml,.csv,.sh,.py,.js,.ts,.sql"
+                onChange={(event) => {
+                  void addFiles([...(event.target.files ?? [])]);
+                  event.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                aria-label="Приложить файл"
+                title="Приложить файл"
+                disabled={!configured || locked}
+                onClick={() => fileRef.current?.click()}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-ui text-mute hover:bg-wash hover:text-ink disabled:text-faint disabled:hover:bg-transparent"
+              >
+                <Paperclip className="h-4 w-4" />
+              </button>
+
+              {models && currentModel && (
+                <button
+                  type="button"
+                  aria-expanded={showModel}
+                  aria-label={`Модель: ${currentModel.title}${EFFORT_PHRASE[state?.effort ?? 'medium']}. Изменить`}
+                  onClick={() => {
+                    setShowModel((value) => !value);
+                    setShowSessions(false);
+                  }}
+                  className={`inline-flex h-8 max-w-[14rem] items-center gap-1.5 rounded-ui px-2 text-xs font-medium sm:max-w-[20rem] ${
+                    showModel ? 'bg-wash text-ink' : 'text-mute hover:bg-wash hover:text-ink'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">
+                    {currentModel.title}
+                    {state?.effort && state.effort !== 'medium' ? ` · ${EFFORT_LABEL[state.effort]}` : ''}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              aria-label="Отправить"
+              disabled={!configured || locked || busy || (text.trim() === '' && files.length === 0)}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-opacity disabled:bg-wash disabled:text-faint"
+            >
+              <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
+            </button>
+          </div>
         </div>
-        {/* Расход на виду всегда, и при нуле тоже: владелец хочет видеть его без похода в настройки. */}
-        {usageLine && <p className="mt-2 text-xs text-mute tabular-nums">{usageLine}</p>}
+
+        {usageLine && (
+          <p className="mt-1.5 px-1 text-xs text-mute tabular-nums">{usageLine}</p>
+        )}
       </form>
-      <div ref={endRef} />
 
       <ConfirmAction
         open={confirmDelete}

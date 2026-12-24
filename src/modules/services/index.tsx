@@ -86,7 +86,7 @@ const ServicesScreen: React.FC = () => {
   const downNames = data.monitors.filter((monitor) => monitor.status === 'down').map((monitor) => monitor.name);
   const paused = data.monitors.filter((monitor) => monitor.status === 'paused').length;
   return (
-    <div className="max-w-3xl space-y-8">
+    <div className="w-full space-y-8">
       <div>
         <h2 className={`figure ${summary.down > 0 ? 'text-danger' : 'text-ink'}`}>{summary.text}</h2>
         {/* Вывод словами: кто именно молчит. Когда всё в порядке, добавить нечего. */}

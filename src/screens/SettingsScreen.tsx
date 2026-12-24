@@ -13,6 +13,7 @@ import {
   Moon,
   Smartphone,
   Sun,
+  X,
   Table,
 } from 'lucide-react';
 import {api, type ApiErrorCode, type DebugConfig} from '../api/client';
@@ -328,6 +329,7 @@ export const SettingsScreen: React.FC = () => {
           ? 'Недоступны в этом браузере. На iPhone сначала установите приложение на экран «Домой»'
           : 'Выключены на этом устройстве';
   const [debugOpen, setDebugOpen] = useState(false);
+  const [showChangelog, setShowChangelog] = useState(false);
   const [debugState, setDebugState] = useState<DebugConfig>(() => api.debug.getConfig());
 
   const applyDebugPatch = (patch: Partial<DebugConfig>) => {
@@ -342,7 +344,7 @@ export const SettingsScreen: React.FC = () => {
   const intervalOption = INTERVAL_OPTIONS.find((opt) => opt.value === settings.refreshIntervalMs);
 
   return (
-    <div className="max-w-2xl space-y-10">
+    <div className="w-full space-y-10">
       {settings.layout === 'text' ? (
         <>
           {/* Вид «Текст»: простой выбор записан предложением, изменяемое слово — список внутри строки. */}
@@ -629,7 +631,7 @@ export const SettingsScreen: React.FC = () => {
 
       <SpotifySettings />
 
-      {/* О приложении: версия и что менялось */}
+      {/* О приложении */}
       <section className="surface-card">
         <h2 className="section-title text-ink">О приложении</h2>
         <p className="mt-1 text-sm text-mute">
@@ -641,29 +643,74 @@ export const SettingsScreen: React.FC = () => {
             minute: '2-digit',
           })}
         </p>
-        {RELEASES.slice(0, 3).map((release) => (
-          <div key={release.version} className="mt-4">
-            <h3 className="text-base font-bold text-ink">
-              {release.version}{' '}
-              <span className="text-sm font-normal text-mute">
-                {new Date(`${release.date}T12:00:00`).toLocaleDateString('ru-RU', {
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric',
-                })}
-              </span>
-            </h3>
-            <ul className="mt-1.5 space-y-1.5 text-sm text-ink">
-              {release.changes.map((change) => (
-                <li key={change} className="flex gap-2">
-                  <span aria-hidden="true" className="text-mute">—</span>
-                  <span>{change}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+        <button
+          type="button"
+          onClick={() => setShowChangelog(true)}
+          className="link-action mt-2 inline-flex text-sm text-ink"
+        >
+          Открыть чейнджлог
+        </button>
       </section>
+
+      {showChangelog && (
+        <div
+          className="animate-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+          onClick={() => setShowChangelog(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Чейнджлог"
+            className="sheet animate-sheet-up flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-ui sm:rounded-ui"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
+              <h3 className="text-base font-bold text-ink">Чейнджлог</h3>
+              <button
+                type="button"
+                aria-label="Закрыть"
+                onClick={() => setShowChangelog(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-ui text-mute hover:bg-wash hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto py-2">
+              {RELEASES.map((release) => (
+                <div key={release.version}>
+                  <h4 className="text-sm font-bold text-ink">
+                    {release.version}{' '}
+                    <span className="font-normal text-mute">
+                      {new Date(`${release.date}T12:00:00`).toLocaleDateString('ru-RU', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      })}
+                    </span>
+                  </h4>
+                  <ul className="mt-1.5 space-y-1.5 text-sm text-ink">
+                    {release.changes.map((change) => (
+                      <li key={change} className="flex gap-2">
+                        <span aria-hidden="true" className="text-mute">—</span>
+                        <span>{change}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <div className="shrink-0 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowChangelog(false)}
+                className="min-h-[44px] rounded-ui bg-wash px-4 text-sm font-medium text-ink"
+              >
+                Закрыть
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Учётная запись */}
       {authState.status === 'signedIn' && (

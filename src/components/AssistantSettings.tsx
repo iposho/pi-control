@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {Bot} from 'lucide-react';
+import {X} from 'lucide-react';
 import {
   api,
   type AssistantEffort,
@@ -18,52 +18,93 @@ const field =
 const button = 'min-h-[44px] rounded-ui px-4 text-sm font-medium transition-colors disabled:opacity-50';
 const tokens = (value: number) => value.toLocaleString('ru-RU');
 
-/** Ключ одного провайдера: состояние, проверка связи, замена и удаление. */
+const MASKED_KEY = '••••••••••••••••';
+
+/** Ключ одного провайдера: состояние, проверка связи, замена, удаление и открытие тарифов. */
 const ProviderKey: React.FC<{
   provider: AssistantProviderView;
   busy: boolean;
   run: (action: () => Promise<{message: string}>) => Promise<void>;
-}> = ({provider, busy, run}) => {
+  onShowRates: () => void;
+}> = ({provider, busy, run, onShowRates}) => {
   const [value, setValue] = useState('');
+  const [editing, setEditing] = useState(false);
   const host = new URL(provider.keyUrl).host;
+  const showingMask = provider.configured && !editing && value === '';
+  const hasNewValue = value.trim() !== '';
+
   return (
     <form
-      className="mt-4"
+      className="rounded-ui border border-rule bg-paper p-4"
       onSubmit={(event) => {
         event.preventDefault();
+        if (!hasNewValue) return;
         void run(async () => {
           const result = await api.assistant.saveSettings({apiKey: value.trim(), provider: provider.id});
           setValue('');
+          setEditing(false);
           return result;
         });
       }}
     >
-      <p className="text-sm font-medium text-ink">
-        {provider.title}
-        <span className="ml-2 text-xs font-normal text-mute">
-          {provider.configured ? `подключён, ключ ${provider.keyHint}` : 'не подключён'}
-        </span>
-      </p>
-      <label className="mt-1 block text-xs text-mute">
-        {provider.configured ? 'Новый ключ' : 'Ключ'} ({provider.keyExample}) — создаётся на{' '}
-        <a href={provider.keyUrl} target="_blank" rel="noreferrer" className="font-medium text-link underline">
-          {host}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="text-sm font-bold text-ink">{provider.title}</span>
+          {provider.configured ? (
+            <span className="inline-flex items-center gap-1.5 text-xs text-mute">
+              <span className="h-2 w-2 rounded-full bg-ok" aria-hidden="true" />
+              Подключён
+              {provider.keyHint && <span className="font-mono-data text-faint">({provider.keyHint})</span>}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-xs text-mute">
+              <span className="h-2 w-2 rounded-full bg-wash-2" aria-hidden="true" />
+              Не подключён
+            </span>
+          )}
+        </div>
+        <a
+          href={provider.keyUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="link text-xs text-mute hover:text-ink"
+        >
+          Создать на {host}
         </a>
+      </div>
+
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <input
           type="password"
-          value={value}
+          aria-label={`API-ключ ${provider.title}`}
+          value={showingMask ? MASKED_KEY : value}
+          onFocus={() => {
+            if (provider.configured && value === '') setEditing(true);
+          }}
+          onBlur={() => {
+            if (value === '') setEditing(false);
+          }}
           onChange={(event) => setValue(event.target.value)}
+          placeholder={provider.keyExample}
           autoComplete="off"
-          className={`${field} font-mono-data`}
+          className="min-h-[42px] w-full min-w-0 flex-1 rounded-ui border border-rule bg-paper px-3 font-mono-data text-sm text-ink shadow-none! outline-none focus:border-ink"
         />
-      </label>
-      <div className="mt-2 flex flex-wrap gap-2">
         <button
           type="submit"
-          disabled={busy || value.trim() === ''}
-          className={`${button} bg-accent text-on-accent `}
+          disabled={busy || !hasNewValue}
+          className={`${button} min-h-[42px] shrink-0 whitespace-nowrap bg-accent text-on-accent disabled:bg-wash disabled:text-faint disabled:shadow-none`}
         >
-          Проверить и сохранить
+          {provider.configured ? 'Сохранить новый' : 'Проверить и сохранить'}
+        </button>
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <button
+          type="button"
+          onClick={onShowRates}
+          className="link-action py-1 text-mute hover:text-ink"
+        >
+          Тарифы
         </button>
         {provider.configured && (
           <>
@@ -71,7 +112,7 @@ const ProviderKey: React.FC<{
               type="button"
               disabled={busy}
               onClick={() => void run(() => api.assistant.testKey(provider.id))}
-              className={`${button} bg-wash text-ink `}
+              className="link-action py-1 text-mute hover:text-ink disabled:opacity-50"
             >
               Проверить связь
             </button>
@@ -79,7 +120,7 @@ const ProviderKey: React.FC<{
               type="button"
               disabled={busy}
               onClick={() => void run(() => api.assistant.saveSettings({apiKey: null, provider: provider.id}))}
-              className={`${button} text-danger `}
+              className="link-action py-1 text-danger disabled:opacity-50"
             >
               Удалить ключ
             </button>
@@ -100,6 +141,7 @@ export const AssistantSettings: React.FC = () => {
   const [credit, setCredit] = useState('');
   const [busy, setBusy] = useState(false);
   const [models, setModels] = useState<AssistantModels | null>(null);
+  const [ratesProvider, setRatesProvider] = useState<AssistantProviderView | null>(null);
 
   const load = async () => {
     const value = await api.assistant.getSettings();
@@ -207,10 +249,9 @@ export const AssistantSettings: React.FC = () => {
         </div>
       )}
       <p className="mt-3 text-xs text-mute">
-{usage?.providers.some((provider) => provider.id !== 'anthropic' && provider.monthCostUsd > 0) &&
-          `За месяц по провайдерам: ${usage.providers.filter((provider) => provider.monthCostUsd > 0).map((provider) => `${provider.title} — ${usd(provider.monthCostUsd)}`).join(', ')}. Остаток кредитов считается только по Anthropic. `}
-                Расходы и остаток — расчёт по обращениям из этого приложения и опубликованным ценам. Если тем же
-        счётом пользуется что-то ещё, настоящий остаток меньше; точные цифры — в консоли Anthropic.
+        {usage?.providers.some((provider) => provider.monthCostUsd > 0) &&
+          `За месяц по провайдерам: ${usage.providers.filter((provider) => provider.monthCostUsd > 0).map((provider) => `${provider.title} — ${usd(provider.monthCostUsd)}`).join(', ')}. `}
+        Расходы и остаток считаются по всем провайдерам на основе обращений из этого приложения и опубликованных цен.
       </p>
 
       {!settings.canEdit ? (
@@ -300,49 +341,6 @@ export const AssistantSettings: React.FC = () => {
             </button>
           </div>
 
-          {models && (
-            <div className="mt-5 border-t border-rule pt-4">
-              <h3 className="text-base font-bold text-ink">Тарифы</h3>
-              <table className="mt-2 w-full text-left text-xs tabular-nums text-ink">
-                <thead className="text-mute">
-                  <tr>
-                    <th className="py-1.5 font-normal">Модель</th>
-                    <th className="py-1.5 text-right font-normal">Вход</th>
-                    <th className="py-1.5 text-right font-normal">Выход</th>
-                    <th className="py-1.5 text-right font-normal">Из кэша</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {models.models.map((item) => (
-                    <tr key={item.id} className="border-t border-rule">
-                      <td className="py-1.5">
-                        {item.title}
-                        <span className="ml-1.5 text-mute">{providerTitle(item.provider)}</span>
-                      </td>
-                      <td className="py-1.5 text-right">{rate(item.input)}</td>
-                      <td className="py-1.5 text-right">{rate(item.output)}</td>
-                      <td className="py-1.5 text-right">{rate(item.cacheRead)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="mt-2 text-xs text-mute">
-                Доллары за миллион токенов.{' '}
-                {models.updatedAt
-                  ? `Обновлены ${new Date(models.updatedAt).toLocaleString('ru-RU')} из открытого справочника цен; обновляются раз в сутки.`
-                  : 'Справочник пока недоступен, показаны встроенные цены.'}
-              </p>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void run(api.assistant.refreshPrices)}
-                className={`${button} mt-2 bg-wash text-ink `}
-              >
-                Обновить тарифы сейчас
-              </button>
-            </div>
-          )}
-
           <div className="mt-5 border-t border-rule pt-4">
             <h3 className="text-base font-bold text-ink">Провайдеры и ключи</h3>
             <p className="mt-1 text-xs leading-relaxed text-mute">
@@ -351,10 +349,93 @@ export const AssistantSettings: React.FC = () => {
               Вопросы и вывод команд отправляются тому провайдеру, чья модель выбрана в разговоре. Счёт
               у каждого провайдера свой; у Anthropic он пополняется отдельно от подписки Claude.
             </p>
-            {settings.providers.map((provider) => (
-              <ProviderKey key={provider.id} provider={provider} busy={busy} run={run} />
-            ))}
+            <div className="mt-4 space-y-3">
+              {settings.providers.map((provider) => (
+                <ProviderKey
+                  key={provider.id}
+                  provider={provider}
+                  busy={busy}
+                  run={run}
+                  onShowRates={() => setRatesProvider(provider)}
+                />
+              ))}
+            </div>
           </div>
+
+          {ratesProvider && models && (
+            <div
+              className="animate-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+              onClick={() => setRatesProvider(null)}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Тарифы ${ratesProvider.title}`}
+                className="sheet animate-sheet-up w-full max-w-lg rounded-t-ui sm:rounded-ui"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-base font-bold text-ink">Тарифы {ratesProvider.title}</h3>
+                  <button
+                    type="button"
+                    aria-label="Закрыть"
+                    onClick={() => setRatesProvider(null)}
+                    className="flex h-8 w-8 items-center justify-center rounded-ui text-mute hover:bg-wash hover:text-ink"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <table className="mt-3 w-full text-left text-xs tabular-nums text-ink">
+                  <thead className="text-mute">
+                    <tr>
+                      <th className="py-1.5 font-normal">Модель</th>
+                      <th className="py-1.5 text-right font-normal">Вход</th>
+                      <th className="py-1.5 text-right font-normal">Выход</th>
+                      <th className="py-1.5 text-right font-normal">Из кэша</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {models.models
+                      .filter((item) => item.provider === ratesProvider.id)
+                      .map((item) => (
+                        <tr key={item.id} className="border-t border-rule">
+                          <td className="py-2">{item.title}</td>
+                          <td className="py-2 text-right">{rate(item.input)}</td>
+                          <td className="py-2 text-right">{rate(item.output)}</td>
+                          <td className="py-2 text-right">{rate(item.cacheRead)}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+
+                <p className="mt-3 text-xs text-mute">
+                  Доллары за миллион токенов.{' '}
+                  {models.updatedAt
+                    ? `Обновлены ${new Date(models.updatedAt).toLocaleString('ru-RU')} из открытого справочника цен; обновляются раз в сутки.`
+                    : 'Справочник пока недоступен, показаны встроенные цены.'}
+                </p>
+
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void run(api.assistant.refreshPrices)}
+                    className={`${button} bg-accent text-on-accent`}
+                  >
+                    Обновить тарифы сейчас
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRatesProvider(null)}
+                    className={`${button} bg-wash text-ink`}
+                  >
+                    Закрыть
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
     </section>

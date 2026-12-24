@@ -289,7 +289,7 @@ const MediaScreen: React.FC = () => {
   };
 
   return (
-    <div className="max-w-xl space-y-10">
+    <div className="w-full space-y-10">
       <div>
         {m.track ? (
           <>

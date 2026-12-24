@@ -379,9 +379,8 @@ export function createAssistantModule(options: {
       router.get('/usage', (_req, res) => {
         const credit = settings.get().monthlyCreditUsd;
         const summary = usage.summary();
-        // Остаток — расчёт по учёту этого приложения: баланс у Anthropic ключ узнать не позволяет.
-        // Кредиты — это счёт Anthropic: расход у других провайдеров их не уменьшает.
-        const spent = summary.month.costBy?.anthropic ?? 0;
+        // Остаток — расчёт по учёту этого приложения по всем провайдерам.
+        const spent = summary.month.costUsd;
         res.json({
           ...summary,
           creditUsd: credit,

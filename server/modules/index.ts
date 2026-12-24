@@ -2,6 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type {ServerConfig} from '../config.ts';
 import {createJobsModule, createJobStore} from '../jobs.ts';
+import {findScheduledBackup} from './backups/running.ts';
 import {createBackupsModule, readDriveFree} from './backups/index.ts';
 import {realCrontab} from './backups/schedule.ts';
 import {createBirdfeederModule} from './birdfeeder/index.ts';
@@ -93,7 +94,8 @@ export function createServerModules(
           }),
         ]
       : []),
-    createJobsModule(jobs),
+    // Копию по расписанию запускает cron: приложение о ней не знает, поэтому ищем сам процесс.
+    createJobsModule(jobs, config.backups ? () => findScheduledBackup(config.backups!.command) : undefined),
     createJournalModule({
       store: createJournalStore(config.dataDir ? path.join(config.dataDir, 'journal.json') : null),
     }),

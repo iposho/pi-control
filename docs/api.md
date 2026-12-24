@@ -44,7 +44,7 @@
 | Раздел | Адреса |
 | --- | --- |
 | `system` | `GET /status`, `/history?range=hour\|day\|week`, `/inventory`, `/disks`, `/network`, `/processes` (кто нагружает процессор и память — только имена), `/ports` (открытые порты), `/neighbors` (устройства в домашней сети), `/benchmarks`; `POST /benchmark`; ★ `POST /reboot`, `/update`, `/clean-disk` |
-| `jobs` | `GET /active`, `GET /:id` |
+| `jobs` | `GET /active`, `GET /running` (всё, что идёт сейчас, включая копию по расписанию), `GET /:id` |
 | `backups` | `GET /`, `/settings`, `/schedule`; ★ `POST /run`, `DELETE /local/:name`, `DELETE /remote/:name`, `PUT /settings`, `PUT /schedule` |
 | `docker` | `GET /containers`, `GET /containers/:id/logs?lines=100\|500\|2000`, `GET /containers/:id/logs/file`, `GET /images`, `POST /containers/:id/:action` |
 | `services` | `GET /` |

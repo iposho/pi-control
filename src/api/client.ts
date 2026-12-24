@@ -568,6 +568,17 @@ export interface JobInfo {
   finishedAt: string | null;
 }
 
+/** То, что сервер делает прямо сейчас. */
+export interface RunningTask {
+  id: string;
+  kind: string;
+  title: string;
+  message: string;
+  startedAt: string;
+  /** app — запущена из приложения; schedule — по расписанию. */
+  source: 'app' | 'schedule';
+}
+
 export interface DebugConfig {
   forcedError: Exclude<ApiErrorCode, 'OFFLINE'> | null;
   nullCpuTemp: boolean;
@@ -621,6 +632,11 @@ export const api = {
     /** GET /api/v1/jobs/active — задача, которая идёт сейчас, или null */
     async getActive(): Promise<(JobInfo & {kind: 'reboot' | 'update' | 'clean' | 'benchmark' | 'backup'}) | null> {
       return request('GET', '/jobs/active');
+    },
+
+    /** GET /api/v1/jobs/running — всё, что сервер делает сейчас, включая работу по расписанию */
+    async getRunning(): Promise<RunningTask[]> {
+      return request<RunningTask[]>('GET', '/jobs/running');
     },
 
     async get(jobId: string): Promise<JobInfo> {

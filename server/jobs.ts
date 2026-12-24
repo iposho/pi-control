@@ -124,8 +124,43 @@ export function createJobStore(filePath: string | null): JobStore {
   };
 }
 
+/** То, что сервер делает прямо сейчас: задача из приложения или работа по расписанию. */
+export interface RunningTask {
+  id: string;
+  kind: string;
+  title: string;
+  message: string;
+  startedAt: string;
+  /** app — запущена из приложения; schedule — запущена по расписанию, мимо приложения. */
+  source: 'app' | 'schedule';
+}
+
+const JOB_TITLES: Record<JobKind, string> = {
+  reboot: 'перезагрузка',
+  update: 'обновление системы',
+  clean: 'очистка диска',
+  benchmark: 'замер скорости',
+  backup: 'резервная копия',
+};
+
+/**
+ * Всё, что идёт сейчас. Задачу по расписанию того же вида, что и задача из приложения,
+ * не показываем второй раз: это один и тот же процесс.
+ */
+export async function listRunning(
+  store: JobStore,
+  external: (() => Promise<RunningTask[]>) | undefined
+): Promise<RunningTask[]> {
+  const job = store.active();
+  const own: RunningTask[] = job
+    ? [{id: job.id, kind: job.kind, title: JOB_TITLES[job.kind], message: job.message, startedAt: job.startedAt, source: 'app'}]
+    : [];
+  const outside = external ? await external().catch(() => []) : [];
+  return [...own, ...outside.filter((task) => task.kind !== job?.kind)];
+}
+
 /** GET /api/v1/jobs/:id — ход долгой задачи. */
-export function createJobsModule(store: JobStore): ServerModule {
+export function createJobsModule(store: JobStore, external?: () => Promise<RunningTask[]>): ServerModule {
   return {
     id: 'jobs',
     title: 'Задачи',
@@ -135,6 +170,10 @@ export function createJobsModule(store: JobStore): ServerModule {
       /** GET /api/v1/jobs/active — идущая задача или null: по ней экран возвращается к задаче. */
       router.get('/active', (_req, res) => {
         res.json(store.active());
+      });
+      /** GET /api/v1/jobs/running — всё, что сервер делает сейчас, включая работу по расписанию */
+      router.get('/running', async (_req, res) => {
+        res.json(await listRunning(store, external));
       });
       router.get('/:id', (req, res) => {
         const job = store.get(req.params.id);

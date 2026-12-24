@@ -1,5 +1,6 @@
 import React from 'react';
 import {Logo} from './components/Logo';
+import {RunningTasks} from './components/RunningTasks';
 import {ThemeToggle} from './components/ThemeToggle';
 import {LayoutGrid, MoreHorizontal, Settings, WifiOff} from 'lucide-react';
 import {api, formatTimeShort} from './api/client';
@@ -183,6 +184,7 @@ const AppShell: React.FC = () => {
           </header>
 
           {/* Содержимое текущего экрана */}
+          <RunningTasks />
           <main className="w-full flex-1 px-4 pt-6 pb-28 lg:px-10 lg:pt-8 lg:pb-16">
             {renderContent()}
           </main>

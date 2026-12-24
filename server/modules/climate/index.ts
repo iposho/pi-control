@@ -5,6 +5,7 @@ import type {ServerModule} from '../types.ts';
 import {ClimateSourceError, isHistoryPeriod, isSensorId, readHistory, readSensors} from './sensors.ts';
 import type {RowReader} from './sensors.ts';
 import {isDay, localDayOf, readDigestReport} from './digest.ts';
+import {readTrends} from './trends.ts';
 
 const SENSORS_TTL_MS = 15_000;
 const HISTORY_TTL_MS = 5 * 60_000;
@@ -87,6 +88,17 @@ export function createClimateModule(read: RowReader): ServerModule {
         }
         try {
           res.json(await historyCaches[period](id, () => readHistory(read, id, new Date(), period)));
+        } catch (error) {
+          if (!(error instanceof ClimateSourceError)) throw error;
+          sourceFailed(res, error);
+        }
+      });
+
+      /** GET /api/v1/climate/trends — эта неделя против прошлой; считается долго, поэтому держится час */
+      const trendsCache = createCache<Awaited<ReturnType<typeof readTrends>>>(60 * 60_000);
+      router.get('/trends', async (_req, res) => {
+        try {
+          res.json(await trendsCache('all', () => readTrends(read)));
         } catch (error) {
           if (!(error instanceof ClimateSourceError)) throw error;
           sourceFailed(res, error);

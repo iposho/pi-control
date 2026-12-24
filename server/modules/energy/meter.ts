@@ -101,6 +101,18 @@ export function buildSummary(
     });
   }
 
+  const byMonth = new Map<string, {record: DayRecord; days: number}>();
+  for (const [key, r] of Object.entries(log)) {
+    const entry = byMonth.get(key.slice(0, 7)) ?? {record: {day: 0, night: 0, hours: 0}, days: 0};
+    entry.record = {day: entry.record.day + r.day, night: entry.record.night + r.night, hours: entry.record.hours + r.hours};
+    entry.days++;
+    byMonth.set(key.slice(0, 7), entry);
+  }
+  const months = [...byMonth]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-12)
+    .map(([key, entry]) => ({month: key, kwh: round(kwh(entry.record), 2), cost: round(cost(entry.record, tariff), 0), days: entry.days}));
+
   const firstDay = Object.keys(log).sort()[0] ?? null;
   return {
     nowWatts: nowWatts === null ? null : round(nowWatts, 1),
@@ -110,6 +122,7 @@ export function buildSummary(
     monthForecast: forecast(daysInMonth * 24),
     yearForecast: forecast(365 * 24),
     days,
+    months,
     since: firstDay,
     tariff: {day: tariff.day, night: tariff.night, currency: tariff.currency},
     model: {idleWatts: model.idleWatts, fullWatts: model.fullWatts, extraWatts: model.extraWatts},

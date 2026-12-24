@@ -6,6 +6,7 @@ import {useApiQuery} from '../hooks/useApiQuery';
 import type {AppModule} from '../types/module';
 import {degrees, num, withUnit} from '../utils/format';
 import {buildTiles, type Tile, type TilesData} from './digest';
+import {SearchBox} from './SearchScreen';
 
 /** Строка под названием раздела: что там сейчас. `bad` — красным, только когда что-то сломано. */
 interface Note {
@@ -29,6 +30,7 @@ const Row: React.FC<{title: string; note?: string; bad?: boolean; onClick: () =>
 /** Чем занят раздел. Показывается, пока данные не пришли или их нет: состояние раздела говорит больше. */
 const MODULE_NOTES: Record<string, string> = {
   docker: 'Контейнеры: запустить, остановить, посмотреть журнал',
+  boards: 'Платы ESP32: на связи ли, сигнал, прошивка',
   services: 'Что из домашних служб отвечает — по данным Uptime Kuma',
   media: 'Что играет и громкость',
   birdfeeder: 'Кто прилетал и когда',
@@ -156,6 +158,7 @@ export const MoreScreen: React.FC<{overflowModules: AppModule[]}> = ({overflowMo
 
   return (
     <div className="space-y-8">
+      <SearchBox />
       {overflowModules.length > 0 && (
         <ul className="surface-card">
           {overflowModules.map((mod) => (

@@ -19,6 +19,7 @@ import type {HistorySampler} from './history.ts';
 import {readInventory, runInfo} from './inventory.ts';
 import type {InfoRunner} from './inventory.ts';
 import {buildSystemStatus, readSystemMetrics} from './status.ts';
+import {createDeviceRegistry, createSpeedMonitor, isDeviceId} from './network.ts';
 
 function readAppVersion(): string {
   try {
@@ -117,7 +118,15 @@ export function createSystemModule(options: SystemModuleOptions): ServerModule {
         };
       };
       const ports = cachedFor(5000, () => readPorts(info, options.processName ?? nameOfPid));
-      const neighbors = cachedFor(30_000, () => readNeighbors(info));
+      const registry = createDeviceRegistry(options.dataDir ? path.join(options.dataDir, 'lan-devices.json') : null);
+      const neighbors = cachedFor(30_000, async () => registry.observe(await readNeighbors(info)));
+      // Новое устройство должно попасть в учёт, даже если экран никто не открывал.
+      const neighborTimer = options.dataDir ? setInterval(() => void neighbors().catch(() => {}), 10 * 60_000) : null;
+      neighborTimer?.unref();
+      const speed = createSpeedMonitor({
+        filePath: options.dataDir ? path.join(options.dataDir, 'speed.json') : null,
+        busy: () => options.jobs.active() !== null,
+      });
 
       // Оба списка — чтение: администратор и так видит контейнеры, журнал и адреса сервера.
       /** GET /api/v1/system/ports — на каких портах сервер ждёт подключений */
@@ -128,6 +137,47 @@ export function createSystemModule(options: SystemModuleOptions): ServerModule {
       /** GET /api/v1/system/neighbors — устройства, которые сервер видел в домашней сети */
       router.get('/neighbors', async (_req, res) => {
         res.json(await neighbors());
+      });
+
+      /** PUT /api/v1/system/neighbors/:id — имя устройства; с именем оно перестаёт считаться новым */
+      router.put('/neighbors/:id', requireSuperuser, express.json({limit: '1kb'}), (req, res) => {
+        const id = String(req.params.id);
+        const label = (req.body as {label?: unknown} | undefined)?.label;
+        if (!isDeviceId(id) || typeof label !== 'string') {
+          sendError(res, 400, 'BAD_REQUEST', 'Нужны метка устройства и имя');
+          return;
+        }
+        if (!registry.rename(id, label)) {
+          sendError(res, 404, 'NOT_FOUND', 'Такого устройства сервер не видел');
+          return;
+        }
+        res.json({ok: true});
+      });
+
+      /** GET /api/v1/system/speed — замеры скорости интернета и расписание */
+      router.get('/speed', (_req, res) => {
+        res.json(speed.state());
+      });
+
+      /** POST /api/v1/system/speed — измерить сейчас */
+      router.post('/speed', (_req, res) => {
+        if (options.jobs.active() !== null) {
+          sendError(res, 409, 'BAD_REQUEST', 'Сервер занят другой задачей: замер получится неточным. Дождитесь её завершения.');
+          return;
+        }
+        speed.run();
+        res.status(202).json(speed.state());
+      });
+
+      /** PUT /api/v1/system/speed — расписание замеров */
+      router.put('/speed', requireSuperuser, express.json({limit: '1kb'}), (req, res) => {
+        const enabled = (req.body as {enabled?: unknown} | undefined)?.enabled;
+        if (typeof enabled !== 'boolean') {
+          sendError(res, 400, 'BAD_REQUEST', 'Нужно enabled: true или false');
+          return;
+        }
+        speed.setEnabled(enabled);
+        res.json(speed.state());
       });
 
       const benchmarks = createBenchmarkStore(

@@ -42,6 +42,13 @@ export default defineConfig(() => {
           orientation: 'portrait-primary',
           start_url: '/',
           scope: '/',
+          // Быстрые действия по долгому нажатию на значок.
+          shortcuts: [
+            {name: 'Помощник', url: '/#/assistant', icons: [{src: '/pwa-192x192.png', sizes: '192x192'}]},
+            {name: 'Камера', url: '/#/camera', icons: [{src: '/pwa-192x192.png', sizes: '192x192'}]},
+            {name: 'Климат', url: '/#/climate', icons: [{src: '/pwa-192x192.png', sizes: '192x192'}]},
+            {name: 'Поиск', url: '/#/search', icons: [{src: '/pwa-192x192.png', sizes: '192x192'}]},
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',

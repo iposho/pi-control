@@ -99,6 +99,59 @@ export interface ClimateSensor {
 /** За какое время история климата: сутки по часу или неделя по три часа. */
 export type ClimateHistoryPeriod = 'day' | 'week';
 
+/** Плата ESP32: датчик, камера или игрушка, которая пишет телеметрию в базу. */
+export interface Board {
+  id: string;
+  name: string;
+  online: boolean;
+  lastSeenAt: string | null;
+  address: string | null;
+  /** Уровень сигнала Wi-Fi, дБм: −50 отличный, −80 слабый. */
+  signalDbm: number | null;
+  uptimeSeconds: number | null;
+  firmware: string | null;
+  firmwareBuild: string | null;
+  freeMemoryBytes: number | null;
+  resetReason: string | null;
+  /** Сколько раз за сутки обрывалась связь с брокером. */
+  dropsDay: number;
+  /** Что устройство само сообщает о сбоях; пусто — всё в порядке. */
+  problems: string[];
+}
+
+/** Файл или папка внутри резервной копии. */
+export interface BackupEntry {
+  path: string;
+  isDir: boolean;
+}
+
+export interface ClimateTrendMetric {
+  key: 'temperature' | 'humidity' | 'co2' | 'pm25';
+  /** Среднее за последние семь дней. */
+  now: number;
+  /** Среднее за семь дней до них; null — показаний не было. */
+  before: number | null;
+  change: number | null;
+}
+
+export interface ClimateTrends {
+  rooms: {
+    id: ClimateSensor['id'];
+    name: string;
+    outdoor: boolean;
+    /** «за неделю стало суше на 6 %». */
+    summary: string;
+    metrics: ClimateTrendMetric[];
+    /** Часы выше нормы за эту и прошлую неделю; null — датчик этого не мерит. */
+    stuffyHours: {now: number; before: number} | null;
+    dustyHours: {now: number; before: number} | null;
+    /** Когда обычно душнее всего: «18:00–21:00». */
+    stuffyPeak: string | null;
+    /** Эта неделя по точке на три часа. */
+    points: ClimateHistoryPoint[];
+  }[];
+}
+
 export interface ClimateDigestMetric {
   key: 'temperature' | 'humidity' | 'co2' | 'pm25';
   min: number;
@@ -288,6 +341,32 @@ export interface NetworkNeighbor {
   /** reachable — отвечал только что, recent — был виден недавно. */
   state: 'reachable' | 'recent';
   isGateway: boolean;
+  /** Метка устройства: не меняется, даже если оно сменило IP. Сам аппаратный адрес наружу не отдаётся. */
+  id: string | null;
+  /** Имя, которое устройству дали в приложении. */
+  label: string | null;
+  /** Когда сервер увидел устройство впервые. */
+  firstSeenAt: string | null;
+  /** Появилось недавно и ещё без имени. */
+  isNew: boolean;
+}
+
+export interface SpeedResult {
+  at: string;
+  downloadMbit: number;
+  uploadMbit: number | null;
+  pingMs: number | null;
+  server: string | null;
+}
+
+export interface SpeedState {
+  /** Мерить ли по расписанию. */
+  enabled: boolean;
+  everyHours: number;
+  running: boolean;
+  lastError: string | null;
+  /** Замеры, новые первыми. */
+  results: SpeedResult[];
 }
 
 export interface BenchmarkResult {
@@ -609,6 +688,8 @@ export interface EnergySummary {
   yearForecast: {kwh: number; cost: number} | null;
   /** Последние 30 дней; null — в этот день замеров не было. */
   days: {date: string; kwh: number | null; cost: number | null}[];
+  /** Расход по месяцам, от старых к новым; у текущего месяца — то, что набежало. */
+  months: {month: string; kwh: number; cost: number; days: number}[];
   since: string | null;
   tariff: {day: number; night: number; currency: string};
   model: {idleWatts: number; fullWatts: number; extraWatts: number};
@@ -716,7 +797,7 @@ export const api = {
   jobs: {
     /** GET /api/v1/jobs/:id */
     /** GET /api/v1/jobs/active — задача, которая идёт сейчас, или null */
-    async getActive(): Promise<(JobInfo & {kind: 'reboot' | 'update' | 'clean' | 'benchmark' | 'backup'}) | null> {
+    async getActive(): Promise<(JobInfo & {kind: 'reboot' | 'update' | 'clean' | 'benchmark' | 'backup' | 'backupIndex' | 'restore'}) | null> {
       return request('GET', '/jobs/active');
     },
 
@@ -769,6 +850,26 @@ export const api = {
     /** GET /api/v1/system/neighbors */
     async getNeighbors(): Promise<NetworkNeighbor[]> {
       return request<NetworkNeighbor[]>('GET', '/system/neighbors');
+    },
+
+    /** PUT /api/v1/system/neighbors/:id — дать устройству имя */
+    async renameNeighbor(id: string, label: string): Promise<void> {
+      await request<unknown>('PUT', `/system/neighbors/${id}`, {label});
+    },
+
+    /** GET /api/v1/system/speed */
+    async getSpeed(): Promise<SpeedState> {
+      return request<SpeedState>('GET', '/system/speed');
+    },
+
+    /** POST /api/v1/system/speed — замер идёт до двух минут */
+    async runSpeed(): Promise<SpeedState> {
+      return request<SpeedState>('POST', '/system/speed');
+    },
+
+    /** PUT /api/v1/system/speed — включить или выключить замеры по расписанию */
+    async setSpeedSchedule(enabled: boolean): Promise<SpeedState> {
+      return request<SpeedState>('PUT', '/system/speed', {enabled});
     },
 
     /** GET /api/v1/system/benchmarks */
@@ -831,11 +932,25 @@ export const api = {
     },
   },
 
+  boards: {
+    /** GET /api/v1/boards */
+    async list(): Promise<Board[]> {
+      throwForcedDebugError();
+      return request<Board[]>('GET', '/boards');
+    },
+  },
+
   climate: {
     /** GET /api/v1/climate/sensors */
     async getSensors(): Promise<ClimateSensor[]> {
       throwForcedDebugError();
       return request<ClimateSensor[]>('GET', '/climate/sensors');
+    },
+
+    /** GET /api/v1/climate/trends */
+    async getTrends(): Promise<ClimateTrends> {
+      throwForcedDebugError();
+      return request<ClimateTrends>('GET', '/climate/trends');
     },
 
     /** GET /api/v1/climate/digest?day=2026-12-24 */
@@ -1047,6 +1162,29 @@ export const api = {
     async remove(place: 'local' | 'remote', name: string): Promise<ActionResult> {
       return request<ActionResult>('DELETE', `/backups/${place}/${encodeURIComponent(name)}`, undefined, {timeoutMs: 60_000});
     },
+    /** GET /api/v1/backups/local/:name/index */
+    async getIndex(name: string): Promise<{indexed: boolean; at: string | null}> {
+      return request('GET', `/backups/local/${encodeURIComponent(name)}/index`);
+    },
+
+    /** POST /api/v1/backups/local/:name/index — прочитать оглавление копии */
+    async buildIndex(name: string): Promise<{jobId: string}> {
+      return request('POST', `/backups/local/${encodeURIComponent(name)}/index`);
+    },
+
+    /** GET /api/v1/backups/local/:name/files */
+    async listFiles(name: string, options: {q?: string; dir?: string}): Promise<{entries: BackupEntry[]; more: boolean}> {
+      const params = new URLSearchParams();
+      if (options.q) params.set('q', options.q);
+      if (options.dir) params.set('dir', options.dir);
+      return request('GET', `/backups/local/${encodeURIComponent(name)}/files?${params}`, undefined, {timeoutMs: 60_000});
+    },
+
+    /** POST /api/v1/backups/local/:name/restore — достать файл или папку в отдельную папку */
+    async restore(name: string, path: string): Promise<{jobId: string; destination: string}> {
+      return request('POST', `/backups/local/${encodeURIComponent(name)}/restore`, {path});
+    },
+
     async getSettings(): Promise<BackupSettings> {
       return request<BackupSettings>('GET', '/backups/settings');
     },

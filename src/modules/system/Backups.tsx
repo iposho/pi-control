@@ -1,3 +1,4 @@
+import {RestoreSection} from './Restore';
 import React, {useEffect, useState} from 'react';
 import {
   api,
@@ -581,7 +582,6 @@ export const BackupsSection: React.FC<{
         )}
 
         <Schedule canManage={info.canManage} />
-        <p className="mt-2 text-xs text-mute">Восстановление из копии в приложении не предусмотрено.</p>
 
         {total > 0 && (
           <button type="button" onClick={() => setShowFiles((value) => !value)} aria-expanded={showFiles} className="link-action mt-2 min-h-[44px] self-start text-sm">
@@ -604,6 +604,7 @@ export const BackupsSection: React.FC<{
         )}
       </div>
 
+      {info.canManage && <RestoreSection files={info.local} />}
       {info.canManage && <SettingsSection />}
 
       <ConfirmAction

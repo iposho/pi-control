@@ -148,15 +148,15 @@ const NEIGH =
 describe('устройства в сети', () => {
   test('таблица соседей: без мостов Docker и без тех, кто не ответил', () => {
     assert.deepEqual(parseNeighbors(NEIGH), [
-      {address: '192.0.2.136', state: 'recent'},
-      {address: '192.0.2.1', state: 'reachable'},
-      {address: '192.0.2.20', state: 'recent'},
-      {address: '192.0.2.7', state: 'reachable'},
+      {address: '192.0.2.136', state: 'recent', mac: '02:00:00:00:00:01'},
+      {address: '192.0.2.1', state: 'reachable', mac: '02:00:00:00:00:03'},
+      {address: '192.0.2.20', state: 'recent', mac: '02:00:00:00:00:04'},
+      {address: '192.0.2.7', state: 'reachable', mac: '02:00:00:00:00:05'},
     ]);
     assert.deepEqual(parseNeighbors(null), []);
   });
 
-  test('имена, роутер, порядок; адреса устройств наружу — без MAC', async () => {
+  test('имена, роутер, порядок', async () => {
     const calls: string[] = [];
     const run: InfoRunner = async (command, args, timeoutMs) => {
       calls.push([command, ...args].join(' '));
@@ -168,10 +168,10 @@ describe('устройства в сети', () => {
       return null;
     };
     assert.deepEqual(await readNeighbors(run), [
-      {address: '192.0.2.1', state: 'reachable', name: null, isGateway: true},
-      {address: '192.0.2.7', state: 'reachable', name: 'printer.example.com', isGateway: false},
-      {address: '192.0.2.20', state: 'recent', name: null, isGateway: false},
-      {address: '192.0.2.136', state: 'recent', name: null, isGateway: false},
+      {address: '192.0.2.1', state: 'reachable', mac: '02:00:00:00:00:03', name: null, isGateway: true},
+      {address: '192.0.2.7', state: 'reachable', mac: '02:00:00:00:00:05', name: 'printer.example.com', isGateway: false},
+      {address: '192.0.2.20', state: 'recent', mac: '02:00:00:00:00:04', name: null, isGateway: false},
+      {address: '192.0.2.136', state: 'recent', mac: '02:00:00:00:00:01', name: null, isGateway: false},
     ]);
     assert.ok(!calls.some((call) => /nmap|arp-scan/.test(call)));
   });

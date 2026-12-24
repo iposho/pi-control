@@ -1052,7 +1052,7 @@ const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
 };
 
 const ClimateScreen: React.FC = () => {
-  const {settings} = useApp();
+  const {settings, navigateTo} = useApp();
   const sensorsQuery = useApiQuery('climate_sensors', api.climate.getSensors);
 
   if (sensorsQuery.loading) return <ScreenSkeleton />;
@@ -1074,10 +1074,15 @@ const ClimateScreen: React.FC = () => {
   }
 
   // «Текст» здесь совпадает с «Таблицами»; отличается только раскладка «Графики».
-  return settings.layout === 'charts' ? (
-    <ClimateCharts sensors={sensorsQuery.data} />
-  ) : (
-    <ClimateTables sensors={sensorsQuery.data} />
+  return (
+    <>
+      {settings.layout === 'charts' ? <ClimateCharts sensors={sensorsQuery.data} /> : <ClimateTables sensors={sensorsQuery.data} />}
+      <nav aria-label="Отчёты" className="mt-8 flex flex-wrap gap-x-6 border-t border-rule pt-3 text-sm">
+        <button type="button" onClick={() => navigateTo('digest')} className="link min-h-[44px]">Итоги дня</button>
+        <button type="button" onClick={() => navigateTo('trends')} className="link min-h-[44px]">Тенденции за неделю</button>
+        <button type="button" onClick={() => navigateTo('boards')} className="link min-h-[44px]">Состояние датчиков</button>
+      </nav>
+    </>
   );
 };
 

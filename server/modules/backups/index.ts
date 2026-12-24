@@ -9,6 +9,7 @@ import type {JobStore, JobTask} from '../../jobs.ts';
 import type {ServerModule} from '../types.ts';
 import {applySchedule, cleanChange, type CrontabRunner, readSchedule, ScheduleError} from './schedule.ts';
 import {DEFAULT_SETTINGS, readSettings, validateSettings, writeSettings} from './settings.ts';
+import {indexFile, indexInfo, indexTask, memberName, restoreTask, searchIndex} from './restore.ts';
 
 export interface BackupsConfig {
   /** Папка с локальными копиями. */
@@ -25,6 +26,10 @@ export interface BackupsConfig {
   crontab?: CrontabRunner;
   /** Куда сохранять crontab перед изменением. */
   crontabBackupFile?: string;
+  /** Где держать оглавления копий; не задано — доставать файлы из копий нельзя. */
+  indexDir?: string;
+  /** Куда распаковывать то, что достали из копии. */
+  restoreDir?: string;
 }
 
 /** Запускает команду и возвращает вывод; null — команда не удалась. Подменяется в тестах. */
@@ -238,6 +243,66 @@ export function createBackupsModule(options: BackupsConfig & {jobs: JobStore; ru
         cloud = null;
         if (deleted === null) return sendError(res, 500, 'SERVER', 'Облако не удалило копию. Попробуйте позже.');
         res.json({ok: true, message: `Копия ${name} перенесена в корзину Google Drive`});
+      });
+
+      /* ---------- Достать файл или папку из копии ---------- */
+
+      /** Проверяет имя и находит копию на сервере; null — ответ с ошибкой уже отправлен. */
+      const localArchive = async (name: string, res: express.Response): Promise<{archive: string; index: string} | null> => {
+        if (!options.indexDir || !options.restoreDir) {
+          sendError(res, 404, 'NOT_FOUND', 'Восстановление на этом сервере не настроено');
+          return null;
+        }
+        if (!isDeletableName(name) || !(await readLocal(options.dir)).some((file) => file.name === name)) {
+          sendError(res, 404, 'NOT_FOUND', 'Такой копии на сервере нет. Обновите список.');
+          return null;
+        }
+        return {archive: path.join(path.resolve(options.dir), name), index: indexFile(options.indexDir, name)};
+      };
+
+      /** GET /api/v1/backups/local/:name/index — прочитано ли оглавление копии */
+      router.get('/local/:name/index', requireSuperuser, async (req, res) => {
+        const found = await localArchive(String(req.params.name), res);
+        if (found) res.json(await indexInfo(found.index));
+      });
+
+      /** POST /api/v1/backups/local/:name/index — прочитать оглавление (минута-две) */
+      router.post('/local/:name/index', requireSuperuser, async (req, res) => {
+        const found = await localArchive(String(req.params.name), res);
+        if (!found) return;
+        if (await backupRunning()) return sendError(res, 409, 'BAD_REQUEST', busy);
+        const job = options.jobs.start('backupIndex', 'Открываю копию...', indexTask(found.archive, found.index));
+        if (!job) return sendError(res, 409, 'BAD_REQUEST', 'Уже выполняется другая задача. Дождитесь её завершения.');
+        res.status(202).json({jobId: job.id});
+      });
+
+      /** GET /api/v1/backups/local/:name/files?q=…&dir=… — что лежит в копии */
+      router.get('/local/:name/files', requireSuperuser, async (req, res) => {
+        const found = await localArchive(String(req.params.name), res);
+        if (!found) return;
+        if (!(await indexInfo(found.index)).indexed) return sendError(res, 409, 'BAD_REQUEST', 'Сначала прочитайте оглавление копии');
+        const text = (value: unknown) => (typeof value === 'string' ? value.slice(0, 300) : '');
+        res.json(await searchIndex(found.index, {query: text(req.query.q), dir: text(req.query.dir)}));
+      });
+
+      /** POST /api/v1/backups/local/:name/restore — достать файл или папку в отдельную папку */
+      router.post('/local/:name/restore', requireSuperuser, express.json({limit: '4kb'}), async (req, res) => {
+        const name = String(req.params.name);
+        const found = await localArchive(name, res);
+        if (!found) return;
+        const wanted = (req.body as {path?: unknown} | undefined)?.path;
+        if (typeof wanted !== 'string' || wanted === '' || wanted.length > 1000 || wanted.split('/').includes('..')) {
+          return sendError(res, 400, 'BAD_REQUEST', 'Укажите файл или папку из копии');
+        }
+        if (!(await indexInfo(found.index)).indexed) return sendError(res, 409, 'BAD_REQUEST', 'Сначала прочитайте оглавление копии');
+        // Достаём только то, что есть в оглавлении: имя для tar берётся оттуда, а не из запроса.
+        const member = await memberName(found.index, wanted);
+        if (member === null) return sendError(res, 404, 'NOT_FOUND', 'В этой копии такого нет');
+        if (await backupRunning()) return sendError(res, 409, 'BAD_REQUEST', busy);
+        const destination = path.join(options.restoreDir as string, name.replace(/\.tar\.gz$/, ''));
+        const job = options.jobs.start('restore', 'Открываю копию...', restoreTask(found.archive, member, destination));
+        if (!job) return sendError(res, 409, 'BAD_REQUEST', 'Уже выполняется другая задача. Дождитесь её завершения.');
+        res.status(202).json({jobId: job.id, destination});
       });
 
       /** GET /api/v1/backups/settings — настройки скрипта копирования */

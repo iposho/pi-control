@@ -30,6 +30,7 @@ import {
 } from '../../api/client';
 import {ConfirmAction} from '../../components/ConfirmAction';
 import {BackupsSection} from './Backups';
+import {InternetSpeed, Neighbors} from './Network';
 import {
   ErrorState,
   ScreenSkeleton,
@@ -508,46 +509,6 @@ const OpenPorts: React.FC = () => {
   );
 };
 
-/** «Устройства в сети»: кого сервер недавно видел рядом; сеть при этом не сканируется. */
-const Neighbors: React.FC = () => {
-  const query = useApiQuery('system_neighbors', api.system.getNeighbors);
-  const devices = query.data ?? [];
-  return (
-    <div className="surface-card min-w-0">
-      <h2 className="section-title text-ink">Устройства в сети</h2>
-      {!query.data ? (
-        <p className={GREY_LINE}>{query.loading ? 'Смотрим, кто рядом…' : query.error ?? 'Не удалось получить список устройств.'}</p>
-      ) : devices.length === 0 ? (
-        <p className={GREY_LINE}>Сервер пока ни с кем в сети не общался.</p>
-      ) : (
-        <table className="mt-2 w-full table-fixed text-sm">
-          <thead className="text-xs text-mute">
-            <tr>
-              <th className="py-1.5 text-left font-normal">Имя или адрес</th>
-              <th className="w-28 py-1.5 text-right font-normal">Состояние</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-rule border-t border-rule">
-            {devices.map((device) => (
-              <tr key={device.address}>
-                <td className="py-2.5 pr-2 break-words text-ink">
-                  {device.name ?? (device.isGateway ? 'роутер' : null)}
-                  <span className={`font-mono-data text-[13px] ${device.name || device.isGateway ? 'block text-mute' : ''}`}>
-                    {device.address}
-                  </span>
-                </td>
-                <td className="py-2.5 text-right align-top text-mute">
-                  {device.state === 'reachable' ? 'на связи' : 'был недавно'}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
-  );
-};
-
 const TOO_FEW_POINTS = 'Замеры только начались. График появится через несколько минут.';
 
 /** Раскладка «Графики»: сутки процессора и нагрева строчными графиками вместо общего графика. */
@@ -869,7 +830,13 @@ const SystemScreen: React.FC = () => {
     }, 2000);
   };
 
-  if (resumeJob && !resumedRef.current && pollTimerRef.current === null) {
+  // За чтением копии и извлечением следит сам блок «Достать из копии».
+  const resumable =
+    resumeJob && resumeJob.kind !== 'backupIndex' && resumeJob.kind !== 'restore'
+      ? (resumeJob as typeof resumeJob & {kind: 'reboot' | 'update' | 'clean' | 'benchmark' | 'backup'})
+      : null;
+  if (resumable && !resumedRef.current && pollTimerRef.current === null) {
+    const resumeJob = resumable;
     resumedRef.current = true;
     const title = {
       reboot: 'Перезагрузка',
@@ -1384,6 +1351,7 @@ const SystemScreen: React.FC = () => {
       <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-2">
         <OpenPorts />
         <Neighbors />
+        <InternetSpeed />
       </div>
 
       {/* Оборудование и программы */}

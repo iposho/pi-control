@@ -6,6 +6,7 @@ import {findScheduledBackup} from './backups/running.ts';
 import {createBackupsModule, readDriveFree} from './backups/index.ts';
 import {realCrontab} from './backups/schedule.ts';
 import {createBirdfeederModule} from './birdfeeder/index.ts';
+import {createBoardsModule} from './boards/index.ts';
 import {createCameraModule} from './camera/index.ts';
 import {createClimateModule} from './climate/index.ts';
 import {createSupabaseRowReader} from './climate/sensors.ts';
@@ -59,6 +60,7 @@ export function createServerModules(
     dockerModule,
     createServicesModule(config.uptimeKumaDb ? createKumaReader(config.uptimeKumaDb) : null),
     createClimateModule(readRows),
+    createBoardsModule(),
     // Видео пишется только когда есть куда: без папки данных раздел «Видео» честно скажет, что записывать некуда.
     createCameraModule({
       ...config.camera,
@@ -101,7 +103,12 @@ export function createServerModules(
             jobs,
             // Расписание (crontab) трогаем только на настоящем сервере: без папки данных некуда сохранить прежнее.
             ...(config.dataDir
-              ? {crontab: realCrontab, crontabBackupFile: path.join(config.dataDir, 'crontab.before-pi-control')}
+              ? {
+                  crontab: realCrontab,
+                  crontabBackupFile: path.join(config.dataDir, 'crontab.before-pi-control'),
+                  indexDir: path.join(config.dataDir, 'backup-index'),
+                  restoreDir: path.join(os.homedir(), 'restored'),
+                }
               : {}),
           }),
         ]

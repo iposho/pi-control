@@ -107,8 +107,9 @@ export async function readPorts(
 }
 
 /** Соседи из `ip -4 neigh show`: только настоящая сеть и только те, кто хоть раз ответил. */
-export function parseNeighbors(output: string | null): {address: string; state: NetworkNeighbor['state']}[] {
+export function parseNeighbors(output: string | null): {address: string; state: NetworkNeighbor['state']; mac: string | null}[] {
   const seen = new Map<string, NetworkNeighbor['state']>();
+  const macs = new Map<string, string>();
   for (const line of (output ?? '').split('\n')) {
     const cols = line.trim().split(/\s+/);
     const dev = cols[cols.indexOf('dev') + 1];
@@ -117,8 +118,10 @@ export function parseNeighbors(output: string | null): {address: string; state: 
     const kernelState = cols[cols.length - 1];
     const state = kernelState === 'REACHABLE' || kernelState === 'PERMANENT' ? 'reachable' : 'recent';
     if (seen.get(cols[0]) !== 'reachable') seen.set(cols[0], state);
+    const mac = cols[cols.indexOf('lladdr') + 1]?.toLowerCase();
+    if (mac && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) macs.set(cols[0], mac);
   }
-  return [...seen].map(([address, state]) => ({address, state}));
+  return [...seen].map(([address, state]) => ({address, state, mac: macs.get(address) ?? null}));
 }
 
 const addressOrder = (address: string) =>
@@ -132,7 +135,7 @@ const MAX_NEIGHBORS = 64;
  * arp-scan и nmap на 10–15 секунд, а экран должен отвечать сразу. Имена спрашиваются
  * у системы (`getent hosts`) одновременно и не дольше двух секунд каждое.
  */
-export async function readNeighbors(run: InfoRunner): Promise<NetworkNeighbor[]> {
+export async function readNeighbors(run: InfoRunner): Promise<(Omit<NetworkNeighbor, 'id' | 'label' | 'firstSeenAt' | 'isNew'> & {mac: string | null})[]> {
   const [neigh, route] = await Promise.all([
     run('ip', ['-4', 'neigh', 'show'], 5000),
     run('ip', ['route', 'show', 'default'], 5000),

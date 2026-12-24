@@ -143,6 +143,7 @@ describe('API', () => {
       {id: 'docker', title: 'Docker'},
       {id: 'services', title: 'Сервисы'},
       {id: 'climate', title: 'Климат'},
+      {id: 'boards', title: 'Датчики'},
       {id: 'camera', title: 'Камера'},
       {id: 'assistant', title: 'Помощник'},
       {id: 'media', title: 'Медиа'},

@@ -16,8 +16,8 @@ export type ThemeMode = 'dark' | 'light' | 'system';
  * tables — выводы и таблицы; text — экран как записка словами, отмена вместо вопроса;
  * charts — у каждой цифры график за сутки и полоса нормы.
  */
-export type LayoutMode = 'tables' | 'text' | 'charts';
-export const LAYOUT_MODES: LayoutMode[] = ['tables', 'text', 'charts'];
+export type LayoutMode = 'tables' | 'text' | 'charts' | 'tj';
+export const LAYOUT_MODES: LayoutMode[] = ['tables', 'text', 'charts', 'tj'];
 
 export interface NotificationSettings {
   highCpuTemp: boolean;
@@ -190,11 +190,15 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   useEffect(() => {
     const isDark = resolvedTheme === 'dark';
     document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.dataset.layout = settings.layout;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', isDark ? '#141414' : '#ffffff');
+      meta.setAttribute(
+        'content',
+        settings.layout === 'tj' ? (isDark ? '#121212' : '#f0f0f0') : isDark ? '#141414' : '#ffffff',
+      );
     }
-  }, [resolvedTheme]);
+  }, [resolvedTheme, settings.layout]);
 
   useEffect(() => {
     try {

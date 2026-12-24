@@ -423,3 +423,79 @@ select {
   background-position: right 0.85rem center;
   background-size: 1rem;
 }
+
+/*
+ * Режим «Карточки Т—Ж» (style-tj): серый холст #f0f0f0, белые скруглённые листы
+ * с радиусом 25 px, синий акцент #2e2ee5, ссылки #1414cc, кнопки со скруглением 15 px.
+ * Применяется ко всем страницам приложения через data-layout="tj" на <html>.
+ */
+html[data-layout='tj'] {
+  --paper: #f0f0f0;
+  --sheet: #ffffff;
+  --ink: #000000;
+  --mute: #6b6b6b;
+  --faint: #8c8c8c;
+  --rule: rgba(0, 0, 0, 0.08);
+  --wash: #e8e8e8;
+  --wash-2: #dedede;
+  --link: #1414cc;
+  --link-hover: #0e0e99;
+  --accent: #2e2ee5;
+  --on-accent: #ffffff;
+  --danger: #db2113;
+  --warn: #a85f00;
+  --ok: #008422;
+}
+
+html.dark[data-layout='tj'] {
+  --paper: #121212;
+  --sheet: #1e1e1e;
+  --ink: #ededed;
+  --mute: #9c9c9c;
+  --faint: #6f6f6f;
+  --rule: rgba(255, 255, 255, 0.12);
+  --wash: #2a2a2a;
+  --wash-2: #363636;
+  --link: #7d9bff;
+  --link-hover: #a1b6ff;
+  --accent: #4b5eff;
+  --on-accent: #ffffff;
+  --danger: #ff6b5e;
+  --warn: #f0a93a;
+  --ok: #5ecb7c;
+}
+
+html[data-layout='tj'] .surface-card {
+  background: var(--sheet);
+  border-top: 0;
+  border-radius: 25px;
+  padding: 20px 22px;
+}
+
+@media (min-width: 640px) {
+  html[data-layout='tj'] .surface-card {
+    padding: 26px 30px;
+  }
+}
+
+html[data-layout='tj'] .link {
+  color: var(--link);
+}
+
+html[data-layout='tj'] .btn-primary,
+html[data-layout='tj'] .btn-secondary,
+html[data-layout='tj'] .btn-danger {
+  border-radius: 15px;
+  box-shadow: none;
+}
+
+/* Режим «Текст» (style-bureau): спокойная типографика с text-wrap: pretty на всех экранах. */
+html[data-layout='text'] p,
+html[data-layout='text'] li {
+  text-wrap: pretty;
+}
+
+/* Режим «Графики» (style-lebedev): плотные табличные числа и чёткие заголовки на всех экранах. */
+html[data-layout='charts'] .figure {
+  letter-spacing: -0.025em;
+}

@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  LayoutGrid,
   LineChart,
   LogOut,
   Monitor,
@@ -77,8 +78,15 @@ const LAYOUT_OPTIONS: {
     description: 'У каждой цифры график за сутки и полоса нормы.',
     icon: LineChart,
   },
+  {
+    value: 'tj',
+    label: 'Карточки Т—Ж',
+    word: 'карточки Т—Ж',
+    description: 'Серый холст, белые скруглённые листы и синий акцент.',
+    icon: LayoutGrid,
+  },
 ];
-const LAYOUT_NOTE = 'Меняются главная, климат, система, Docker и этот экран. Данные те же.';
+const LAYOUT_NOTE = 'Все экраны подстраиваются под выбранный вид. Данные те же.';
 
 /** Слова для предложения «Оформление как в системе». */
 const THEME_WORDS: Record<ThemeMode, string> = {
@@ -480,7 +488,7 @@ export const SettingsScreen: React.FC = () => {
             Вид экранов
           </h2>
 
-          <div className="mt-4 grid grid-cols-3 gap-2">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {LAYOUT_OPTIONS.map((opt) => {
               const Icon = opt.icon;
               const active = settings.layout === opt.value;

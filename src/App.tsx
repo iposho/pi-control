@@ -93,7 +93,7 @@ const AppShell: React.FC = () => {
         active ? 'text-ink' : 'text-mute'
       }`}
     >
-      {active && <span aria-hidden="true" className="absolute inset-x-3 -top-px h-[3px] bg-accent" />}
+      {active && <span aria-hidden="true" className="absolute inset-x-3 bottom-0 h-[3px] bg-accent" />}
       <Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.2 : 1.6} />
       <span
         className={`max-w-full truncate text-[11px] leading-none ${active ? 'font-bold' : ''}`}

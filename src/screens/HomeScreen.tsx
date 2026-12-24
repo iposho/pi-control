@@ -225,7 +225,7 @@ const WeatherRow: React.FC<{weather: Weather | null}> = ({weather}) => {
     <button
       type="button"
       onClick={() => navigateTo('daily')}
-      className="flex w-full max-w-2xl items-end justify-between gap-4 border-t border-ink pt-3 text-left"
+      className="surface-card flex w-full max-w-2xl items-end justify-between gap-4 pt-3 text-left"
     >
       <span className="figure text-[3.25rem] text-ink">{degrees(weather.current.temperature)}</span>
       <span className="text-right text-sm text-mute">
@@ -245,7 +245,8 @@ const HomeTables: React.FC<{data: HomeData}> = ({data}) => {
       <Alerts items={data.attention} />
       <WeatherRow weather={data.weather} />
       {data.sensors.length > 0 && (
-        <table className="w-full max-w-2xl border-t border-ink text-base">
+        <div className="surface-card max-w-2xl">
+        <table className="w-full text-base">
           <tbody>
             {data.sensors.map((sensor) => (
               <tr key={sensor.id} className="cursor-pointer border-b border-rule" onClick={() => navigateTo('climate')}>
@@ -281,6 +282,7 @@ const HomeTables: React.FC<{data: HomeData}> = ({data}) => {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       <ServerSentence status={data.status} data={data} />
       <Rest tiles={data.tiles} skip={['docker', 'services']} />
@@ -370,7 +372,7 @@ const HomeText: React.FC<{data: HomeData}> = ({data}) => {
         </h2>
       </div>
 
-      <div className="max-w-2xl space-y-3 text-[1.0625rem] leading-relaxed">
+      <div className="max-w-2xl space-y-3 text-[1.0625rem] leading-relaxed" style={{textWrap: 'pretty'}}>
         {sensors.length > 0 && (
           <p>
             {sensors.map((sensor) => (
@@ -426,7 +428,7 @@ const HomeText: React.FC<{data: HomeData}> = ({data}) => {
       <button
         type="button"
         onClick={() => navigateTo('assistant')}
-        className="block min-h-[52px] w-full max-w-2xl bg-accent px-4 text-base text-on-accent"
+        className="block min-h-[52px] w-full max-w-2xl bg-accent px-4 text-base font-bold text-on-accent"
       >
         Спросить помощника
       </button>

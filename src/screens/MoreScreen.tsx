@@ -157,7 +157,7 @@ export const MoreScreen: React.FC<{overflowModules: AppModule[]}> = ({overflowMo
   return (
     <div className="space-y-8">
       {overflowModules.length > 0 && (
-        <ul>
+        <ul className="surface-card">
           {overflowModules.map((mod) => (
             <ModuleRow key={mod.id} mod={mod} onClick={() => navigateTo(mod.id)} />
           ))}

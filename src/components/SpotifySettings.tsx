@@ -145,7 +145,7 @@ export const SpotifySettings: React.FC = () => {
             <button
               type="submit"
               disabled={busy || clientId.trim() === '' || clientSecret.trim() === ''}
-              className={`${buttonClass} bg-accent text-on-accent `}
+              className={`${buttonClass} bg-accent text-on-accent disabled:bg-wash disabled:text-faint disabled:shadow-none`}
             >
               {busy ? 'Проверяю…' : 'Проверить и сохранить'}
             </button>

@@ -297,7 +297,7 @@ export const AssistantSettings: React.FC = () => {
                 value={settings.model}
                 disabled={busy}
                 onChange={(event) => void run(() => api.assistant.saveSettings({model: event.target.value}))}
-                className={field}
+                className={`${field} appearance-none`}
               >
                 {settings.providers.map((provider) => (
                   <optgroup key={provider.id} label={provider.configured ? provider.title : `${provider.title} — нет ключа`}>
@@ -320,7 +320,7 @@ export const AssistantSettings: React.FC = () => {
                 onChange={(event) =>
                   void run(() => api.assistant.saveSettings({effort: event.target.value as AssistantEffort}))
                 }
-                className={field}
+                className={`${field} appearance-none`}
               >
                 {(models?.efforts ?? []).map((effort) => (
                   <option key={effort} value={effort}>

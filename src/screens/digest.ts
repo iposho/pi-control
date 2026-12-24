@@ -15,6 +15,8 @@ import type {
   Weather,
 } from '../api/client';
 import {degrees, num} from '../utils/format.ts';
+import {secondTvLine, tvLine, xboxLine} from '../modules/devices/media.ts';
+import {summarizeContainers} from './containers.ts';
 
 type Level = 'danger' | 'warn' | null;
 
@@ -43,9 +45,9 @@ const NBSP = '\u00a0';
 const rate = (value: number) => num(value, value < 20 ? 2 : 0);
 
 export function xboxSummary(tv: TvStatus | null): string {
-  if (!tv || !tv.reachable || !tv.xbox) return 'неизвестно';
-  if (tv.xbox.connected) return 'подключён';
-  return tv.xbox.present ? 'виден, не подключён' : 'не виден';
+  const line = xboxLine(tv);
+  const value = line.value.charAt(0).toLowerCase() + line.value.slice(1);
+  return line.note && line.note !== 'со слов телевизора' ? `${value}, ${line.note}` : value;
 }
 
 const level = (value: number, warn: number, danger: number): Level =>
@@ -115,13 +117,14 @@ export function buildTiles(data: TilesData): Tile[] {
   }
 
   if (containers && containers.length > 0) {
-    const running = containers.filter((container) => container.status === 'running').length;
+    const summary = summarizeContainers(containers);
+    const expected = summary.total - summary.finished;
     tiles.push({
       id: 'docker',
       label: 'Docker',
-      value: `${running} из ${containers.length}`,
-      note: running === containers.length ? 'работают все' : `не работают: ${containers.length - running}`,
-      level: running === containers.length ? null : 'danger',
+      value: `${summary.running} из ${expected}`,
+      note: summary.text.replace(/^работают (все \d+|\d+( из \d+)?)(, )?/, '') || 'работают все',
+      level: summary.level,
       route: 'docker',
     });
   } else {
@@ -144,18 +147,12 @@ export function buildTiles(data: TilesData): Tile[] {
   tiles.push({
     id: 'tv',
     label: 'Телевизор',
-    value: !tv ? '—' : !tv.reachable ? 'Не отвечает' : tv.on ? 'Включён' : 'Выключен',
-    note: tv?.reachable && tv.on && tv.volume ? (tv.volume.muted ? 'без звука' : `звук ${tv.volume.level} из ${tv.volume.max}`) : undefined,
+    ...tvLine(tv),
     route: 'devices',
   });
-  const xbox = xboxSummary(tv);
-  tiles.push({
-    id: 'xbox',
-    label: 'Xbox',
-    value: xbox.charAt(0).toUpperCase() + xbox.slice(1),
-    note: 'со слов телевизора',
-    route: 'devices',
-  });
+  const secondTv = secondTvLine(tv);
+  if (secondTv) tiles.push({id: 'tv2', label: tv?.media?.secondTv?.name ?? 'Второй телевизор', ...secondTv, route: 'devices'});
+  tiles.push({id: 'xbox', label: 'Xbox', ...xboxLine(tv), route: 'devices'});
   if (phone?.configured) {
     tiles.push({
       id: 'phone',

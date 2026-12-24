@@ -116,3 +116,25 @@ curl -b cookies.txt -X POST -H 'x-pi-control: 1' http://127.0.0.1:5060/api/v1/sy
 ## Долгие действия
 
 `POST /system/reboot`, `/system/update`, `/system/clean-disk`, `/system/benchmark` и `/backups/run` возвращают номер задачи. `/system/clean-disk` принимает `{"mode": "quick" | "docker" | "deep"}`; что удаляет каждый вариант, описано в [эксплуатации](operations.md#очистка-диска). Ход и итог читаются по `GET /jobs/:id`. Пока одна задача идёт, вторая не запустится: сервер ответит 409.
+
+## Внешний API
+
+Адреса для сайта и других программ. Живут в корне сайта, вход в приложение не нужен. Ключ передаётся паролем Basic-авторизации (логин любой) или заголовком `X-Api-Key`; он создаётся при первом запуске и хранится в `data/external-api.json`. Только чтение.
+
+Каждая группа включается и выключается в настройках, в блоке «Внешний API». Выключенная группа отвечает `404`, как несуществующий адрес.
+
+| Группа | Адрес | Ответ |
+|---|---|---|
+| Климат | `GET /api/temperature`, `GET /api/weather` | В том же виде, что отдавал Telegram-бот; готовый ответ хранится 30 секунд |
+| Телевизор | `GET /api/tv` | Как `GET /api/v1/devices/tv` |
+| Камера | `GET /api/camera/status` | Как `GET /api/v1/camera/state` |
+| Нагрузка | `GET /api/performance/status`, `GET /api/performance/chart` | Как `GET /api/v1/system/status` и `/history` |
+| Телефон (выключен) | `GET /api/phone/status`, `GET /api/phone/info` | Как `GET /api/v1/devices/phone` |
+| — | `GET /ping` | `pong`, ключ не нужен |
+
+Управление — за входом: `GET /api/v1/external` (группы и что включено), `PUT /api/v1/external` (`{"enabled": {"phone": true}}`), `GET /api/v1/external/key` и `POST /api/v1/external/key` (показать и заменить ключ) — последние три только для суперпользователя.
+
+## Уведомления: прочитано и удаление
+
+`GET /api/v1/notifications/history` отдаёт записи с `id` и `read`. `POST /api/v1/notifications/history/read` и `POST /api/v1/notifications/history/delete` принимают `{"ids": [...]}`; без `ids` действуют на все записи.
+

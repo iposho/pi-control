@@ -5,6 +5,10 @@
 
 import os from 'node:os';
 import path from 'node:path';
+import {readHomeAssistantConfig} from './modules/devices/homeassistant.ts';
+import type {HomeAssistantConfig} from './modules/devices/homeassistant.ts';
+import {readTelegramTarget} from './modules/notifications/telegram.ts';
+import type {TelegramTarget} from './modules/notifications/telegram.ts';
 
 export type Role = 'superuser' | 'admin';
 
@@ -32,6 +36,10 @@ export interface ServerConfig {
   backups: {dir: string; command: string; remote: string; quotaRemote: string; /** Файл настроек, который читает скрипт копирования. */ settingsFile: string};
   /** Программа для скачивания видео. */
   ytDlpCommand: string;
+  /** Куда писать администратору в Telegram о запуске и остановке; null — слать пушем. */
+  telegram: TelegramTarget | null;
+  /** Home Assistant: оттуда берётся состояние телевизоров и Xbox; null — не подключён. */
+  homeAssistant: HomeAssistantConfig | null;
   /** Файл базы Uptime Kuma (kuma.db); null — раздел «Сервисы» пуст. */
   uptimeKumaDb: string | null;
   camera: {
@@ -164,6 +172,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
       settingsFile: path.resolve(env.BACKUP_SETTINGS_FILE?.trim() || path.join(env.DATA_DIR?.trim() || 'data', 'backup-settings.env')),
     },
     ytDlpCommand: env.YTDLP_PATH?.trim() || 'yt-dlp',
+    telegram: readTelegramTarget(env),
+    homeAssistant: readHomeAssistantConfig(env),
     uptimeKumaDb: env.UPTIME_KUMA_DB?.trim() || null,
     camera: {
       snapshotsDir:

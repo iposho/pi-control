@@ -1,5 +1,6 @@
 import type {ClimateSensor, DockerContainer, ServiceMonitor, SystemStatus} from '../api/client';
 import {NORMS} from '../utils/norms.ts';
+import {containerVerdict, summarizeContainers} from './containers.ts';
 
 /** То, что на сервере или дома сейчас не в порядке. */
 export interface AttentionItem {
@@ -82,13 +83,18 @@ export function collectAttention(data: {
     );
   }
 
+  // Один прилёгший контейнер из многих — предупреждение; авария — когда упала заметная часть или Docker назвал его сломанным.
+  const overall = summarizeContainers(containers ?? []).level;
   for (const container of containers ?? []) {
+    const verdict = containerVerdict(container);
+    // Разовая задача, которая отработала без ошибки, внимания не требует.
+    if (verdict === 'finished') continue;
     const trouble = CONTAINER_TROUBLE[container.status];
     if (trouble) {
       items.push({
         id: `container-${container.id}`,
         route: 'docker',
-        level: trouble.level,
+        level: verdict === 'broken' ? 'danger' : verdict === 'failed' ? (overall ?? 'warn') : trouble.level,
         text: `Контейнер ${container.name} ${trouble.text}`,
         short: `контейнер ${container.name} ${trouble.text}`,
       });

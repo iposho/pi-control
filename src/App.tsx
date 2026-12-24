@@ -1,5 +1,7 @@
 import React from 'react';
 import {Logo} from './components/Logo';
+import {HelpScreen} from './screens/HelpScreen';
+import {NotificationBell} from './components/NotificationBell';
 import {RunningTasks} from './components/RunningTasks';
 import {ThemeToggle} from './components/ThemeToggle';
 import {LayoutGrid, MoreHorizontal, Settings, WifiOff} from 'lucide-react';
@@ -32,6 +34,8 @@ const AppShell: React.FC = () => {
       ? 'Pi Control'
       : currentRoute === 'log'
         ? 'Журнал'
+        : currentRoute === 'help'
+          ? 'Справка'
         : currentRoute === 'settings'
           ? 'Настройки'
           : currentRoute === 'more'
@@ -41,17 +45,20 @@ const AppShell: React.FC = () => {
   const isMoreActive =
     currentRoute === 'more' ||
     currentRoute === 'log' ||
+    currentRoute === 'help' ||
     currentRoute === 'settings' ||
     overflowIds.has(currentRoute);
 
   const showMobileBack =
     currentRoute === 'log' ||
+    currentRoute === 'help' ||
     currentRoute === 'settings' ||
     overflowIds.has(currentRoute);
 
   const renderContent = () => {
     if (currentRoute === 'home') return <HomeScreen />;
     if (currentRoute === 'log') return <LogScreen />;
+    if (currentRoute === 'help') return <HelpScreen />;
     if (currentRoute === 'settings') return <SettingsScreen />;
     if (currentRoute === 'more') {
       return <MoreScreen overflowModules={overflowModules} />;
@@ -140,6 +147,7 @@ const AppShell: React.FC = () => {
               <div className="mt-4">
                 {sideLink('log', 'Журнал', actionLog.length > 0 ? actionLog.length : undefined)}
                 {sideLink('settings', 'Настройки')}
+                {sideLink('help', 'Справка')}
               </div>
             </nav>
           </div>
@@ -166,20 +174,29 @@ const AppShell: React.FC = () => {
             )}
             <div className="flex items-start justify-between gap-3">
               <h1 className="screen-title flex items-center gap-3 text-ink">
-                {/* На широком экране знак уже стоит в меню слева. */}
-                {currentRoute === 'home' && <Logo className="h-9 w-auto lg:hidden" />}
-                {screenTitle}
+                {/* На телефоне главную открывает один знак, без названия; на широком экране знак стоит в меню слева. */}
+                {currentRoute === 'home' ? (
+                  <>
+                    <Logo className="h-9 w-auto lg:hidden" />
+                    <span className="sr-only lg:not-sr-only">{screenTitle}</span>
+                  </>
+                ) : (
+                  screenTitle
+                )}
               </h1>
-              {currentRoute === 'home' && modules.length <= 4 && (
-                <button
-                  type="button"
-                  onClick={() => navigateTo('more')}
-                  aria-label="Журнал и настройки"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center text-ink lg:hidden"
-                >
-                  <Settings className="h-5 w-5" />
-                </button>
-              )}
+              <div className="flex shrink-0 items-center">
+                <NotificationBell />
+                {currentRoute === 'home' && modules.length <= 4 && (
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('more')}
+                    aria-label="Журнал и настройки"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center text-ink lg:hidden"
+                  >
+                    <Settings className="h-5 w-5" />
+                  </button>
+                )}
+              </div>
             </div>
           </header>
 

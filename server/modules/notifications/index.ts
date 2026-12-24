@@ -7,6 +7,7 @@ import type {PushSender} from './push.ts';
 import {evaluate} from './rules.ts';
 import type {PushEvent, Snapshot} from './rules.ts';
 import type {PushStore} from './store.ts';
+import type {TelegramSender} from './telegram.ts';
 
 export interface NotificationsOptions {
   store: PushStore;
@@ -22,6 +23,8 @@ export interface NotificationsOptions {
     uptimeSeconds: () => number;
     /** Через сколько после запуска слать сообщение. */
     delayMs?: number;
+    /** Если задано, о запуске и остановке пишем администратору в Telegram, а не пушем. */
+    telegram?: TelegramSender;
   };
 }
 
@@ -93,19 +96,25 @@ export async function runCheck(
 }
 
 export function createNotificationsModule(options: NotificationsOptions): ServerModule {
-  const lifecycleOn = () => Boolean(options.publicKey && options.lifecycle);
+  const lifecycleOn = () => Boolean(options.lifecycle && (options.lifecycle.telegram || options.publicKey));
+  /** Запуск и остановка — служебные события: при подключённом Telegram идут туда и телефон не будят. */
+  const announce = async (event: PushEvent) => {
+    const telegram = options.lifecycle?.telegram;
+    if (telegram) await telegram(`${event.title}\n${event.body}`);
+    else await deliverEvent(options.store, options.send, event);
+  };
   return {
     id: 'notifications',
     title: 'Уведомления',
     internal: true,
     async onShutdown() {
       if (!lifecycleOn()) return;
-      await deliverEvent(options.store, options.send, {
+      await announce({
         kind: 'serverLifecycle',
         title: 'Pi Control останавливается',
         body: 'Сервер получил команду на остановку или перезапуск.',
         tag: 'server-lifecycle',
-      });
+      }).catch((error: unknown) => console.error('[notifications] сообщение об остановке не отправлено:', error));
     },
     createMachineRouter() {
       const router = Router();
@@ -144,7 +153,7 @@ export function createNotificationsModule(options: NotificationsOptions): Server
       if (lifecycleOn() && options.lifecycle) {
         const {uptimeSeconds, delayMs = 8_000} = options.lifecycle;
         setTimeout(() => {
-          deliverEvent(store, send, startupEvent(uptimeSeconds())).catch((error: unknown) =>
+          announce(startupEvent(uptimeSeconds())).catch((error: unknown) =>
             console.error('[notifications] сообщение о запуске не отправлено:', error)
           );
         }, delayMs).unref();
@@ -158,6 +167,32 @@ export function createNotificationsModule(options: NotificationsOptions): Server
       /** GET /api/v1/notifications/history — что сервер сообщал, новые сверху */
       router.get('/history', (_req, res) => {
         res.json(store.history());
+      });
+
+      const readIds = (body: unknown): string[] | undefined | null => {
+        const ids = (body as {ids?: unknown} | undefined)?.ids;
+        if (ids === undefined) return undefined;
+        return Array.isArray(ids) && ids.length <= 500 && ids.every((id) => typeof id === 'string') ? ids : null;
+      };
+
+      /** POST /api/v1/notifications/history/read — отметить прочитанными: {ids: [...]}, без ids — все */
+      router.post('/history/read', (req, res) => {
+        const ids = readIds(req.body);
+        if (ids === null) {
+          sendError(res, 400, 'BAD_REQUEST', 'ids — список номеров уведомлений');
+          return;
+        }
+        res.json({changed: store.markRead(ids)});
+      });
+
+      /** POST /api/v1/notifications/history/delete — удалить: {ids: [...]}, без ids — очистить всё */
+      router.post('/history/delete', (req, res) => {
+        const ids = readIds(req.body);
+        if (ids === null) {
+          sendError(res, 400, 'BAD_REQUEST', 'ids — список номеров уведомлений');
+          return;
+        }
+        res.json({removed: store.forget(ids)});
       });
 
       /** POST /api/v1/notifications/subscribe — включить на устройстве или обновить выбор событий */

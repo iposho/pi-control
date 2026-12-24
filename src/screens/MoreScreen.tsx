@@ -175,6 +175,11 @@ export const MoreScreen: React.FC<{overflowModules: AppModule[]}> = ({overflowMo
           note="Тема, обновление данных, уведомления"
           onClick={() => navigateTo('settings')}
         />
+        <Row
+          title="Справка"
+          note="Что умеет каждый раздел и где что настраивается"
+          onClick={() => navigateTo('help')}
+        />
       </ul>
 
       {/* На телефоне бокового меню нет — переключатель темы живёт здесь. */}

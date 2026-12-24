@@ -105,7 +105,7 @@ const AssistantWidget: React.FC = () => {
       <p className="mt-0.5 text-3xl font-bold tabular-nums text-ink">
         {usd(month.costUsd)}
       </p>
-      {usage.remainingUsd !== null && (
+      {usage.creditApplies && usage.remainingUsd !== null && (
         <>
           <div className="mt-3 h-1.5 overflow-hidden bg-wash-2">
             <div
@@ -438,14 +438,18 @@ const AssistantScreen: React.FC = () => {
   const providerTitle = models?.providers.find((provider) => provider.id === currentProvider)?.title;
   const anyProvider = models?.providers.some((provider) => provider.configured) ?? false;
   const modelName = currentModel?.title ?? 'выбранной модели';
-  const usageLine = usage
-    ? usageSentence({
+  const currentSpend = usage?.providers.find((provider) => provider.id === currentProvider);
+  // Кредит — только про Anthropic: при модели другого провайдера показываем его собственный расход.
+  const usageLine = !usage
+    ? null
+    : currentProvider && currentProvider !== 'anthropic' && currentSpend
+      ? `В этом месяце у ${currentSpend.title} потрачено ${usd(currentSpend.monthCostUsd)}`
+      : usageSentence({
         anthropicCostUsd: usage.providers.find((provider) => provider.id === 'anthropic')?.monthCostUsd ?? 0,
         remainingUsd: usage.remainingUsd,
         creditUsd: usage.creditUsd,
         others: usage.providers.filter((provider) => provider.id !== 'anthropic' && provider.monthCostUsd > 0),
-      })
-    : null;
+      });
 
   const putExample = (question: string) => {
     setText(question);
@@ -616,7 +620,7 @@ const AssistantScreen: React.FC = () => {
               Расход: сегодня {usd(usage.today.costUsd)}, в этом месяце {usd(usage.month.costUsd)},{' '}
               {count(usage.month.requests)}{'\u00a0'}
               {plural(usage.month.requests, 'обращение', 'обращения', 'обращений')}
-              {usage.remainingUsd !== null && `, остаток кредита Anthropic ${usd(usage.remainingUsd)}`}. Подробности — в настройках, в разделе «Помощник».
+              {usage.creditApplies && usage.remainingUsd !== null && `, остаток кредита Anthropic ${usd(usage.remainingUsd)}`}. Подробности — в настройках, в разделе «Помощник».
             </p>
           )}
           {models && (

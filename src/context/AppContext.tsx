@@ -321,7 +321,18 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       window.scrollTo({top: 0});
     };
     window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    // Нажатие на push при открытом приложении: service worker просит перейти по адресу уведомления.
+    const onWorkerMessage = (event: MessageEvent) => {
+      const message = event.data as {type?: string; url?: string} | null;
+      if (message?.type !== 'open-url' || typeof message.url !== 'string') return;
+      const target = new URL(message.url, window.location.origin);
+      if (target.origin === window.location.origin && target.hash) window.location.hash = target.hash;
+    };
+    navigator.serviceWorker?.addEventListener('message', onWorkerMessage);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+      navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
+    };
   }, []);
 
   const navigateTo = useCallback((route: string) => {

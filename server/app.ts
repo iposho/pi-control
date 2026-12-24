@@ -66,8 +66,11 @@ export function createApp(options: AppOptions): Express {
     );
   });
 
+  const routers = new Map<string, express.Router>();
   for (const module of options.modules) {
-    api.use(`/${module.id}`, module.createRouter());
+    const router = module.createRouter();
+    routers.set(module.id, router);
+    api.use(`/${module.id}`, router);
   }
 
   api.use((_req, res) => {
@@ -75,6 +78,22 @@ export function createApp(options: AppOptions): Express {
   });
 
   app.use('/api/v1', api);
+
+  // Адреса для внешних программ: вход не нужен, модуль сам проверяет свой ключ.
+  // Запрос передаётся в адрес другого модуля от имени читателя без права что-либо менять.
+  const forward = (moduleId: string, target: string): express.RequestHandler => (req, res, next) => {
+    const router = routers.get(moduleId);
+    if (!router || req.method !== 'GET') {
+      sendError(res, 404, 'NOT_FOUND', 'Такого адреса в API нет');
+      return;
+    }
+    res.locals.user = {id: 'external-api', email: '', role: 'admin'};
+    req.url = target;
+    router(req, res, next);
+  };
+  for (const module of options.modules) {
+    if (module.createPublicRouter) app.use(module.createPublicRouter({forward}));
+  }
   app.use('/api', (_req, res) => {
     sendError(res, 404, 'NOT_FOUND', 'Такого адреса в API нет');
   });

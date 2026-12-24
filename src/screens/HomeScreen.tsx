@@ -6,9 +6,12 @@ import {useApp} from '../context/AppContext';
 import {useApiQuery} from '../hooks/useApiQuery';
 import {degrees, durationWords, num, plural, withUnit} from '../utils/format';
 import {NORMS, outOfNorm, type Norm} from '../utils/norms';
-import {markReleasesSeen, unseenReleases, type Release} from '../version';
+import {CHANGELOG_ROUTE, markReleasesSeen, unseenReleases, type Release} from '../version';
+import {notifyNotificationsChanged} from '../components/NotificationBell';
 import {collectAttention, DRY_HUMIDITY, ROOM_WHERE, type AttentionItem} from './attention';
 import {buildTiles, weatherLine, type Tile} from './digest';
+import {summarizeContainers} from './containers';
+import {Reading} from '../components/Reading';
 
 /** Строка «что нового»: появляется один раз после обновления. Мелко и внизу — это не новость дня. */
 const WhatsNew: React.FC = () => {
@@ -19,6 +22,7 @@ const WhatsNew: React.FC = () => {
   const dismiss = () => {
     markReleasesSeen();
     setRelease(null);
+    notifyNotificationsChanged();
   };
 
   return (
@@ -28,7 +32,7 @@ const WhatsNew: React.FC = () => {
         type="button"
         onClick={() => {
           dismiss();
-          navigateTo('settings');
+          navigateTo(CHANGELOG_ROUTE);
         }}
         className="link min-h-[32px]"
       >
@@ -44,6 +48,8 @@ const WhatsNew: React.FC = () => {
 
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const BAD = 'font-bold text-danger';
+/** Стоит глянуть, но не авария. */
+const WARN = 'font-bold text-warn';
 const NBSP = '\u00a0';
 /** «Не отвечает» → «не отвечает», но «5,6 Вт» и «Xbox» не трогаем. */
 const lowerFirst = (text: string) => (/^[А-ЯЁ][а-яё]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
@@ -140,7 +146,7 @@ const ServerSentence: React.FC<{status: SystemStatus | null; data: HomeData; sho
     : [];
   const shown = (short ? parts.slice(2) : parts).filter((part) => part.value !== null);
   const {containers, services} = data;
-  const running = containers?.filter((container) => container.status === 'running').length ?? 0;
+  const docker = summarizeContainers(containers ?? []);
   const watched = services?.configured ? services.monitors.filter((monitor) => monitor.status !== 'paused') : [];
   const down = watched.filter((monitor) => monitor.status === 'down');
 
@@ -157,9 +163,11 @@ const ServerSentence: React.FC<{status: SystemStatus | null; data: HomeData; sho
       {shown.map((part, index) => (
         <React.Fragment key={part.label}>
           {index === 0 ? cap(part.label) : part.label}{' '}
-          <span className={outOfNorm(part.value, part.norm) ? BAD : index === 0 && !short ? 'font-bold' : ''}>
-            {part.unit === '°' ? degrees(part.value as number) : withUnit(part.value as number, part.unit)}
-          </span>
+          <Reading
+            text={part.unit === '°' ? degrees(part.value as number) : withUnit(part.value as number, part.unit)}
+            bad={outOfNorm(part.value, part.norm)}
+            className={!outOfNorm(part.value, part.norm) && index === 0 && !short ? 'font-bold' : undefined}
+          />
           {index < shown.length - 1 ? ', ' : '. '}
         </React.Fragment>
       ))}
@@ -168,12 +176,10 @@ const ServerSentence: React.FC<{status: SystemStatus | null; data: HomeData; sho
           <button type="button" className="link" onClick={() => navigateTo('docker')}>
             Контейнеры
           </button>{' '}
-          {running === containers.length ? (
-            `работают все ${containers.length}`
+          {docker.level === null ? (
+            docker.text
           ) : (
-            <span className={BAD}>
-              работают {running} из {containers.length}
-            </span>
+            <span className={docker.level === 'danger' ? BAD : WARN}>{docker.text}</span>
           )}
           {watched.length > 0 ? ', ' : '.'}
         </>
@@ -206,7 +212,7 @@ const Rest: React.FC<{tiles: Tile[]; skip?: string[]}> = ({tiles, skip = []}) =>
             >
               <span className="shrink-0 text-base text-mute">{tile.label}</span>
               <span className="min-w-0 text-right">
-                <span className={`block text-base tabular-nums ${tile.level === 'danger' ? BAD : 'text-ink'}`}>
+                <span className={`block text-base tabular-nums ${tile.level === 'danger' ? BAD : tile.level === 'warn' ? WARN : 'text-ink'}`}>
                   {tile.lines ? tile.lines.join(' · ') : tile.value}
                 </span>
                 {tile.note && <span className="block truncate text-xs text-mute">{tile.note}</span>}
@@ -260,21 +266,19 @@ const HomeTables: React.FC<{data: HomeData}> = ({data}) => {
                   {sensor.humidity !== null && (
                     <>
                       {' · '}
-                      <span className={sensor.id !== 'balcony' && sensor.humidity < DRY_HUMIDITY ? BAD : ''}>
-                        {withUnit(sensor.humidity, '%')}
-                      </span>
+                      <Reading text={withUnit(sensor.humidity, '%')} bad={sensor.id !== 'balcony' && sensor.humidity < DRY_HUMIDITY} />
                     </>
                   )}
                   {sensor.co2 !== null && (
                     <>
                       {' · '}
-                      <span className={outOfNorm(sensor.co2, NORMS.co2) ? BAD : ''}>{withUnit(sensor.co2, 'ppm')}</span>
+                      <Reading text={withUnit(sensor.co2, 'ppm')} bad={outOfNorm(sensor.co2, NORMS.co2)} />
                     </>
                   )}
                   {outOfNorm(sensor.pm25, NORMS.pm25) && (
                     <>
                       {' · '}
-                      <span className={BAD}>PM2.5 {num(sensor.pm25 as number)}</span>
+                      PM2.5 <span className={BAD}>{num(sensor.pm25 as number)}</span>
                     </>
                   )}
                 </td>
@@ -301,7 +305,7 @@ function roomSentence(sensor: ClimateSensor): React.ReactNode {
     const dry = sensor.humidity < DRY_HUMIDITY;
     bits.push(
       <>
-        влажность <span className={dry ? BAD : ''}>{withUnit(sensor.humidity, '%')}</span>
+        влажность <Reading text={withUnit(sensor.humidity, '%')} bad={dry} />
         {dry ? ' — мало' : ''}
       </>
     );
@@ -309,14 +313,14 @@ function roomSentence(sensor: ClimateSensor): React.ReactNode {
   if (outOfNorm(sensor.co2, NORMS.co2)) {
     bits.push(
       <>
-        CO₂ <span className={BAD}>{withUnit(sensor.co2 as number, 'ppm')}</span> — пора проветрить
+        CO₂ <Reading text={withUnit(sensor.co2 as number, 'ppm')} bad /> — пора проветрить
       </>
     );
   }
   if (outOfNorm(sensor.pm25, NORMS.pm25)) {
     bits.push(
       <>
-        пыль <span className={BAD}>PM2.5 {num(sensor.pm25 as number)}</span>
+        пыль PM2.5 <span className={BAD}>{num(sensor.pm25 as number)}</span>
         {indoor ? '' : ', окно лучше не открывать'}
       </>
     );
@@ -574,9 +578,12 @@ const HomeCharts: React.FC<{data: HomeData}> = ({data}) => {
             <button key={cell.id} type="button" onClick={() => navigateTo(cell.route)} className="min-w-0 text-left">
               <span className="block truncate text-xs text-mute">{cell.label}</span>
               <span className="mt-0.5 grid grid-cols-[auto_1fr] items-end gap-2">
-                <span className={`text-[1.4rem] leading-tight font-bold tracking-tight whitespace-nowrap ${cell.bad ? 'text-danger' : 'text-ink'}`}>
-                  {cell.value}
-                </span>
+                <Reading
+                  text={cell.value}
+                  bad={cell.bad}
+                  badClass="text-danger"
+                  className="text-[1.4rem] leading-tight font-bold tracking-tight whitespace-nowrap text-ink"
+                />
                 <Sparkline values={cell.values} norm={cell.norm} label={`${cell.label} за сутки, сейчас ${cell.value}`} />
               </span>
             </button>

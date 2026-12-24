@@ -43,6 +43,7 @@ import {degrees, durationWords, formatBytes, formatWhen, num, plural, withUnit} 
 import {NORMS, outOfNorm} from '../../utils/norms';
 import type {AppModule} from '../../types/module';
 import {chartColors} from '../../utils/chart';
+import {Reading} from '../../components/Reading';
 
 /** Docker отдаёт размеры по-английски («14.52GB»); на экране — запятая, пробел и русская единица. */
 const DOCKER_UNITS: Record<string, string> = {B: 'Б', kB: 'КБ', KB: 'КБ', MB: 'МБ', GB: 'ГБ', TB: 'ТБ'};
@@ -314,8 +315,8 @@ const MetricRow: React.FC<{metric: Metric; bullet?: boolean}> = ({metric, bullet
     <div className="flex items-baseline justify-between gap-4 text-base">
       <span className="text-mute">{metric.label}</span>
       {metric.main !== null ? (
-        <span className={`whitespace-nowrap tabular-nums ${metric.bad ? 'text-danger' : 'text-ink'}`}>
-          <span className="font-bold">{metric.main}</span>
+        <span className="whitespace-nowrap tabular-nums text-ink">
+          <span className={`font-bold ${metric.bad ? 'text-danger' : ''}`}>{metric.main}</span>
           {metric.rest}
         </span>
       ) : (
@@ -604,8 +605,8 @@ const DaySparklines: React.FC = () => {
                   />
                   <div className="mt-1.5 flex items-baseline justify-between gap-4 text-xs text-mute tabular-nums">
                     <span>минимум {block.format(Math.min(...measured))}</span>
-                    <span className={outOfNorm(now, block.norm) ? 'font-bold text-danger' : ''}>
-                      сейчас {block.format(now)}
+                    <span>
+                      сейчас <Reading text={block.format(now)} bad={outOfNorm(now, block.norm)} />
                     </span>
                   </div>
                 </>
@@ -970,8 +971,8 @@ const SystemScreen: React.FC = () => {
             <p className="text-sm text-mute">Процессор</p>
             {cpuMetric.main !== null ? (
               <>
-                <p className={`figure mt-2 ${cpuMetric.bad ? 'text-danger' : 'text-ink'}`}>
-                  {cpuMetric.main}
+                <p className="figure mt-2 text-ink">
+                  <span className={cpuMetric.bad ? 'text-danger' : undefined}>{cpuMetric.main}</span>
                   <span className="figure-unit">%</span>
                 </p>
                 {cpuMetric.bad && <p className="mt-1 text-sm font-bold text-danger">высокая нагрузка</p>}

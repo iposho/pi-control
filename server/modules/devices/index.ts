@@ -7,6 +7,7 @@ import type {DevicesSettings, PhoneStatus, TvStatus} from '../../../src/api/clie
 import {getUser, requireSuperuser} from '../../auth.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
+import type {MediaReader} from './homeassistant.ts';
 
 const TV_PORT = 8765;
 
@@ -68,7 +69,22 @@ export function toTvStatus(raw: unknown, address: string, now: Date): TvStatus {
     wifiRssi: num(obj(data.network)?.rssi),
     uptimeSeconds: num(data.uptime_s),
     checkedAt: now.toISOString(),
+    source: 'launcher',
+    media: null,
   };
+}
+
+/** Дополняет ответ лаунчера данными Home Assistant. */
+export function withMedia(status: TvStatus, media: TvStatus['media']): TvStatus {
+  if (!media) return status;
+  const result: TvStatus = {...status, media};
+  const tv = media.tv;
+  if (!status.reachable && tv && tv.power !== 'unknown') {
+    result.on = tv.power === 'on';
+    result.source = 'home_assistant';
+    if (tv.volume) result.volume = tv.volume;
+  }
+  return result;
 }
 
 export function toPhoneStatus(raw: unknown, address: string, now: Date): PhoneStatus {
@@ -131,6 +147,8 @@ async function scanForTv(): Promise<string[]> {
 
 export function createDevicesModule(options: {
   filePath: string | null;
+  /** Телевизоры и Xbox из Home Assistant; не задано — Home Assistant не подключён. */
+  readMedia?: MediaReader;
   fetchImpl?: typeof fetch;
   scan?: () => Promise<string[]>;
   now?: () => Date;
@@ -170,7 +188,13 @@ export function createDevicesModule(options: {
 
   // Поиск опрашивает всю подсеть, поэтому не чаще раза в минуту.
   let lastScan = 0;
+  /** Лаунчер телевизора — основной источник; Home Assistant дополняет его и подменяет, когда лаунчер молчит. */
   const readTv = async (): Promise<TvStatus> => {
+    const [status, media] = await Promise.all([readLauncher(), options.readMedia?.() ?? null]);
+    return withMedia(status, media);
+  };
+
+  const readLauncher = async (): Promise<TvStatus> => {
     for (const address of [...new Set([stored.tvUrl, stored.tvFound].filter(Boolean))]) {
       try {
         return toTvStatus(await getJson(`${base(address)}/status`), base(address), now());
@@ -195,6 +219,7 @@ export function createDevicesModule(options: {
       reachable: false, reason: 'no_answer', address: stored.tvUrl || stored.tvFound || null,
       on: false, homeScreen: false, model: null, android: null, volume: null, inputs: [], xbox: null,
       memory: null, storageFreeMb: null, wifiRssi: null, uptimeSeconds: null, checkedAt: now().toISOString(),
+      source: 'none', media: null,
     };
   };
 

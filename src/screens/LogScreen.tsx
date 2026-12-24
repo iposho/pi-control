@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {api, formatDateTime, type JournalEntry} from '../api/client';
 import {ConfirmAction} from '../components/ConfirmAction';
 import {ErrorState, ScreenSkeleton} from '../components/States';
@@ -7,6 +7,8 @@ import {useAuth} from '../context/AuthContext';
 import {useApiQuery} from '../hooks/useApiQuery';
 import {num, plural} from '../utils/format';
 import {mergeJournal} from './journal';
+import {notifyNotificationsChanged} from '../components/NotificationBell';
+import {CHANGELOG_ROUTE, markReleasesSeen, unseenReleases, type Release} from '../version';
 
 type Tab = 'actions' | 'notifications';
 
@@ -128,45 +130,182 @@ const Actions: React.FC = () => {
   );
 };
 
+/** Куда ведёт уведомление: в раздел, о котором оно сообщает. */
+const KIND_ROUTES: Record<string, [route: string, label: string]> = {
+  highCpuTemp: ['system', 'Система'],
+  systemUpdates: ['system', 'Система'],
+  serverLifecycle: ['system', 'Система'],
+  scripts: ['system', 'Система'],
+  highCo2: ['climate', 'Климат'],
+  climateDigest: ['climate', 'Климат'],
+  containerStopped: ['docker', 'Docker'],
+};
+
 const Notifications: React.FC = () => {
+  const {navigateTo, showToast} = useApp();
   const history = useApiQuery('notifications_history', api.journal.notifications);
+  const [release, setRelease] = useState<Release | null>(() => unseenReleases()[0] ?? null);
+  const [busy, setBusy] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await action();
+      await history.refetch();
+      notifyNotificationsChanged();
+    } catch (err) {
+      showToast({title: 'Не получилось', description: err instanceof Error ? err.message : undefined, variant: 'error'});
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (history.loading) return <ScreenSkeleton />;
   if (history.error || !history.data) {
     return <ErrorState message={history.error ?? 'История не загрузилась'} onRetry={() => void history.refetch()} />;
   }
-  if (history.data.length === 0) {
+
+  const items = history.data;
+  const unread = items.filter((item) => !item.read).length;
+
+  const openRelease = () => {
+    markReleasesSeen();
+    setRelease(null);
+    notifyNotificationsChanged();
+    navigateTo(CHANGELOG_ROUTE);
+  };
+
+  if (items.length === 0 && !release) {
     return (
       <p className="max-w-xl text-base text-mute">
-        Сервер пока ни о чём не сообщал. Сюда попадает всё, о чём он шлёт уведомления: перегрев, духота,
-        остановка контейнера, перезапуск.
+        Уведомлений нет. Сюда попадает всё, о чём сообщает сервер: перегрев, духота, остановка контейнера,
+        отчёты скриптов, новая версия приложения.
       </p>
     );
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      {items.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <p className="text-sm text-mute">
+            {unread > 0 ? `Непрочитанных: ${unread} из ${items.length}` : `Всё прочитано, всего ${items.length}`}
+          </p>
+          {unread > 0 && (
+            <button type="button" disabled={busy} onClick={() => void run(() => api.journal.markNotificationsRead())} className="link-action min-h-[44px] text-sm disabled:opacity-50">
+              Прочитать все
+            </button>
+          )}
+          {!confirmClear ? (
+            <button type="button" disabled={busy} onClick={() => setConfirmClear(true)} className="link-action min-h-[44px] text-sm text-danger disabled:opacity-50">
+              Очистить
+            </button>
+          ) : (
+            <span className="flex flex-wrap items-center gap-x-4 text-sm">
+              <span className="text-ink">Удалить все {items.length}?</span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(() => api.journal.deleteNotifications()).then(() => setConfirmClear(false))}
+                className="link-action min-h-[44px] font-bold text-danger disabled:opacity-50"
+              >
+                Удалить
+              </button>
+              <button type="button" onClick={() => setConfirmClear(false)} className="link-action min-h-[44px]">
+                Оставить
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+
       <ul className="border-t border-ink">
-        {history.data.map((item, index) => (
-          <li key={`${item.at}-${index}`} className="border-b border-rule py-3">
+        {release && (
+          <li className="border-b border-rule py-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <p className="text-base font-bold text-ink">{item.title}</p>
-              <span className="text-xs text-mute tabular-nums">{formatDateTime(item.at)}</span>
+              <p className="text-base font-bold text-ink">
+                <span aria-hidden className="mr-2 inline-block h-2 w-2 rounded-full bg-accent align-middle" />
+                Приложение обновилось до версии {release.version}
+              </p>
+              <span className="text-xs text-mute tabular-nums">{release.date}</span>
             </div>
-            <p className="mt-0.5 text-sm text-ink">{item.body}</p>
-            {item.sent === 0 && <p className="mt-0.5 text-xs text-mute">Никому не отправлено: подписанных устройств не было.</p>}
+            <p className="mt-0.5 text-sm text-ink">{release.summary}</p>
+            <div className="mt-1 flex flex-wrap gap-x-5 text-sm">
+              <button type="button" onClick={openRelease} className="link min-h-[44px]">
+                Что изменилось
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  markReleasesSeen();
+                  setRelease(null);
+                  notifyNotificationsChanged();
+                }}
+                className="link-action min-h-[44px]"
+              >
+                Прочитано
+              </button>
+            </div>
           </li>
-        ))}
+        )}
+        {items.map((item) => {
+          const target = KIND_ROUTES[item.kind];
+          return (
+            <li key={item.id} className="border-b border-rule py-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <p className={`text-base text-ink ${item.read ? '' : 'font-bold'}`}>
+                  {!item.read && <span aria-label="Не прочитано" className="mr-2 inline-block h-2 w-2 rounded-full bg-accent align-middle" />}
+                  {item.title}
+                </p>
+                <span className="text-xs text-mute tabular-nums">{formatDateTime(item.at)}</span>
+              </div>
+              <p className={`mt-0.5 text-sm ${item.read ? 'text-mute' : 'text-ink'}`}>{item.body}</p>
+              {item.sent === 0 && <p className="mt-0.5 text-xs text-mute">На телефон не отправлено: подписанных устройств не было.</p>}
+              <div className="mt-1 flex flex-wrap gap-x-5 text-sm">
+                {target && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!item.read) void api.journal.markNotificationsRead([item.id]).then(notifyNotificationsChanged, () => {});
+                      navigateTo(target[0]);
+                    }}
+                    className="link min-h-[44px]"
+                  >
+                    Открыть «{target[1]}»
+                  </button>
+                )}
+                {!item.read && (
+                  <button type="button" disabled={busy} onClick={() => void run(() => api.journal.markNotificationsRead([item.id]))} className="link-action min-h-[44px] disabled:opacity-50">
+                    Прочитано
+                  </button>
+                )}
+                <button type="button" disabled={busy} onClick={() => void run(() => api.journal.deleteNotifications([item.id]))} className="link-action min-h-[44px] text-danger disabled:opacity-50">
+                  Удалить
+                </button>
+              </div>
+            </li>
+          );
+        })}
       </ul>
       <p className="text-sm text-mute">
-        Здесь всё, что случалось, даже если уведомление на телефон не пришло. Хранятся последние 200 событий.
+        Здесь всё, что случалось, даже если уведомление на телефон не пришло. Хранятся последние 200 событий;
+        отметки «прочитано» общие для всех, кто входит в приложение.
       </p>
     </div>
   );
 };
 
+/** Вкладка из адреса: `#/log?tab=notifications`. */
+const tabFromHash = (): Tab => (/[?&]tab=notifications\b/.test(window.location.hash) ? 'notifications' : 'actions');
+
 export const LogScreen: React.FC = () => {
-  const [tab, setTab] = useState<Tab>('actions');
+  const [tab, setTab] = useState<Tab>(tabFromHash);
+  useEffect(() => {
+    const sync = () => setTab(tabFromHash());
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
   return (
     <div className="space-y-6">
       <div className="flex gap-1" role="group" aria-label="Что показать">

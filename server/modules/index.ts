@@ -10,7 +10,10 @@ import {createCameraModule} from './camera/index.ts';
 import {createClimateModule} from './climate/index.ts';
 import {createSupabaseRowReader} from './climate/sensors.ts';
 import {createDailyModule} from './daily/index.ts';
+import {createMediaReader} from './devices/homeassistant.ts';
 import {createDevicesModule} from './devices/index.ts';
+import {createExternalModule} from './external/index.ts';
+import {createExternalStore} from './external/settings.ts';
 import {createDownloadsModule} from './downloads/index.ts';
 import {createEnergyModule} from './energy/index.ts';
 import {dockerModule} from './docker/index.ts';
@@ -21,6 +24,7 @@ import {createNotificationsModule} from './notifications/index.ts';
 import {createWebPushSender, generateVapidKeys} from './notifications/push.ts';
 import {createSnapshotReader} from './notifications/snapshot.ts';
 import {createPushStore} from './notifications/store.ts';
+import {createTelegramSender} from './notifications/telegram.ts';
 import {createKumaReader, createServicesModule} from './services/index.ts';
 import {createSystemModule} from './system/index.ts';
 import type {ServerModule} from './types.ts';
@@ -31,7 +35,7 @@ import type {ServerModule} from './types.ts';
  */
 export function createServerModules(
   config: Pick<ServerConfig, 'supabaseUrl' | 'supabaseAnonKey' | 'camera' | 'publicUrl' | 'birdfeeder' | 'energy'> &
-    Partial<Pick<ServerConfig, 'backups' | 'ytDlpCommand' | 'uptimeKumaDb'>> & {
+    Partial<Pick<ServerConfig, 'backups' | 'homeAssistant' | 'telegram' | 'ytDlpCommand' | 'uptimeKumaDb'>> & {
     /** null — задачи не сохраняются на диск (тесты). */
     dataDir: string | null;
   }
@@ -77,7 +81,15 @@ export function createServerModules(
     }),
     ...(config.birdfeeder ? [createBirdfeederModule(config.birdfeeder)] : []),
     createDailyModule({readRows, filePath: config.dataDir ? path.join(config.dataDir, 'daily.json') : null}),
-    createDevicesModule({filePath: config.dataDir ? path.join(config.dataDir, 'devices.json') : null}),
+    createDevicesModule({
+      filePath: config.dataDir ? path.join(config.dataDir, 'devices.json') : null,
+      ...(config.homeAssistant ? {readMedia: createMediaReader(config.homeAssistant)} : {}),
+    }),
+    createExternalModule({
+      store: createExternalStore(config.dataDir ? path.join(config.dataDir, 'external-api.json') : null),
+      readRows,
+      publicUrl: config.publicUrl ?? null,
+    }),
     // Скачанные файлы лежат на диске, поэтому без папки данных раздела нет.
     ...(config.dataDir
       ? [createDownloadsModule({dir: path.join(config.dataDir, 'downloads'), command: config.ytDlpCommand})]
@@ -115,7 +127,14 @@ export function createServerModules(
           : {}),
       }),
       // В тестах (без папки данных) о запуске и остановке не сообщаем.
-      ...(config.dataDir ? {lifecycle: {uptimeSeconds: () => os.uptime()}} : {}),
+      ...(config.dataDir
+        ? {
+            lifecycle: {
+              uptimeSeconds: () => os.uptime(),
+              ...(config.telegram ? {telegram: createTelegramSender(config.telegram)} : {}),
+            },
+          }
+        : {}),
     }),
   ];
 }

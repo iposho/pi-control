@@ -194,6 +194,7 @@ export const AssistantSettings: React.FC = () => {
 
       {usage && (
         <div className="mt-4 space-y-4">
+          {usage.creditApplies && (
           <div>
             <h3 className="text-sm font-bold text-ink">Остаток кредита Anthropic</h3>
             {usage.remainingUsd === null ? (
@@ -215,6 +216,7 @@ export const AssistantSettings: React.FC = () => {
               </>
             )}
           </div>
+          )}
           {(
             [
               ['Расходы', (day: AssistantUsage['today']) => usd(day.costUsd)],
@@ -281,7 +283,10 @@ export const AssistantSettings: React.FC = () => {
         </div>
       )}
       <p className="mt-3 text-xs text-mute">
-        Кредит тратит только Anthropic: расход у остальных провайдеров считается отдельно и из остатка не вычитается. Все суммы — расчёт по обращениям из этого приложения и опубликованным ценам.
+        {usage?.creditApplies
+          ? 'Кредит тратит только Anthropic: расход у остальных провайдеров считается отдельно и из остатка не вычитается. '
+          : 'Кредит Anthropic здесь не показан: для новых разговоров выбрана модель другого провайдера. '}
+        Все суммы — расчёт по обращениям из этого приложения и опубликованным ценам.
       </p>
 
       {!settings.canEdit ? (

@@ -5,6 +5,8 @@ import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/State
 import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import {xboxSummary} from '../../screens/digest';
+import {nowPlaying, playerState, secondTvLine, tvLine, xboxLine} from './media';
+import {formatDateTime, type MediaPlayer} from '../../api/client';
 import type {AppModule} from '../../types/module';
 import {degrees, durationWords, formatBytes, num, withUnit} from '../../utils/format';
 
@@ -37,9 +39,20 @@ function signal(rssi: number): string {
 const charge = (level: number) => withUnit(Math.round(level), '%');
 
 function tvSummary(tv: TvStatus): string {
-  if (!tv.reachable) return 'не отвечает';
-  return tv.on ? 'включён' : 'выключен';
+  return tvLine(tv).value.toLowerCase();
 }
+
+
+/** Строки о медиаустройстве из Home Assistant: что играет, откуда, с какого времени. */
+const playerRows = (player: MediaPlayer): (readonly [string, string] | null)[] => [
+  player.power === 'on' ? (['Состояние', playerState(player)] as const) : null,
+  nowPlaying(player) ? (['Сейчас', nowPlaying(player) as string] as const) : null,
+  player.power === 'on' && player.source && player.source !== nowPlaying(player) ? (['Вход', player.source] as const) : null,
+  player.volume && player.power === 'on'
+    ? (['Звук', player.volume.muted ? 'выключен' : `${num(player.volume.level)} из ${num(player.volume.max)}`] as const)
+    : null,
+  player.changedAt ? ([player.power === 'on' ? 'Включён с' : 'Выключен с', formatDateTime(player.changedAt)] as const) : null,
+];
 
 function phoneSummary(phone: PhoneStatus): string {
   if (!phone.configured) return 'адрес не задан';
@@ -77,6 +90,7 @@ const DevicesWidget: React.FC = () => {
       <div>
         <p className="text-2xl font-bold text-ink">Телевизор {tvSummary(tv.data)}</p>
         <p className={`mt-0.5 text-xs ${muted}`}>
+          {tvLine(tv.data).note && `${tvLine(tv.data).note} · `}
           Xbox {xboxSummary(tv.data)}
           {phone.data && ` · телефон: ${phoneSummary(phone.data)}`}
         </p>
@@ -144,13 +158,14 @@ const DevicesScreen: React.FC = () => {
     return <ErrorState message={tv.error ?? 'Нет данных'} onRetry={() => void tv.refetch()} />;
   }
   const t = tv.data;
+  const media = t.media;
   const p = phone.data;
   const active = t.inputs.filter((input) => input.state !== 'disconnected');
 
   // Вывод одной фразой — раньше подробностей: «Телевизор выключен, телефон на связи.»
   const summary = [
     `Телевизор ${tvSummary(t)}`,
-    t.reachable && t.xbox?.connected ? 'Xbox подключён' : null,
+    xboxLine(t).value !== 'Неизвестно' ? `Xbox ${xboxSummary(t)}` : null,
     p?.configured ? `телефон ${p.reachable ? 'на связи' : 'не отвечает'}` : null,
   ]
     .filter(Boolean)
@@ -162,18 +177,23 @@ const DevicesScreen: React.FC = () => {
       <div className={card}>
         <p className={`text-sm ${muted}`}>Телевизор{t.model ? ` · ${t.model}` : ''}</p>
         <p className="mt-1 section-title text-ink">
-          {t.reachable ? (t.on ? 'Включён' : 'Выключен') : 'Не отвечает'}
+          {tvLine(t).value}
         </p>
+        {t.on && nowPlaying(media?.tv) && <p className="mt-1 text-base text-ink">{nowPlaying(media?.tv)}</p>}
         {!t.reachable ? (
-          <p className={`mt-3 text-sm ${muted}`}>
-            Телевизор не найден в домашней сети{t.address ? ` (последний адрес — ${t.address})` : ''}. Он
-            отвечает, только когда подключён к сети; поиск повторяется раз в минуту.
-          </p>
+          <>
+            {media?.tv && t.source === 'home_assistant' && <Rows rows={playerRows(media.tv)} />}
+            <p className={`mt-3 text-sm ${muted}`}>
+              {t.source === 'home_assistant'
+                ? 'Сам телевизор сейчас не отвечает — состояние известно от Home Assistant. Память, сигнал и входы появятся, когда он выйдет на связь.'
+                : `Телевизор не найден в домашней сети${t.address ? ` (последний адрес — ${t.address})` : ''}. Он отвечает, только когда подключён к сети; поиск повторяется раз в минуту.`}
+            </p>
+          </>
         ) : (
           <>
             <Rows
               rows={[
-                t.on ? (['Экран', t.homeScreen ? 'главный экран' : 'приложение или вход'] as const) : null,
+                t.on ? (['Экран', t.homeScreen ? 'главный экран' : (nowPlaying(media?.tv) ?? 'приложение или вход')] as const) : null,
                 t.volume ? (['Звук', t.volume.muted ? 'выключен' : `${num(t.volume.level)} из ${num(t.volume.max)}`] as const) : null,
                 t.memory ? (['Память свободна', `${megabytes(t.memory.availableMb)} из ${megabytes(t.memory.totalMb)}`] as const) : null,
                 t.storageFreeMb !== null ? (['Накопитель свободен', megabytes(t.storageFreeMb)] as const) : null,
@@ -192,27 +212,52 @@ const DevicesScreen: React.FC = () => {
       </div>
 
       <div className={card}>
-        <p className={`text-sm ${muted}`}>Xbox</p>
-        <p className="mt-1 section-title text-ink">
-          {!t.reachable || !t.xbox
-            ? 'Неизвестно'
-            : t.xbox.connected
-              ? 'Подключён'
-              : t.xbox.present
-                ? 'Виден'
-                : 'Не виден'}
-        </p>
-        <p className={`mt-3 text-sm ${muted}`}>
-          {!t.reachable || !t.xbox
-            ? 'О приставке сообщает телевизор, а он сейчас не отвечает.'
-            : t.xbox.connected
-              ? 'Телевизор видит приставку и подключён к ней.'
-              : t.xbox.present
-                ? 'Телевизор видит приставку, но сейчас к ней не подключён.'
-                : 'Телевизор приставку не видит: скорее всего, она выключена.'}{' '}
-          Своей связи с сервером у Xbox нет — состояние известно со слов телевизора.
-        </p>
+        <p className={`text-sm ${muted}`}>Xbox{media?.xbox ? ` · ${media.xbox.name}` : ''}</p>
+        <p className="mt-1 section-title text-ink">{xboxLine(t).value}</p>
+        {media?.xbox && media.xbox.power !== 'unknown' ? (
+          <>
+            {xboxLine(t).note && <p className="mt-1 text-base text-ink">{xboxLine(t).note}</p>}
+            <Rows
+              rows={[
+                ...playerRows(media.xbox).filter((row) => row?.[0] !== 'Сейчас'),
+                t.reachable && t.xbox ? (['Телевизор её видит', t.xbox.connected ? 'да, подключён' : t.xbox.present ? 'да, не подключён' : 'нет'] as const) : null,
+                media.xboxInfo?.freeGb != null && media.xboxInfo.totalGb != null
+                  ? (['Память свободна', `${num(Math.round(media.xboxInfo.freeGb))} из ${withUnit(Math.round(media.xboxInfo.totalGb), 'ГБ')}`] as const)
+                  : null,
+                media.xboxInfo?.gamerscore != null ? (['Gamerscore', num(media.xboxInfo.gamerscore)] as const) : null,
+              ]}
+            />
+          </>
+        ) : (
+          <p className={`mt-3 text-sm ${muted}`}>
+            {!t.reachable || !t.xbox
+              ? 'О приставке сообщает телевизор, а он сейчас не отвечает.'
+              : t.xbox.connected
+                ? 'Телевизор видит приставку и подключён к ней.'
+                : t.xbox.present
+                  ? 'Телевизор видит приставку, но сейчас к ней не подключён.'
+                  : 'Телевизор приставку не видит: скорее всего, она выключена.'}{' '}
+            {media ? 'Home Assistant о ней сейчас ничего не знает.' : 'Home Assistant не подключён — состояние известно только со слов телевизора.'}
+          </p>
+        )}
       </div>
+
+      {media?.secondTv && (
+        <div className={card}>
+          <p className={`text-sm ${muted}`}>Второй телевизор · {media.secondTv.name}</p>
+          <p className="mt-1 section-title text-ink">{secondTvLine(t)?.value}</p>
+          {nowPlaying(media.secondTv) && <p className="mt-1 text-base text-ink">{nowPlaying(media.secondTv)}</p>}
+          <Rows rows={playerRows(media.secondTv).filter((row) => row?.[0] !== 'Сейчас')} />
+        </div>
+      )}
+
+      {media?.error && (
+        <p className={`text-sm ${muted} lg:col-span-3`}>
+          {media.error === 'unauthorized'
+            ? 'Home Assistant не принял токен: что играет на телевизорах и Xbox, сейчас неизвестно.'
+            : 'Home Assistant не ответил: что играет на телевизорах и Xbox, сейчас неизвестно.'}
+        </p>
+      )}
 
       <div className={card}>
         <p className={`text-sm ${muted}`}>Телефон</p>

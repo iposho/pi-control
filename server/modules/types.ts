@@ -1,4 +1,10 @@
-import type {Router} from 'express';
+import type {RequestHandler, Router} from 'express';
+
+/** Что доступно адресам для внешних программ. */
+export interface PublicContext {
+  /** Отдаёт ответ адреса другого модуля (`/api/v1/<moduleId><path>`), только на чтение. */
+  forward: (moduleId: string, path: string) => RequestHandler;
+}
 
 /**
  * Серверный модуль. Маршруты модуля подключаются по адресу `/api/v1/<id>/...`
@@ -15,6 +21,11 @@ export interface ServerModule {
    * Вход не нужен, нужен машинный ключ; снаружи они недоступны.
    */
   createMachineRouter?: () => Router;
+  /**
+   * Адреса для внешних программ (сайт, виджеты). Подключаются в корень сайта, до проверки входа:
+   * модуль сам проверяет свой ключ.
+   */
+  createPublicRouter?: (context: PublicContext) => Router;
   /** Вызывается перед остановкой сервера; на работу есть около секунды. */
   onShutdown?: () => Promise<void>;
 }

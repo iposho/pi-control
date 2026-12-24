@@ -7,6 +7,8 @@ export interface PushPayload {
   title: string;
   body: string;
   tag: string;
+  /** Адрес внутри приложения, который откроется по нажатию. */
+  url?: string;
 }
 
 /** Отправляет одно уведомление. 'gone' — подписка больше не существует. */
@@ -126,9 +128,12 @@ export async function deliver(
   return sent;
 }
 
+/** Куда ведёт нажатие на уведомление: список уведомлений в журнале. */
+export const NOTIFICATIONS_URL = '/#/log?tab=notifications';
+
 export async function deliverEvent(store: PushStore, send: PushSender, event: PushEvent): Promise<number> {
   const targets = store.list().filter((subscription) => wants(subscription.prefs, event.kind));
-  const sent = await deliver(store, send, targets, {title: event.title, body: event.body, tag: event.tag});
+  const sent = await deliver(store, send, targets, {title: event.title, body: event.body, tag: event.tag, url: NOTIFICATIONS_URL});
   // Событие остаётся в истории, даже если получать его было некому.
   store.remember({at: new Date().toISOString(), kind: event.kind, title: event.title, body: event.body, sent});
   return sent;

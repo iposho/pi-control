@@ -5,7 +5,7 @@ import {getUser, requireSuperuser} from '../../auth.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
 import {buildContent} from './attachments.ts';
-import {createPriceBook, isModel} from './prices.ts';
+import {BUILTIN, createPriceBook, isModel} from './prices.ts';
 import type {PriceBook, ProviderId} from './prices.ts';
 import {createProviderClients, explain, isProvider, providerInfo, PROVIDERS} from './providers.ts';
 import type {ModelClient} from './providers.ts';
@@ -385,6 +385,8 @@ export function createAssistantModule(options: {
         res.json({
           ...summary,
           creditUsd: credit,
+          // Кредит показываем, только когда для новых разговоров выбрана модель Anthropic.
+          creditApplies: BUILTIN.find((model) => model.id === settings.get().model)?.provider === 'anthropic',
           remainingUsd: credit > 0 ? Math.max(0, credit - spent) : null,
           // Расход каждого провайдера считается сам, при каждом ответе модели, и ведётся отдельно.
           providers: PROVIDERS.map(({id, title}) => ({

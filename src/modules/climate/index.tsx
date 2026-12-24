@@ -468,9 +468,9 @@ const VerdictBlock: React.FC<{verdict: ClimateVerdict}> = ({verdict}) => {
 
 /** Число жирно, единица обычным начертанием: «25,1 °C». */
 const Value: React.FC<{value: number; unit: string; digits: number; bad?: boolean}> = ({value, unit, digits, bad}) => (
-  <span className={`whitespace-nowrap tabular-nums ${bad ? 'text-danger' : 'text-ink'}`}>
-    <span className="font-bold">{num(value, digits).replace(/^-/, '−')}</span>
-    <span className={bad ? '' : 'text-mute'}>{`\u00a0${unit}`}</span>
+  <span className="whitespace-nowrap tabular-nums text-ink">
+    <span className={`font-bold ${bad ? 'text-danger' : ''}`}>{num(value, digits).replace(/^-/, '−')}</span>
+    <span className="text-mute">{`\u00a0${unit}`}</span>
   </span>
 );
 

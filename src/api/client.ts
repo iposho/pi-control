@@ -62,6 +62,8 @@ export interface JournalEntry {
 
 /** Уведомление, которое сервер рассылал. */
 export interface SentNotification {
+  id: string;
+  read: boolean;
   at: string;
   kind: string;
   title: string;
@@ -333,6 +335,8 @@ export interface AssistantUsage {
   /** Кредиты на месяц и расчётный остаток; null — кредиты не заданы. */
   creditUsd: number;
   remainingUsd: number | null;
+  /** Выбрана ли для новых разговоров модель Anthropic: только тогда кредит имеет смысл показывать. */
+  creditApplies: boolean;
   /** Расход за месяц по провайдерам. Кредиты относятся только к Anthropic. */
   providers: {
     id: string;
@@ -342,6 +346,22 @@ export interface AssistantUsage {
     totalCostUsd: number;
     monthRequests: number;
   }[];
+}
+
+export interface ExternalApiGroup {
+  id: string;
+  title: string;
+  description: string;
+  endpoints: string[];
+  enabled: boolean;
+}
+
+export interface ExternalApiState {
+  /** Адрес сайта приложения; null — не задан. */
+  baseUrl: string | null;
+  keyHint: string;
+  canManage: boolean;
+  groups: ExternalApiGroup[];
 }
 
 export interface AssistantProviderView {
@@ -397,6 +417,32 @@ export interface ExchangeRates {
   cross: {pair: string; value: number}[];
 }
 
+/** Медиаустройство из Home Assistant: телевизор или приставка. */
+export interface MediaPlayer {
+  name: string;
+  power: 'on' | 'off' | 'unknown';
+  /** Состояние как его называет Home Assistant: playing, paused, idle, on, off… */
+  state: string;
+  /** Что играет: название фильма, трека или игры. */
+  title: string | null;
+  /** Открытое приложение. */
+  app: string | null;
+  artist: string | null;
+  /** Выбранный вход или источник. */
+  source: string | null;
+  changedAt: string | null;
+  volume: {level: number; max: number; muted: boolean} | null;
+}
+
+export interface MediaDevices {
+  /** Home Assistant не ответил или не принял токен. */
+  error: 'unauthorized' | 'no_answer' | null;
+  tv: MediaPlayer | null;
+  secondTv: MediaPlayer | null;
+  xbox: MediaPlayer | null;
+  xboxInfo: {nowPlaying: string | null; gamerscore: number | null; freeGb: number | null; totalGb: number | null} | null;
+}
+
 export interface TvStatus {
   reachable: boolean;
   reason: 'no_answer' | null;
@@ -413,6 +459,10 @@ export interface TvStatus {
   wifiRssi: number | null;
   uptimeSeconds: number | null;
   checkedAt: string;
+  /** Откуда известно, включён ли телевизор: его лаунчер, Home Assistant или ниоткуда. */
+  source: 'launcher' | 'home_assistant' | 'none';
+  /** Телевизоры и Xbox по данным Home Assistant; null — Home Assistant не подключён. */
+  media: MediaDevices | null;
 }
 
 export interface PhoneStatus {
@@ -882,6 +932,28 @@ export const api = {
     },
   },
 
+  external: {
+    /** GET /api/v1/external */
+    async get(): Promise<ExternalApiState> {
+      return request<ExternalApiState>('GET', '/external');
+    },
+
+    /** PUT /api/v1/external — только суперпользователь */
+    async setEnabled(id: string, enabled: boolean): Promise<ExternalApiState> {
+      return request<ExternalApiState>('PUT', '/external', {enabled: {[id]: enabled}});
+    },
+
+    /** GET /api/v1/external/key — только суперпользователь */
+    async getKey(): Promise<{key: string}> {
+      return request<{key: string}>('GET', '/external/key');
+    },
+
+    /** POST /api/v1/external/key — новый ключ, прежний перестаёт работать */
+    async renewKey(): Promise<{key: string; message: string}> {
+      return request<{key: string; message: string}>('POST', '/external/key');
+    },
+  },
+
   devices: {
     async getTv(): Promise<TvStatus> {
       return request<TvStatus>('GET', '/devices/tv');
@@ -918,6 +990,14 @@ export const api = {
     /** GET /api/v1/notifications/history — что сервер сообщал */
     async notifications(): Promise<SentNotification[]> {
       return request<SentNotification[]>('GET', '/notifications/history');
+    },
+    /** POST /api/v1/notifications/history/read — без ids отмечает все */
+    async markNotificationsRead(ids?: string[]): Promise<{changed: number}> {
+      return request<{changed: number}>('POST', '/notifications/history/read', ids ? {ids} : {});
+    },
+    /** POST /api/v1/notifications/history/delete — без ids очищает всё */
+    async deleteNotifications(ids?: string[]): Promise<{removed: number}> {
+      return request<{removed: number}>('POST', '/notifications/history/delete', ids ? {ids} : {});
     },
   },
 

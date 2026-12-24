@@ -28,6 +28,7 @@ import {
 } from '../api/push';
 import {AssistantSettings} from '../components/AssistantSettings';
 import {SpotifySettings} from '../components/SpotifySettings';
+import {ExternalApiSettings} from '../components/ExternalApiSettings';
 import {PWAInstallButton} from '../components/PWAInstallButton';
 import {APP_VERSION, BUILD_DATE, RELEASES} from '../version';
 import {
@@ -138,7 +139,8 @@ const NOTIFICATION_ITEMS: {
   {
     key: 'serverLifecycle',
     title: 'Запуск и остановка сервера',
-    description: 'Сообщать, когда сервер останавливается, запускается или перезагружается',
+    description:
+      'Сообщать, когда сервер останавливается, запускается или перезагружается. Если подключён Telegram, эти сообщения уходят туда, а не на телефон',
     phrase: 'если сервер останавливается, запускается или перезагружается',
   },
   {
@@ -337,7 +339,14 @@ export const SettingsScreen: React.FC = () => {
           ? 'Недоступны в этом браузере. На iPhone сначала установите приложение на экран «Домой»'
           : 'Выключены на этом устройстве';
   const [debugOpen, setDebugOpen] = useState(false);
-  const [showChangelog, setShowChangelog] = useState(false);
+  // Переход из уведомления о новой версии: `#/settings?show=changelog` сразу открывает чейнджлог.
+  const wantsChangelog = () => /[?&]show=changelog\b/.test(window.location.hash);
+  const [showChangelog, setShowChangelog] = useState(wantsChangelog);
+  useEffect(() => {
+    const sync = () => wantsChangelog() && setShowChangelog(true);
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
   const [debugState, setDebugState] = useState<DebugConfig>(() => api.debug.getConfig());
 
   const applyDebugPatch = (patch: Partial<DebugConfig>) => {
@@ -638,6 +647,8 @@ export const SettingsScreen: React.FC = () => {
       <AssistantSettings />
 
       <SpotifySettings />
+
+      <ExternalApiSettings />
 
       {/* О приложении */}
       <section className="surface-card">

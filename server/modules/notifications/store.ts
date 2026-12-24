@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {chmodSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import type {NotificationSettings} from '../../../src/context/AppContext.tsx';
@@ -22,6 +23,10 @@ export interface VapidKeys {
 
 /** Отправленное уведомление: что случилось и скольким устройствам дошло. */
 export interface SentNotification {
+  /** Номер записи: по нему уведомление отмечают прочитанным и удаляют. */
+  id: string;
+  /** Прочитано ли. Отметка общая для всех, кто входит в приложение. */
+  read: boolean;
   at: string;
   kind: string;
   title: string;
@@ -50,7 +55,11 @@ export interface PushStore {
   setRules(state: RuleState): void;
   /** Что сервер сообщал, новые сверху. */
   history(): SentNotification[];
-  remember(item: SentNotification): void;
+  remember(item: Omit<SentNotification, 'id' | 'read'>): void;
+  /** Отмечает прочитанными названные записи; без списка — все. Возвращает, сколько изменилось. */
+  markRead(ids?: string[]): number;
+  /** Удаляет названные записи; без списка — все. Возвращает, сколько удалено. */
+  forget(ids?: string[]): number;
 }
 
 export const MAX_SUBSCRIPTIONS_PER_USER = 10;
@@ -66,7 +75,12 @@ export function createPushStore(filePath: string | null): PushStore {
         vapid: stored.vapid ?? null,
         subscriptions: Array.isArray(stored.subscriptions) ? stored.subscriptions : [],
         rules: {...INITIAL_STATE, ...(stored.rules ?? {})},
-        history: Array.isArray(stored.history) ? stored.history : [],
+        // Записи, сделанные до появления отметок, получают номер и считаются прочитанными.
+        history: (Array.isArray(stored.history) ? stored.history : []).map((item) => ({
+          ...item,
+          id: typeof item.id === 'string' ? item.id : randomUUID(),
+          read: typeof item.read === 'boolean' ? item.read : true,
+        })),
       };
     } catch {
       // Файла ещё нет — начинаем с пустого.
@@ -120,8 +134,26 @@ export function createPushStore(filePath: string | null): PushStore {
     },
     history: () => [...data.history],
     remember(item) {
-      data.history = [item, ...data.history].slice(0, HISTORY_SIZE);
+      data.history = [{...item, id: randomUUID(), read: false}, ...data.history].slice(0, HISTORY_SIZE);
       save();
+    },
+    markRead(ids) {
+      const wanted = ids ? new Set(ids) : null;
+      let changed = 0;
+      data.history = data.history.map((item) => {
+        if (item.read || (wanted && !wanted.has(item.id))) return item;
+        changed++;
+        return {...item, read: true};
+      });
+      if (changed) save();
+      return changed;
+    },
+    forget(ids) {
+      const wanted = ids ? new Set(ids) : null;
+      const before = data.history.length;
+      data.history = wanted ? data.history.filter((item) => !wanted.has(item.id)) : [];
+      if (data.history.length !== before) save();
+      return before - data.history.length;
     },
   };
 }

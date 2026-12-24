@@ -4,6 +4,9 @@ import {compareVersions} from './version-compare';
 export const APP_VERSION: string = __APP_VERSION__;
 export const BUILD_DATE: string = __BUILD_DATE__;
 
+/** Адрес чейнджлога: настройки открывают его сами. */
+export const CHANGELOG_ROUTE = 'settings?show=changelog';
+
 export interface Release {
   version: string;
   /** День выпуска, ГГГГ-ММ-ДД. */

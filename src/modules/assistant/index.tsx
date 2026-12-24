@@ -629,7 +629,7 @@ const AssistantScreen: React.FC = () => {
               event.target.value = '';
             }}
           />
-          <button type="button" aria-label="Приложить файл" title="Приложить файл" disabled={!configured || locked} onClick={() => fileRef.current?.click()} className="surface-card flex h-12 w-12 shrink-0 items-center justify-center rounded-ui text-mute disabled:opacity-50">
+          <button type="button" aria-label="Приложить файл" title="Приложить файл" disabled={!configured || locked} onClick={() => fileRef.current?.click()} className="flex h-12 w-12 shrink-0 items-center justify-center bg-wash text-ink disabled:opacity-50">
             <Paperclip className="h-5 w-5" />
           </button>
           <textarea
@@ -652,7 +652,7 @@ const AssistantScreen: React.FC = () => {
             aria-label="Сообщение помощнику"
             placeholder={state?.status === 'waiting' ? 'Сначала решите по действиям выше' : 'Сообщение помощнику'}
             disabled={!configured || locked}
-            className="surface-card min-h-[48px] min-w-0 flex-1 resize-none rounded-ui py-3 text-base text-ink outline-none focus:ring-2 focus:ring-ink disabled:opacity-60"
+            className="min-h-[48px] min-w-0 flex-1 resize-none px-3 py-3 text-base text-ink disabled:opacity-60"
           />
           <button
             type="submit"

@@ -1,4 +1,5 @@
 import type {ClimateSensor, DockerContainer, ServiceMonitor, SystemStatus} from '../api/client';
+import {NORMS} from '../utils/norms.ts';
 
 /** То, что на сервере или дома сейчас не в порядке. */
 export interface AttentionItem {
@@ -20,8 +21,8 @@ export const ROOM_WHERE: Record<ClimateSensor['id'], string> = {
   balcony: 'на балконе',
 };
 
-/** Ниже этой влажности в комнате уже сухо по-настоящему; полоса комфорта — 40–60 %, она в src/utils/norms.ts. */
-export const DRY_HUMIDITY = 30;
+/** Ниже этой влажности в комнате сухо. Число одно на всё приложение — из src/utils/norms.ts. */
+export const DRY_HUMIDITY = NORMS.humidity.lo;
 
 const CONTAINER_TROUBLE: Record<string, {level: AttentionItem['level']; text: string}> = {
   dead: {level: 'danger', text: 'сломался'},

@@ -44,8 +44,9 @@ export const LoginScreen: React.FC = () => {
 
   return (
     <div className="flex min-h-dvh flex-col justify-center bg-paper px-6 text-ink pt-safe pb-safe">
-      <div className="mx-auto w-full max-w-sm">
-        <Logo className="mb-5 h-20 w-auto" />
+      <div className="mx-auto w-full max-w-sm py-5">
+        {/* Когда открыта клавиатура, место нужнее полям и кнопке. */}
+        <Logo className="mb-5 h-20 w-auto [@media(max-height:560px)]:hidden" />
         <h1 className="screen-title">Pi Control</h1>
         <p className="mt-2 text-base text-mute">Пульт домашнего сервера. Войдите, чтобы продолжить.</p>
 

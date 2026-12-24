@@ -21,6 +21,20 @@ import type {UsageMeter} from './usage.ts';
 type MessageParam = Anthropic.Beta.BetaMessageParam;
 type ToolResult = Anthropic.Beta.BetaToolResultBlockParam;
 
+/**
+ * Причина отказа для карточки действия: последняя содержательная строка вывода команды.
+ * Человеку важно, что именно не получилось («Unit foo.service not found»), а не весь журнал.
+ */
+export function failureReason(output: string): string {
+  const lines = output
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('Команда завершилась с ошибкой'));
+  const last = lines[lines.length - 1] ?? '';
+  if (last === '') return 'команда ничего не сообщила';
+  return last.length > 200 ? `${last.slice(0, 200)}…` : last;
+}
+
 export {anthropicClient, explain} from './providers.ts';
 export type {ModelClient, ModelReply} from './providers.ts';
 
@@ -348,10 +362,12 @@ export function createAssistantModule(options: {
               const output = await tool.run(entry.input, exec);
               const failed = output.startsWith('Команда завершилась с ошибкой');
               if (item) item.state = failed ? 'failed' : 'done';
+              if (item && failed) item.reason = failureReason(output);
               results.push({type: 'tool_result', tool_use_id: entry.toolUseId, content: output, is_error: failed});
             } catch (error) {
               console.error('[assistant] действие:', error);
               if (item) item.state = 'failed';
+              if (item) item.reason = 'сервер не смог запустить команду';
               results.push({type: 'tool_result', tool_use_id: entry.toolUseId, content: 'Действие не удалось выполнить.', is_error: true});
             }
           }

@@ -130,6 +130,28 @@ export function rankProcesses(
   };
 }
 
+const MERGE_POOL = 20;
+
+/**
+ * Браузер или база — это десяток процессов с одним именем. Пять строк «chromium» ничего не говорят,
+ * одна строка с суммой — говорит. Складываем по имени и контейнеру и заново выбираем первых.
+ */
+export function mergeSameName(rows: ProcessLoad[], by: 'cpuPercent' | 'memoryMb', limit = 5): ProcessLoad[] {
+  const merged = new Map<string, ProcessLoad>();
+  for (const row of rows) {
+    const key = `${row.name}\u0000${row.container ?? ''}`;
+    const seen = merged.get(key);
+    if (!seen) {
+      merged.set(key, {...row});
+      continue;
+    }
+    seen.cpuPercent = Number(Math.min(100, seen.cpuPercent + row.cpuPercent).toFixed(1));
+    seen.memoryMb += row.memoryMb;
+    seen.count += row.count;
+  }
+  return [...merged.values()].sort((a, b) => b[by] - a[by]).slice(0, limit);
+}
+
 const readOrNull = (file: string) => readFile(file, 'utf8').catch(() => null);
 
 /** Имя процесса по номеру; null, если процесс уже завершился. */
@@ -182,7 +204,9 @@ export function createProcessReader(
       new Map(first.processes.map((item) => [item.pid, item.ticks])),
       second.processes,
       totalDelta,
-      pageSize
+      pageSize,
+      // С запасом: одноимённые процессы потом складываются в одну строку.
+      MERGE_POOL
     );
 
     // Подробности нужны только десятку победителей, а не всем процессам.
@@ -210,9 +234,13 @@ export function createProcessReader(
         container: detail?.containerId ? containers.get(detail.containerId) ?? null : null,
         cpuPercent: row.cpuPercent,
         memoryMb: row.memoryMb,
+        count: 1,
       };
     };
-    return {byCpu: ranked.byCpu.map(describe), byMemory: ranked.byMemory.map(describe)};
+    return {
+      byCpu: mergeSameName(ranked.byCpu.map(describe), 'cpuPercent'),
+      byMemory: mergeSameName(ranked.byMemory.map(describe), 'memoryMb'),
+    };
   };
 
   return () => {

@@ -390,6 +390,11 @@ const TopProcesses: React.FC<{data: ProcessesInfo | null; loading: boolean; erro
                       {row.container && row.container !== row.name && (
                         <span className="block text-xs text-mute">контейнер {row.container}</span>
                       )}
+                      {row.count > 1 && (
+                        <span className="block text-xs text-mute">
+                          {row.count}{'\u00a0'}{plural(row.count, 'процесс', 'процесса', 'процессов')} вместе
+                        </span>
+                      )}
                     </td>
                     <td className="py-2.5 text-right align-top whitespace-nowrap tabular-nums text-ink">
                       {withUnit(row.cpuPercent, '%', row.cpuPercent < 10 ? 1 : 0)}

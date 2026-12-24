@@ -214,6 +214,8 @@ export interface ProcessLoad {
   /** Доля всей машины: 100 — заняты все ядра. */
   cpuPercent: number;
   memoryMb: number;
+  /** Сколько процессов с этим именем сложено в строку. */
+  count: number;
 }
 
 export interface ProcessesInfo {
@@ -255,6 +257,8 @@ export interface AssistantItem {
   text: string;
   /** Для действий: ждёт решения, выполнено, отклонено или завершилось ошибкой. */
   state?: 'pending' | 'done' | 'rejected' | 'failed';
+  /** Для действия, завершившегося ошибкой: что сказала команда. */
+  reason?: string;
   /** Подтвердить может только суперпользователь. */
   superuserOnly?: boolean;
   /** Имена вложений в сообщении пользователя. */

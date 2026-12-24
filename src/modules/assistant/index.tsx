@@ -638,7 +638,9 @@ const AssistantScreen: React.FC = () => {
                       ? 'Выполнено'
                       : item.state === 'rejected'
                         ? 'Отклонено'
-                        : 'Не выполнено. Помощник предложит другой путь.'}
+                        : item.reason
+                          ? `Не выполнено: ${item.reason}. Помощник предложит другой путь.`.replace(/([.!?…])\.(?= Помощник)/, '$1')
+                          : 'Не выполнено. Помощник предложит другой путь.'}
                 </p>
                 <p className={`mt-1 text-[15px] font-medium [overflow-wrap:anywhere] ${isPending ? 'text-ink' : 'text-mute'}`}>{item.text}</p>
                 {isPending && (

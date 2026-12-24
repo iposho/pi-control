@@ -196,7 +196,7 @@ describe('маршруты', () => {
           sampler: createHistorySampler({read: async () => ({cpu: 12, temp: 50.5})}),
           info,
           processes: async () => ({
-            byCpu: [{name: 'weather-bot', container: null, cpuPercent: 61, memoryMb: 100}],
+            byCpu: [{name: 'weather-bot', container: null, cpuPercent: 61, memoryMb: 100, count: 1}],
             byMemory: [],
           }),
           processName: async (pid) => (pid === 1700 ? 'panel' : null),

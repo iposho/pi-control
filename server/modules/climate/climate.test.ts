@@ -11,6 +11,9 @@ import {
   toReading,
 } from './sensors.ts';
 import type {RowReader} from './sensors.ts';
+import {buildDigestText, describeRoom, readClimateDigest, temperatureRange} from './digest.ts';
+import {CLIMATE_NORMS} from './norms.ts';
+import {NORMS} from '../../../src/utils/norms.ts';
 
 const NOW = new Date('2026-12-24T10:30:00.000Z');
 const fresh = '2026-12-24T10:25:00.000Z';
@@ -150,5 +153,92 @@ describe('чтение из Supabase', () => {
       })('t', {}),
       ClimateSourceError
     );
+  });
+});
+
+describe('вечерняя сводка климата', () => {
+  const NBSP = '\u00a0';
+  type Point = Parameters<typeof describeRoom>[0]['points'][number];
+  const point = (values: Partial<Point>): Point => ({
+    time: '00:00',
+    temperature: null,
+    humidity: null,
+    pressure: null,
+    co2: null,
+    pm25: null,
+    pm10: null,
+    ...values,
+  });
+
+  test('диапазон температуры: тире, многоточие с минусом, одно число', () => {
+    assert.equal(temperatureRange([22.4, 24.6, 23]), '22–25°');
+    assert.equal(temperatureRange([-4.2, -1.3]), '−4…−1°');
+    assert.equal(temperatureRange([-2, 3.4]), '−2…+3°');
+    assert.equal(temperatureRange([21.2, 21.4]), '21°');
+    assert.equal(temperatureRange([-0.2, 0.3]), '0°');
+    assert.equal(temperatureRange([]), null);
+  });
+
+  test('по предложению на комнату: цифры и только то, что вышло из нормы', () => {
+    const text = buildDigestText([
+      {
+        name: 'Квартира',
+        outdoor: false,
+        points: [
+          point({temperature: 22.1, humidity: 14, co2: 650}),
+          point({temperature: 24.8, humidity: 16, co2: 900}),
+          point({temperature: 23, humidity: 15, co2: 1200}),
+        ],
+      },
+      {name: 'Спальня', outdoor: false, points: [point({temperature: 21, humidity: 45}), point({})]},
+      {
+        name: 'Балкон',
+        outdoor: true,
+        points: [
+          ...Array.from({length: 6}, () => point({temperature: -4, humidity: 80, pm25: 40})),
+          point({temperature: -1, humidity: 85, pm25: 15}),
+        ],
+      },
+    ]);
+    assert.equal(
+      text,
+      `Квартира: 22–25°, влажность 15${NBSP}%, сухо, душно было 2${NBSP}часа. ` +
+        `Спальня: 21°, влажность 45${NBSP}%. ` +
+        `Балкон: −4…−1°, пыль была выше нормы 6${NBSP}часов.`
+    );
+  });
+
+  test('влажно, один час, молчащий датчик и пустые сутки', () => {
+    assert.equal(
+      describeRoom({name: 'Ванная', outdoor: false, points: [point({humidity: 71, co2: 801})]}),
+      `Ванная: влажность 71${NBSP}%, влажно, душно было 1${NBSP}час.`
+    );
+    const silent = {name: 'Спальня', outdoor: false, points: [point({}), point({})]};
+    assert.equal(describeRoom(silent), 'Спальня: показаний за день нет.');
+    assert.equal(buildDigestText([silent]), null, 'сообщать не о чем');
+    assert.match(
+      buildDigestText([silent, {name: 'Балкон', outdoor: true, points: [point({temperature: 3})]}]) ?? '',
+      /^Спальня: показаний за день нет\. Балкон: 3°\.$/
+    );
+  });
+
+  test('сводка читает историю всех датчиков', async () => {
+    const tables: string[] = [];
+    const read: RowReader = async (table) => {
+      tables.push(table);
+      if (table === 'weather_logs') {
+        return [{created_at: fresh, temperature: 5, ds18_temperature: -3.2, humidity: 70, pm2_5: 4, pm25: 4}];
+      }
+      return [{created_at: fresh, temperature: 22.6, humidity: 41, pressure: 690}];
+    };
+    const text = await readClimateDigest(read, NOW);
+    assert.equal(text, `Квартира: 23°, влажность 41${NBSP}%. Спальня: 23°, влажность 41${NBSP}%. Балкон: −3°.`);
+    assert.deepEqual([...new Set(tables)].sort(), ['flat_climate_metrics', 'telemetry', 'weather_logs']);
+  });
+
+  test('границы нормы совпадают с теми, что рисует приложение', () => {
+    assert.deepEqual(CLIMATE_NORMS.humidity, NORMS.humidity);
+    assert.deepEqual(CLIMATE_NORMS.co2, NORMS.co2);
+    assert.deepEqual(CLIMATE_NORMS.pm25, NORMS.pm25);
   });
 });

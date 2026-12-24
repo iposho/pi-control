@@ -1,5 +1,6 @@
 import React from 'react';
 import {Logo} from './components/Logo';
+import {ThemeToggle} from './components/ThemeToggle';
 import {LayoutGrid, MoreHorizontal, Settings, WifiOff} from 'lucide-react';
 import {api, formatTimeShort} from './api/client';
 import {ToastContainer} from './components/States';
@@ -142,8 +143,11 @@ const AppShell: React.FC = () => {
             </nav>
           </div>
 
-          <div className="truncate text-xs text-mute">
-            {authState.status === 'signedIn' ? authState.user.email : ''}
+          <div>
+            <ThemeToggle />
+            <div className="truncate text-xs text-mute">
+              {authState.status === 'signedIn' ? authState.user.email : ''}
+            </div>
           </div>
         </aside>
 

@@ -71,16 +71,26 @@ const PREF_KEYS: (keyof NotificationSettings)[] = [
   'containerStopped',
   'systemUpdates',
   'serverLifecycle',
+  'climateDigest',
 ];
 
-// Появились позже остальных: старая версия приложения их не присылает, и они считаются включёнными.
-const LATE_KEYS = new Set<keyof NotificationSettings>(['serverLifecycle']);
+// Появились позже остальных: старая версия приложения их не присылает, и за неё решает значение отсюда.
+// Вечерняя сводка выключена, пока человек сам её не включит: такую же шлёт в Telegram бот.
+const LATE_DEFAULTS: Partial<Record<keyof NotificationSettings, boolean>> = {
+  serverLifecycle: true,
+  climateDigest: false,
+};
+
+/** Хочет ли подписка получать события этого вида. */
+export function wants(prefs: NotificationSettings, kind: keyof NotificationSettings): boolean {
+  return prefs[kind] ?? LATE_DEFAULTS[kind] ?? false;
+}
 
 export function parsePrefs(raw: unknown): NotificationSettings | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const prefs = {} as NotificationSettings;
   for (const key of PREF_KEYS) {
-    const value = (raw as Record<string, unknown>)[key] ?? (LATE_KEYS.has(key) ? true : undefined);
+    const value = (raw as Record<string, unknown>)[key] ?? LATE_DEFAULTS[key];
     if (typeof value !== 'boolean') return null;
     prefs[key] = value;
   }
@@ -115,9 +125,7 @@ export async function deliver(
 }
 
 export async function deliverEvent(store: PushStore, send: PushSender, event: PushEvent): Promise<number> {
-  const targets = store
-    .list()
-    .filter((subscription) => subscription.prefs[event.kind] ?? LATE_KEYS.has(event.kind));
+  const targets = store.list().filter((subscription) => wants(subscription.prefs, event.kind));
   const sent = await deliver(store, send, targets, {title: event.title, body: event.body, tag: event.tag});
   // Событие остаётся в истории, даже если получать его было некому.
   store.remember({at: new Date().toISOString(), kind: event.kind, title: event.title, body: event.body, sent});

@@ -4,11 +4,11 @@ import os from 'node:os';
 import type {InventorySection} from '../../../src/api/client.ts';
 
 /** Запускает команду и возвращает её вывод; при ошибке — null. Подменяется в тестах. */
-export type InfoRunner = (command: string, args: string[]) => Promise<string | null>;
+export type InfoRunner = (command: string, args: string[], timeoutMs?: number) => Promise<string | null>;
 
-export const runInfo: InfoRunner = (command, args) =>
+export const runInfo: InfoRunner = (command, args, timeoutMs = 10_000) =>
   new Promise((resolve) => {
-    execFile(command, args, {timeout: 10_000}, (error, stdout) => resolve(error ? null : stdout));
+    execFile(command, args, {timeout: timeoutMs}, (error, stdout) => resolve(error ? null : stdout));
   });
 
 async function readText(file: string): Promise<string | null> {
@@ -47,7 +47,7 @@ export function parseDisks(output: string | null): string[] {
     .filter(([name]) => name && !/^(zram|loop|ram)/.test(name))
     .map(([name, size, ...model]) => {
       const kind = name.startsWith('mmcblk') ? 'SD-карта' : model.join(' ') || name;
-      return `${kind}, ${size.replace(/G$/, ' ГБ').replace(/T$/, ' ТБ').replace(/M$/, ' МБ')}`;
+      return `${kind}, ${size.replace('.', ',').replace(/G$/, ' ГБ').replace(/T$/, ' ТБ').replace(/M$/, ' МБ')}`;
     });
 }
 
@@ -91,7 +91,7 @@ export async function readInventory(
       items: [
         ...item('Модель', model),
         ...item('Процессор', cpu.length > 0 ? `${cpu.length} ядра, ${os.arch()}` : null),
-        ...item('Память', `${(os.totalmem() / 1024 ** 3).toFixed(1)} ГБ`),
+        ...item('Память', `${(os.totalmem() / 1024 ** 3).toFixed(1).replace('.', ',')} ГБ`),
         ...parseDisks(disks).flatMap((disk) => item('Накопитель', disk)),
         ...item('Питание', describePower(throttled)),
         ...item('Прошивка', firstLine(firmware)),

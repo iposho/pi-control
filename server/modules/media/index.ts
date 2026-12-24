@@ -14,6 +14,7 @@ import {
   toggleMute,
 } from './player.ts';
 import type {CoverFinder} from './player.ts';
+import {readPlayerLog} from './log.ts';
 import {createSpotifyClient, createSpotifyKeyStore, isKey, SpotifyError} from './spotify.ts';
 import type {SpotifyClient, SpotifyKeyStore} from './spotify.ts';
 import {getUser, requireSuperuser} from '../../auth.ts';
@@ -150,6 +151,20 @@ export function createMediaModule(
           res.json({ok: true, message: muted ? 'Звук выключен' : 'Звук включён'});
         } catch (error) {
           failed(res, error);
+        }
+      });
+
+      /**
+       * GET /api/v1/media/log — последние строки журнала плеера.
+       * Доступ как у журнала контейнеров: любой вошедший; ключи и имя учётной записи вырезаются.
+       */
+      router.get('/log', async (_req, res) => {
+        try {
+          res.json({lines: await readPlayerLog(run)});
+        } catch (error) {
+          if (!(error instanceof MediaError)) throw error;
+          console.error('[media]', error.message);
+          sendError(res, 502, 'SERVER', 'Журнал плеера не прочитался. Нажмите «Обновить» через минуту');
         }
       });
 

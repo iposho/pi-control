@@ -22,6 +22,9 @@ import {
   formatDateTime,
   formatTimeShort,
   type JobInfo,
+  type OpenPort,
+  type ProcessLoad,
+  type ProcessesInfo,
   type SystemStatus,
   type SystemHistoryRange,
 } from '../../api/client';
@@ -35,10 +38,15 @@ import {
 import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import {Sparkline} from '../../components/Sparkline';
-import {degrees, durationWords, formatBytes, formatWhen, num, withUnit} from '../../utils/format';
+import {degrees, durationWords, formatBytes, formatWhen, num, plural, withUnit} from '../../utils/format';
 import {NORMS, outOfNorm} from '../../utils/norms';
 import type {AppModule} from '../../types/module';
 import {chartColors} from '../../utils/chart';
+
+/** Docker отдаёт размеры по-английски («14.52GB»); на экране — запятая, пробел и русская единица. */
+const DOCKER_UNITS: Record<string, string> = {B: 'Б', kB: 'КБ', KB: 'КБ', MB: 'МБ', GB: 'ГБ', TB: 'ТБ'};
+const dockerSize = (raw: string) =>
+  raw.replace(/([\d.]+)\s*(B|kB|KB|MB|GB|TB)\b/g, (_, value: string, unit: string) => `${value.replace('.', ',')}\u00a0${DOCKER_UNITS[unit]}`);
 
 const NBSP = '\u00a0';
 
@@ -210,13 +218,27 @@ interface Metric {
   threshold: string;
   /** Показывать ли подпись под засечкой. */
   captioned: boolean;
+  /** Пояснение к плохому значению: кто виноват. */
+  note?: string;
 }
 
 function clampPercent(value: number): number {
   return Math.min(100, Math.max(0, value));
 }
 
-function buildMetrics(s: SystemStatus): Metric[] {
+/** Процесс и его контейнер одной строкой; одинаковые имена не повторяются. */
+function processTitle(item: ProcessLoad): string {
+  return item.container && item.container !== item.name ? `${item.name} (${item.container})` : item.name;
+}
+
+/** Рядом с тревожной цифрой — виновник: «больше всех: n8n, 61 %». */
+function culpritLine(top: ProcessLoad | undefined): string | undefined {
+  // Виновник — тот, кто заметен. «94 %, больше всех: X, 6 %» ничего не объясняет: нагрузка размазана по многим.
+  if (!top || top.cpuPercent < 15) return top ? 'нагрузка разошлась по многим процессам' : undefined;
+  return `больше всех: ${processTitle(top)}, ${withUnit(top.cpuPercent, '%')}`;
+}
+
+function buildMetrics(s: SystemStatus, cpuCulprit?: ProcessLoad): Metric[] {
   return [
     {
       key: 'cpu',
@@ -228,6 +250,7 @@ function buildMetrics(s: SystemStatus): Metric[] {
       tick: NORMS.cpuLoad.hi,
       threshold: `тревога с ${withUnit(NORMS.cpuLoad.hi, '%')}`,
       captioned: true,
+      note: outOfNorm(s.cpuLoad, NORMS.cpuLoad) ? culpritLine(cpuCulprit) : undefined,
     },
     {
       key: 'heat',
@@ -307,10 +330,216 @@ const MetricRow: React.FC<{metric: Metric; bullet?: boolean}> = ({metric, bullet
             {metric.threshold}
           </p>
         )}
+        {bullet && metric.note && <p className="mt-1.5 text-sm break-words text-danger">{metric.note}</p>}
       </div>
     )}
   </div>
 );
+
+const GREY_LINE = 'mt-3 text-sm text-mute';
+
+/** «Что нагружает сервер»: пять самых прожорливых процессов; сортировка переключается. */
+const TopProcesses: React.FC<{data: ProcessesInfo | null; loading: boolean; error: string | null}> = ({
+  data,
+  loading,
+  error,
+}) => {
+  const [order, setOrder] = useState<'cpu' | 'memory'>('cpu');
+  const rows = (order === 'cpu' ? data?.byCpu : data?.byMemory) ?? [];
+  return (
+    <div className="surface-card">
+      <h2 className="section-title text-ink">Что нагружает сервер</h2>
+      {!data ? (
+        <p className={GREY_LINE}>{loading ? 'Замеряем…' : error ?? 'Не удалось узнать, попробуйте обновить экран.'}</p>
+      ) : (
+        <>
+          <div className="mt-2 flex gap-1" role="group" aria-label="По чему упорядочить">
+            {(
+              [
+                ['cpu', 'по процессору'],
+                ['memory', 'по памяти'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={order === key}
+                onClick={() => setOrder(key)}
+                className={`min-h-[40px] px-2.5 text-sm ${order === key ? 'bg-accent font-bold text-on-accent' : 'link-action'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {rows.length === 0 ? (
+            <p className={GREY_LINE}>Сейчас сервер ничем не занят.</p>
+          ) : (
+            <table className="mt-2 w-full max-w-xl table-fixed text-sm">
+              <thead className="text-xs text-mute">
+                <tr>
+                  <th className="py-1.5 text-left font-normal">Процесс</th>
+                  <th className="w-24 py-1.5 text-right font-normal">Процессор</th>
+                  <th className="w-20 py-1.5 text-right font-normal">Память</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-rule border-t border-rule">
+                {rows.map((row, index) => (
+                  <tr key={`${row.name}-${index}`}>
+                    <td className="py-2.5 pr-3 break-words text-ink">
+                      {row.name}
+                      {row.container && row.container !== row.name && (
+                        <span className="block text-xs text-mute">контейнер {row.container}</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 text-right align-top whitespace-nowrap tabular-nums text-ink">
+                      {withUnit(row.cpuPercent, '%', row.cpuPercent < 10 ? 1 : 0)}
+                    </td>
+                    <td className="py-2.5 text-right align-top whitespace-nowrap tabular-nums text-ink">
+                      {formatBytes(row.memoryMb * 1024 ** 2)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
+
+// Системные службы принадлежат root, и их имён серверу не видно: подсказываем по номеру порта.
+const KNOWN_PORTS: Record<number, string> = {
+  22: 'SSH',
+  53: 'DNS',
+  80: 'веб-сервер',
+  443: 'веб-сервер',
+  631: 'печать',
+  1900: 'поиск устройств (SSDP)',
+  5353: 'поиск устройств (mDNS)',
+};
+
+function portOwner(port: OpenPort): string | null {
+  if (port.container) return `контейнер ${port.container}`;
+  return port.process ?? KNOWN_PORTS[port.port] ?? null;
+}
+
+const PortsTable: React.FC<{ports: OpenPort[]; scope: string}> = ({ports, scope}) => (
+  <table className="mt-2 w-full table-fixed text-sm">
+    <thead className="text-xs text-mute">
+      <tr>
+        <th className="w-24 py-1.5 text-left font-normal">Порт</th>
+        <th className="py-1.5 text-left font-normal">Кто слушает</th>
+        <th className="w-28 py-1.5 text-right font-normal">Откуда доступен</th>
+      </tr>
+    </thead>
+    <tbody className="divide-y divide-rule border-t border-rule">
+      {ports.map((port) => {
+        const owner = portOwner(port);
+        return (
+          <tr key={`${port.protocol}-${port.port}`}>
+            <td className="py-2.5 align-top whitespace-nowrap text-ink">
+              <span className="font-mono-data text-[13px]">{port.port}</span>
+              {port.protocol === 'udp' && <span className="ml-1 text-xs text-mute">UDP</span>}
+            </td>
+            <td className={`py-2.5 pr-2 align-top break-words ${owner ? 'text-ink' : 'text-mute'}`}>
+              {owner ?? 'системная служба'}
+            </td>
+            <td className="py-2.5 text-right align-top text-mute">{scope}</td>
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+);
+
+/** «Открытые порты»: сначала то, что видно всей сети; внутренние порты свёрнуты. */
+const OpenPorts: React.FC = () => {
+  const query = useApiQuery('system_ports', api.system.getPorts);
+  const [showLocal, setShowLocal] = useState(false);
+  const all = query.data ?? [];
+  const network = all.filter((port) => port.scope === 'network');
+  // Безымянные UDP-порты — временные, их десятки: им хватит одной строки с номерами.
+  const isNoise = (port: OpenPort) => port.protocol === 'udp' && portOwner(port) === null;
+  const listed = network.filter((port) => !isNoise(port));
+  const noise = network.filter(isNoise);
+  const local = all.filter((port) => port.scope === 'local');
+  return (
+    <div className="surface-card min-w-0">
+      <h2 className="section-title text-ink">Открытые порты</h2>
+      {!query.data ? (
+        <p className={GREY_LINE}>{query.loading ? 'Смотрим, кто слушает…' : query.error ?? 'Не удалось получить список портов.'}</p>
+      ) : all.length === 0 ? (
+        <p className={GREY_LINE}>Сервер не сообщил об открытых портах.</p>
+      ) : (
+        <>
+          {listed.length > 0 ? (
+            <PortsTable ports={listed} scope="вся сеть" />
+          ) : (
+            <p className={GREY_LINE}>Из сети сервер недоступен ни по одному порту.</p>
+          )}
+          {noise.length > 0 && (
+            <p className="mt-3 text-xs break-words text-mute">
+              Ещё {noise.length}{NBSP}{plural(noise.length, 'временный порт', 'временных порта', 'временных портов')} UDP
+              без известного владельца:{' '}
+              <span className="font-mono-data">{noise.map((port) => port.port).join(', ')}</span>
+            </p>
+          )}
+          {local.length > 0 &&
+            (showLocal ? (
+              <div className="mt-4">
+                <PortsTable ports={local} scope="только этот компьютер" />
+              </div>
+            ) : (
+              <button type="button" onClick={() => setShowLocal(true)} className="link-action mt-3 min-h-[40px] text-left text-sm">
+                ещё {local.length} только для этого компьютера
+              </button>
+            ))}
+        </>
+      )}
+    </div>
+  );
+};
+
+/** «Устройства в сети»: кого сервер недавно видел рядом; сеть при этом не сканируется. */
+const Neighbors: React.FC = () => {
+  const query = useApiQuery('system_neighbors', api.system.getNeighbors);
+  const devices = query.data ?? [];
+  return (
+    <div className="surface-card min-w-0">
+      <h2 className="section-title text-ink">Устройства в сети</h2>
+      {!query.data ? (
+        <p className={GREY_LINE}>{query.loading ? 'Смотрим, кто рядом…' : query.error ?? 'Не удалось получить список устройств.'}</p>
+      ) : devices.length === 0 ? (
+        <p className={GREY_LINE}>Сервер пока ни с кем в сети не общался.</p>
+      ) : (
+        <table className="mt-2 w-full table-fixed text-sm">
+          <thead className="text-xs text-mute">
+            <tr>
+              <th className="py-1.5 text-left font-normal">Имя или адрес</th>
+              <th className="w-28 py-1.5 text-right font-normal">Состояние</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-rule border-t border-rule">
+            {devices.map((device) => (
+              <tr key={device.address}>
+                <td className="py-2.5 pr-2 break-words text-ink">
+                  {device.name ?? (device.isGateway ? 'роутер' : null)}
+                  <span className={`font-mono-data text-[13px] ${device.name || device.isGateway ? 'block text-mute' : ''}`}>
+                    {device.address}
+                  </span>
+                </td>
+                <td className="py-2.5 text-right align-top text-mute">
+                  {device.state === 'reachable' ? 'на связи' : 'был недавно'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+};
 
 const TOO_FEW_POINTS = 'Замеры только начались. График появится через несколько минут.';
 
@@ -390,6 +619,7 @@ const SystemScreen: React.FC = () => {
   const historyQuery = useApiQuery(`system_history_${historyRange}`, () => api.system.getHistory(historyRange));
   const disksQuery = useApiQuery('system_disks', api.system.getDisks);
   const networkQuery = useApiQuery('system_network', api.system.getNetwork);
+  const processesQuery = useApiQuery('system_processes', api.system.getProcesses);
   const benchQuery = useApiQuery('system_benchmarks', api.system.getBenchmarks);
   const backupsQuery = useApiQuery('backups', api.backups.get);
   const inventoryQuery = useApiQuery('system_inventory', api.system.getInventory, {
@@ -438,7 +668,7 @@ const SystemScreen: React.FC = () => {
 
   const s = statusQuery.data;
   const chartsLayout = settings.layout === 'charts';
-  const metrics = buildMetrics(s);
+  const metrics = buildMetrics(s, processesQuery.data?.byCpu[0]);
   const cpuMetric = metrics[0];
 
   const isDark = resolvedTheme === 'dark';
@@ -739,6 +969,7 @@ const SystemScreen: React.FC = () => {
                   <span className="figure-unit">%</span>
                 </p>
                 {cpuMetric.bad && <p className="mt-1 text-sm font-bold text-danger">высокая нагрузка</p>}
+                {cpuMetric.note && <p className="mt-0.5 text-sm break-words text-danger">{cpuMetric.note}</p>}
                 <div className="mt-3">
                   <MetricBar metric={cpuMetric} thick />
                 </div>
@@ -885,6 +1116,8 @@ const SystemScreen: React.FC = () => {
         </div>
       </div>
       )}
+
+      <TopProcesses data={processesQuery.data} loading={processesQuery.loading} error={processesQuery.error} />
 
       <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-2">
         {/* Сведения о сервере */}
@@ -1035,10 +1268,10 @@ const SystemScreen: React.FC = () => {
                 <div key={item.title} className="flex items-baseline justify-between gap-4 py-2.5">
                   <dt className="text-mute">Docker: {item.title.toLowerCase()}</dt>
                   <dd className="text-right font-medium tabular-nums text-ink">
-                    {item.size}
+                    {dockerSize(item.size)}
                     {item.reclaimable !== '0B' && (
                       <span className="ml-1.5 text-xs font-normal text-mute">
-                        освободится {item.reclaimable}
+                        освободится {dockerSize(item.reclaimable)}
                       </span>
                     )}
                   </dd>
@@ -1179,6 +1412,12 @@ const SystemScreen: React.FC = () => {
             )}
           </div>
         )}
+      </div>
+
+      {/* Порты и соседи по сети — продолжение раздела «Сеть» */}
+      <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-2">
+        <OpenPorts />
+        <Neighbors />
       </div>
 
       {/* Оборудование и программы */}

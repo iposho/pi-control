@@ -5,13 +5,14 @@ import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/State
 import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import type {AppModule} from '../../types/module';
-import {formatWhen} from '../../utils/format';
+import {degrees, formatWhen, num, plural, withUnit} from '../../utils/format';
 
 const NBSP = '\u00a0';
-// Минус — настоящий знак, а не дефис.
-const degrees = (value: number) => `${Math.round(value) < 0 ? '−' : ''}${Math.abs(Math.round(value))}°`;
-const amount = (value: number) =>
-  value.toLocaleString('ru-RU', {maximumFractionDigits: value < 20 ? 2 : 0}).replace(/\u00a0/g, '\u202f');
+// Курс дешёвой валюты — с копейками, дорогой — целым числом.
+const amount = (value: number) => num(value, value < 20 ? 2 : 0);
+const drams = (value: number) => withUnit(value, '֏', value < 20 ? 2 : 0);
+const wind = (value: number) => withUnit(value, 'м/с', Number.isInteger(value) ? 0 : 1);
+const percent = (value: number) => withUnit(Math.round(value), '%');
 const WEEKDAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 const dayName = (date: string, index: number) =>
   index === 0 ? 'сегодня' : index === 1 ? 'завтра' : WEEKDAYS[new Date(`${date}T12:00:00`).getDay()];
@@ -36,8 +37,8 @@ const WeatherWidget: React.FC = () => {
   const today = days[0];
   const details = [
     current.feelsLike !== null && `ощущается как ${degrees(current.feelsLike)}`,
-    current.wind !== null && `ветер ${amount(current.wind)}${NBSP}м/с`,
-    current.humidity !== null && `влажность ${Math.round(current.humidity)}${NBSP}%`,
+    current.wind !== null && `ветер ${wind(current.wind)}`,
+    current.humidity !== null && `влажность ${percent(current.humidity)}`,
   ].filter(Boolean);
 
   return (
@@ -55,7 +56,7 @@ const WeatherWidget: React.FC = () => {
         <p className={`mt-0.5 text-xs tabular-nums ${muted}`}>
           сегодня {degrees(today.min)} … {degrees(today.max)}
           {today.precipitation !== null && today.precipitation >= 30
-            ? `, осадки ${Math.round(today.precipitation)}${NBSP}%`
+            ? `, осадки ${percent(today.precipitation)}`
             : ''}
         </p>
       )}
@@ -79,7 +80,7 @@ const RatesWidget: React.FC = () => {
         <span className="text-base font-bold text-ink">Курсы валют</span>
       </div>
       {rates.data.currencies.length === 0 ? (
-        <p className={`mt-3 text-sm ${muted}`}>Курсов в базе пока нет.</p>
+        <p className={`mt-3 text-sm ${muted}`}>Курсов пока нет.</p>
       ) : (
         <table className="mt-2 w-full text-sm tabular-nums">
           <thead className={`text-xs ${muted}`}>
@@ -93,8 +94,8 @@ const RatesWidget: React.FC = () => {
             {rates.data.currencies.map((currency) => (
               <tr key={currency.code} className="border-t border-rule text-ink">
                 <td className="py-1.5">{currency.code}</td>
-                <td className="py-1.5 text-right font-medium">{amount(currency.buy)} ֏</td>
-                <td className="py-1.5 text-right font-medium">{amount(currency.sell)} ֏</td>
+                <td className="py-1.5 text-right font-medium">{drams(currency.buy)}</td>
+                <td className="py-1.5 text-right font-medium">{drams(currency.sell)}</td>
               </tr>
             ))}
           </tbody>
@@ -181,7 +182,12 @@ const CYCLE_MINUTES = 90;
 const FALL_ASLEEP_MINUTES = 14;
 const CYCLES = [6, 5, 4];
 const clock = (date: Date) => date.toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'});
-const hours = (cycles: number) => `${((cycles * CYCLE_MINUTES) / 60).toLocaleString('ru-RU')}${NBSP}ч`;
+// Словами, а не «7,5 ч»; при дробном числе — «часа».
+const hours = (cycles: number) => {
+  const value = (cycles * CYCLE_MINUTES) / 60;
+  const whole = Number.isInteger(value);
+  return `${num(value, whole ? 0 : 1)}${NBSP}${whole ? plural(value, 'час', 'часа', 'часов') : 'часа'}`;
+};
 
 const SleepCard: React.FC = () => {
   const [wake, setWake] = useState('07:30');
@@ -224,9 +230,12 @@ const SleepCard: React.FC = () => {
             <tr key={row.cycles} className="text-ink">
               <td className="py-2.5">
                 {hours(row.cycles)}
-                <span className={`ml-2 text-xs ${muted}`}>{row.cycles} циклов</span>
+                <span className={`ml-2 text-xs ${muted}`}>{row.cycles}{NBSP}{plural(row.cycles, 'цикл', 'цикла', 'циклов')}</span>
               </td>
-              <td className="py-2.5 text-right font-medium">{row.bed < now ? '—' : clock(row.bed)}</td>
+              <td className="py-2.5 text-right font-medium">
+                {/* Время уже прошло — говорим об этом словами, а не прочерком. */}
+                {row.bed < now ? <span className={`font-normal ${muted}`}>уже поздно</span> : clock(row.bed)}
+              </td>
               <td className="py-2.5 text-right font-medium">{clock(row.up)}</td>
             </tr>
           ))}
@@ -267,8 +276,8 @@ const DailyScreen: React.FC = () => {
             </p>
             <p className={`mt-1 text-sm tabular-nums ${muted}`}>
               {[
-                weather.data.current.wind !== null && `ветер ${amount(weather.data.current.wind)}${NBSP}м/с`,
-                weather.data.current.humidity !== null && `влажность ${Math.round(weather.data.current.humidity)}${NBSP}%`,
+                weather.data.current.wind !== null && `ветер ${wind(weather.data.current.wind)}`,
+                weather.data.current.humidity !== null && `влажность ${percent(weather.data.current.humidity)}`,
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -281,7 +290,7 @@ const DailyScreen: React.FC = () => {
                     <td className="py-2.5 text-ink">
                       {day.text}
                       {day.precipitation !== null && day.precipitation >= 30 && (
-                        <span className={`ml-2 text-xs ${muted}`}>осадки {Math.round(day.precipitation)}{NBSP}%</span>
+                        <span className={`ml-2 text-xs ${muted}`}>осадки {percent(day.precipitation)}</span>
                       )}
                     </td>
                     <td className="py-2.5 text-right whitespace-nowrap text-ink">
@@ -293,7 +302,7 @@ const DailyScreen: React.FC = () => {
             </table>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
               <p className={`text-xs ${muted}`}>Open-Meteo, обновлено в {new Date(weather.data.updatedAt).toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'})}</p>
-              <button type="button" onClick={() => setPicking((value) => !value)} className={button}>
+              <button type="button" onClick={() => setPicking((value) => !value)} className="link-action min-h-[44px] text-sm">
                 {picking ? 'Оставить этот город' : 'Сменить город'}
               </button>
             </div>
@@ -314,7 +323,7 @@ const DailyScreen: React.FC = () => {
         {rates.error || !rates.data ? (
           <ErrorState compact message={rates.error ?? 'Нет данных о курсах'} onRetry={() => void rates.refetch()} />
         ) : rates.data.currencies.length === 0 ? (
-          <p className={`mt-2 text-sm ${muted}`}>Курсов в базе пока нет.</p>
+          <p className={`mt-2 text-sm ${muted}`}>Курсов пока нет — появятся, когда сервер получит их от банка.</p>
         ) : (
           <>
             <table className="mt-2 w-full text-sm tabular-nums">
@@ -329,8 +338,8 @@ const DailyScreen: React.FC = () => {
                 {rates.data.currencies.map((currency) => (
                   <tr key={currency.code} className="text-ink">
                     <td className="py-2.5">{currency.code}</td>
-                    <td className="py-2.5 text-right font-medium">{amount(currency.buy)} ֏</td>
-                    <td className="py-2.5 text-right font-medium">{amount(currency.sell)} ֏</td>
+                    <td className="py-2.5 text-right font-medium">{drams(currency.buy)}</td>
+                    <td className="py-2.5 text-right font-medium">{drams(currency.sell)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -341,8 +350,7 @@ const DailyScreen: React.FC = () => {
               </p>
             )}
             <p className={`mt-2 text-xs ${muted}`}>
-              {rates.data.source ?? 'Источник неизвестен'}
-              {rates.data.at && `, ${formatWhen(rates.data.at)}`}
+              {[rates.data.source, rates.data.at && formatWhen(rates.data.at)].filter(Boolean).join(', ')}
             </p>
           </>
         )}

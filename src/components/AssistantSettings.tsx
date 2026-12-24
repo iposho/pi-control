@@ -9,13 +9,13 @@ import {
   type AssistantUsage,
 } from '../api/client';
 import {EFFORT_LABEL} from '../modules/assistant';
+// Деньги пишутся одинаково здесь и на экране помощника: расход до цента, тарифы — точнее.
+import {rate, usd} from '../modules/assistant/money';
 import {useApp} from '../context/AppContext';
 
 const field =
   'mt-1 min-h-[44px] w-full rounded-ui border border-rule bg-paper px-3 text-sm text-ink outline-none focus:border-ink ';
 const button = 'min-h-[44px] rounded-ui px-4 text-sm font-medium transition-colors disabled:opacity-50';
-const usd = (value: number) =>
-  `${value.toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: value < 1 ? 3 : 2})} $`;
 const tokens = (value: number) => value.toLocaleString('ru-RU');
 
 /** Ключ одного провайдера: состояние, проверка связи, замена и удаление. */
@@ -319,9 +319,9 @@ export const AssistantSettings: React.FC = () => {
                         {item.title}
                         <span className="ml-1.5 text-mute">{providerTitle(item.provider)}</span>
                       </td>
-                      <td className="py-1.5 text-right">{usd(item.input)}</td>
-                      <td className="py-1.5 text-right">{usd(item.output)}</td>
-                      <td className="py-1.5 text-right">{usd(item.cacheRead)}</td>
+                      <td className="py-1.5 text-right">{rate(item.input)}</td>
+                      <td className="py-1.5 text-right">{rate(item.output)}</td>
+                      <td className="py-1.5 text-right">{rate(item.cacheRead)}</td>
                     </tr>
                   ))}
                 </tbody>

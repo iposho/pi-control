@@ -5,6 +5,7 @@ import {createApp} from '../../app.ts';
 import {createLastTrackStore, createMediaModule} from './index.ts';
 import {MediaError, parseMixer, parsePlayback} from './player.ts';
 import type {CommandRunner} from './player.ts';
+import {formatLogLine, LOG_LINES, parsePlayerLog, redact} from './log.ts';
 
 const LOADING =
   'Dec 23 17:38:09 pi librespot[1]: [2026-12-23T13:38:09Z INFO  librespot_playback::player] Loading <Masters of the Universe> from <Juno Reactor> with Spotify URI <spotify:track:2uf2VzI3JYp>';
@@ -26,6 +27,58 @@ describe('разбор состояния плеера', () => {
     assert.deepEqual(parseMixer('  Front Left: Playback 45875 [70%] [on]\n'), {volume: 70, muted: false});
     assert.deepEqual(parseMixer('  Mono: Playback 0 [0%] [-99.00dB] [off]'), {volume: 0, muted: true});
     assert.equal(parseMixer('amixer: Unable to find simple control'), null);
+  });
+});
+
+describe('журнал плеера', () => {
+  const line = (time: string, text: string) =>
+    `2026-12-24T${time}+0400 pi librespot[1234]: [2026-12-24T09:00:00Z ${text}`;
+
+  test('строка укорачивается до даты, времени и текста', () => {
+    assert.equal(
+      formatLogLine(line('13:47:25', 'INFO librespot_playback::player] Loading <Song> from <Artist> with Spotify URI <spotify:track:2uf2VzI3JYp>')),
+      '24.12 13:47:25 Loading <Song> from <Artist> with Spotify URI <spotify:track:2uf2VzI3JYp>'
+    );
+    assert.equal(
+      formatLogLine(line('13:47:26', 'WARN librespot_connect::state] couldn\'t load context info')),
+      "24.12 13:47:26 WARN couldn't load context info"
+    );
+    assert.equal(
+      formatLogLine('2026-12-24T13:00:00+0400 pi systemd[1]: Started raspotify.service.'),
+      '24.12 13:00:00 Started raspotify.service.'
+    );
+    assert.equal(formatLogLine('  что-то без времени '), 'что-то без времени');
+  });
+
+  test('ключи и имя учётной записи вырезаются', () => {
+    const secret = 'A1b2C3d4E5f6A1b2C3d4E5f6A1b2C3d4E5f6';
+    const cases = [
+      `Authenticated as 'someaccount123' !`,
+      `request failed: Authorization: Bearer abc.DEF-123_xyz`,
+      `login with username=listener password="p@ss word" ok`,
+      `token: ${secret}`,
+      `GET https://api.example.test/v1/me?access_token=shortone&x=1 failed`,
+      `cached credentials blob ${secret}`,
+    ];
+    for (const text of cases) {
+      const clean = redact(text);
+      for (const leak of ['someaccount123', 'abc.DEF-123_xyz', 'listener', 'p@ss', secret, 'shortone']) {
+        assert.ok(!clean.includes(leak), `${leak} осталось в «${clean}»`);
+      }
+    }
+    assert.equal(redact(`Authenticated as 'someaccount123' !`), `Authenticated as '…' !`);
+    assert.equal(redact('GET https://api.example.test/v1/me?access_token=x failed'), 'GET https://api.example.test/v1/me?… failed');
+    // Обычные строки и короткий номер трека остаются как есть.
+    const plain = 'Loading <Song> from <Artist> with Spotify URI <spotify:track:2uf2VzI3JYpAbCdEfGhIjK>';
+    assert.equal(redact(plain), plain);
+  });
+
+  test('служебные строки journalctl отбрасываются, остаются последние', () => {
+    assert.deepEqual(parsePlayerLog('-- No entries --\n'), []);
+    const many = Array.from({length: LOG_LINES + 5}, (_, index) => `строка ${index}`).join('\n');
+    const parsed = parsePlayerLog(`-- Boot 0123 --\n${many}\n\n`);
+    assert.equal(parsed.length, LOG_LINES);
+    assert.equal(parsed.at(-1), `строка ${LOG_LINES + 4}`);
   });
 });
 
@@ -97,6 +150,38 @@ describe('API «Медиа»', () => {
     };
     return {run, calls};
   };
+
+  test('журнал плеера: фиксированная команда, без ключей, сбой — понятная ошибка', async () => {
+    const calls: string[][] = [];
+    let ok = true;
+    const run: CommandRunner = async (command, args) => {
+      calls.push([command, ...args]);
+      return {
+        stdout:
+          "2026-12-24T13:47:22+0400 pi librespot[1]: [2026-12-24T09:47:22Z INFO librespot_core::session] Authenticated as 'someaccount123' !\n" +
+          '2026-12-24T13:47:23+0400 pi librespot[1]: [2026-12-24T09:47:23Z INFO librespot_connect::spirc] device became inactive\n',
+        ok,
+      };
+    };
+    const api = await start(run);
+    try {
+      assert.equal((await api.call('GET', '/log', undefined, 'bad')).status, 401);
+      const res = await api.call('GET', '/log?unit=ssh&lines=100000');
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.json(), {
+        lines: ["24.12 13:47:22 Authenticated as '…' !", '24.12 13:47:23 device became inactive'],
+      });
+      // Из запроса в команду ничего не попадает.
+      assert.deepEqual(calls, [['journalctl', '-u', 'raspotify', '-n', '50', '--no-pager', '-o', 'short-iso']]);
+
+      ok = false;
+      const failed = await api.call('GET', '/log');
+      assert.equal(failed.status, 502);
+      assert.match((await failed.json()).error.message, /^Журнал плеера не прочитался\. /);
+    } finally {
+      await api.close();
+    }
+  });
 
   test('состояние, громкость и звук', async () => {
     const system = fakeSystem('active');

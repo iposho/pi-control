@@ -5,17 +5,15 @@ import {EnergySettingsForm} from './SettingsForm';
 import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/States';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import type {AppModule} from '../../types/module';
-
-// Числа по-русски: запятая в дробях, узкий пробел между разрядами.
-const num = (value: number, digits = 0) =>
-  new Intl.NumberFormat('ru-RU', {minimumFractionDigits: digits, maximumFractionDigits: digits})
-    .format(value)
-    .replace(/\u00a0/g, '\u202f');
+import {num, withUnit} from '../../utils/format';
 
 const NBSP = '\u00a0';
-const kwh = (value: number) => `${num(value, value < 10 ? 2 : 1)}${NBSP}кВт·ч`;
-const money = (value: number, currency: string) =>
-  `${num(value, value < 10 ? 1 : 0)}${NBSP}${currency}`;
+const KWH = 'кВт·ч';
+const kwhNum = (value: number) => num(value, value < 10 ? 2 : 1);
+const kwh = (value: number) => `${kwhNum(value)}${NBSP}${KWH}`;
+const moneyNum = (value: number) => num(value, value < 10 ? 1 : 0);
+const money = (value: number, currency: string) => `${moneyNum(value)}${NBSP}${currency}`;
+const watts = (value: number) => withUnit(value, 'Вт', 1);
 
 const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -43,7 +41,7 @@ const EnergyWidget: React.FC = () => {
       </div>
       <div>
         <p className="text-2xl font-bold tabular-nums text-ink">
-          {data.nowWatts !== null ? `${num(data.nowWatts, 1)}${NBSP}Вт` : '—'}
+          {data.nowWatts !== null ? watts(data.nowWatts) : 'Нет замера'}
         </p>
         <p className="mt-0.5 text-xs text-mute">
           за месяц {kwh(data.month.kwh)} · {money(data.month.cost, data.tariff.currency)}
@@ -99,11 +97,16 @@ const DaysChart: React.FC<{days: EnergySummary['days']; currency: string}> = ({d
   );
 };
 
-const Figure: React.FC<{label: string; value: string; note?: string}> = ({label, value, note}) => (
+/** Число жирное, единица обычным начертанием: читается число, единица его только поясняет. */
+const Figure: React.FC<{label: string; value: string; unit: string; note?: string}> = ({label, value, unit, note}) => (
   <div className="border-t border-ink pt-2">
     <p className="text-xs text-mute">{label}</p>
-    <p className="mt-1 text-[26px] leading-none font-bold tracking-tight tabular-nums text-ink">
-      {value}
+    <p className="mt-1 text-[26px] leading-none tracking-tight tabular-nums text-ink">
+      <b>{value}</b>
+      <span className="text-base tracking-normal text-mute">
+        {NBSP}
+        {unit}
+      </span>
     </p>
     {note && <p className="mt-1.5 text-xs text-mute tabular-nums">{note}</p>}
   </div>
@@ -119,50 +122,84 @@ const EnergyScreen: React.FC = () => {
 
   const {currency} = data.tariff;
   const monthName = MONTHS[new Date().getMonth()];
+  // Пока сказать нечего, молчим: ноль за месяц и среднее, равное текущему, ничего не сообщают.
+  const hasMonth = Number(data.month.kwh.toFixed(2)) > 0;
+  const hasForecast = Boolean(data.monthForecast && data.yearForecast);
+  const today = new Date();
+  const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const underDay = !data.monthForecast || !data.since || data.since >= todayIso;
+  const showAverage =
+    data.averageWatts !== null &&
+    !underDay &&
+    (data.nowWatts === null || num(data.averageWatts, 1) !== num(data.nowWatts, 1));
 
   return (
     <div className="surface-card">
       <p className="text-sm text-mute">
         Сервер потребляет сейчас
       </p>
-      <p className="mt-1 text-[64px] leading-none font-bold tracking-tight tabular-nums text-ink sm:text-[80px]">
-        {data.nowWatts !== null ? num(data.nowWatts, 1) : '—'}
-        <span className="ml-2 text-2xl font-medium text-mute">Вт</span>
-      </p>
+      {data.nowWatts !== null ? (
+        <p className="mt-1 text-[64px] leading-none font-bold tracking-tight tabular-nums text-ink sm:text-[80px]">
+          {num(data.nowWatts, 1)}
+          <span className="ml-2 text-2xl font-normal tracking-normal text-mute">Вт</span>
+        </p>
+      ) : (
+        <p className="mt-2 text-base text-mute">Замера пока нет — он делается раз в минуту.</p>
+      )}
 
-      <p className="mt-5 max-w-[38rem] text-[15px] leading-relaxed text-ink">
-        За {monthName} набежало {kwh(data.month.kwh)} — это {money(data.month.cost, currency)}.
-        {data.monthForecast && data.yearForecast && (
-          <>
-            {' '}
-            При такой нагрузке месяц обойдётся в {money(data.monthForecast.cost, currency)}, а
-            год — в {money(data.yearForecast.cost, currency)}.
-          </>
-        )}
-      </p>
+      {(hasMonth || hasForecast) && (
+        <p className="mt-5 max-w-[38rem] text-[15px] leading-relaxed text-ink">
+          {hasMonth && (
+            <>
+              За {monthName} набежало {kwh(data.month.kwh)} — это {money(data.month.cost, currency)}.
+            </>
+          )}
+          {data.monthForecast && data.yearForecast && (
+            <>
+              {hasMonth && ' '}
+              При такой нагрузке месяц обойдётся в {money(data.monthForecast.cost, currency)}, а
+              год — в {money(data.yearForecast.cost, currency)}.
+            </>
+          )}
+        </p>
+      )}
 
       <div className="mt-8 grid grid-cols-2 gap-x-6 gap-y-6 lg:grid-cols-4">
         <Figure
           label="Сегодня"
-          value={kwh(data.today.kwh)}
+          value={kwhNum(data.today.kwh)}
+          unit={KWH}
           note={money(data.today.cost, currency)}
         />
-        <Figure
-          label="В среднем"
-          value={data.averageWatts !== null ? `${num(data.averageWatts, 1)}${NBSP}Вт` : '—'}
-          note={data.since ? `с ${dayLabel(data.since)}` : undefined}
-        />
-        <Figure
-          label="Прогноз на месяц"
-          value={data.monthForecast ? kwh(data.monthForecast.kwh) : '—'}
-          note={data.monthForecast ? money(data.monthForecast.cost, currency) : 'нужны сутки замеров'}
-        />
-        <Figure
-          label="Прогноз на год"
-          value={data.yearForecast ? kwh(data.yearForecast.kwh) : '—'}
-          note={data.yearForecast ? money(data.yearForecast.cost, currency) : undefined}
-        />
+        {showAverage && data.averageWatts !== null && (
+          <Figure
+            label="В среднем"
+            value={num(data.averageWatts, 1)}
+            unit="Вт"
+            note={data.since ? `с ${dayLabel(data.since)}` : undefined}
+          />
+        )}
+        {data.monthForecast && (
+          <Figure
+            label="Прогноз на месяц"
+            value={kwhNum(data.monthForecast.kwh)}
+            unit={KWH}
+            note={money(data.monthForecast.cost, currency)}
+          />
+        )}
+        {data.yearForecast && (
+          <Figure
+            label="Прогноз на год"
+            value={kwhNum(data.yearForecast.kwh)}
+            unit={KWH}
+            note={money(data.yearForecast.cost, currency)}
+          />
+        )}
       </div>
+      {/* Чего нет, то не показываем прочерком, а один раз говорим, когда появится. */}
+      {!data.monthForecast && (
+        <p className="mt-4 text-sm text-mute">Среднее и прогноз появятся через сутки замеров.</p>
+      )}
 
       <h2 className="mt-10 text-base font-bold text-ink">
         Расход по дням

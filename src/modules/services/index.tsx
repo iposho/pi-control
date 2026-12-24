@@ -4,9 +4,7 @@ import {api, type ServiceMonitor} from '../../api/client';
 import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/States';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import type {AppModule} from '../../types/module';
-import {formatWhen} from '../../utils/format';
-
-const NBSP = '\u00a0';
+import {formatWhen, num, plural, withUnit} from '../../utils/format';
 
 const STATUS_LABEL: Record<ServiceMonitor['status'], string> = {
   up: 'Работает',
@@ -20,7 +18,7 @@ const STATUS_LABEL: Record<ServiceMonitor['status'], string> = {
 const TYPE_LABEL: Record<string, string> = {
   http: 'сайт',
   port: 'порт',
-  ping: 'пинг',
+  ping: 'проверка связи',
   docker: 'контейнер',
   dns: 'DNS',
   keyword: 'сайт, по слову',
@@ -29,16 +27,19 @@ const TYPE_LABEL: Record<string, string> = {
   mqtt: 'MQTT',
 };
 
-const percent = (value: number) =>
-  `${value.toLocaleString('ru-RU', {maximumFractionDigits: 1})}${NBSP}%`;
+// 100 % пишем без дробной части, 99,9 % — с ней.
+const percent = (value: number) => {
+  const rounded = Math.round(value * 10) / 10;
+  return withUnit(rounded, '%', Number.isInteger(rounded) ? 0 : 1);
+};
 
 /** Итог одной фразой: всё ли работает. */
 export function servicesSummary(monitors: ServiceMonitor[]): {text: string; down: number} {
   const watched = monitors.filter((monitor) => monitor.status !== 'paused');
   const down = watched.filter((monitor) => monitor.status === 'down').length;
   if (watched.length === 0) return {text: 'Нет сервисов', down: 0};
-  if (down > 0) return {text: `Не отвечают: ${down} из ${watched.length}`, down};
-  return {text: watched.length === 1 ? 'Работает' : `Работают все ${watched.length}`, down: 0};
+  if (down > 0) return {text: `Не ${plural(down, 'отвечает', 'отвечают', 'отвечают')} ${num(down)} из ${num(watched.length)}`, down};
+  return {text: watched.length === 1 ? 'Отвечает' : `Отвечают все ${num(watched.length)}`, down: 0};
 }
 
 const NotConfigured: React.FC = () => (
@@ -72,10 +73,34 @@ const ServicesScreen: React.FC = () => {
   if (error || !data) return <ErrorState message={error ?? 'Нет данных'} onRetry={() => void refetch()} />;
   if (!data.configured) return <NotConfigured />;
 
+  // Сервисов нет — нет и цифры: одна серая фраза о том, откуда они возьмутся.
+  if (data.monitors.length === 0) {
+    return (
+      <p className="max-w-xl text-base text-mute">
+        В Uptime Kuma пока нет ни одного сервиса. Добавьте их там — и они появятся здесь.
+      </p>
+    );
+  }
+
   const summary = servicesSummary(data.monitors);
+  const downNames = data.monitors.filter((monitor) => monitor.status === 'down').map((monitor) => monitor.name);
+  const paused = data.monitors.filter((monitor) => monitor.status === 'paused').length;
   return (
     <div className="max-w-3xl space-y-8">
-      <h2 className={`figure ${summary.down > 0 ? 'text-danger' : 'text-ink'}`}>{summary.text}</h2>
+      <div>
+        <h2 className={`figure ${summary.down > 0 ? 'text-danger' : 'text-ink'}`}>{summary.text}</h2>
+        {/* Вывод словами: кто именно молчит. Когда всё в порядке, добавить нечего. */}
+        {downNames.length > 0 && (
+          <p className="mt-3 text-base text-ink">
+            {downNames.length === 1 ? 'Молчит' : 'Молчат'} <b>{downNames.join(', ')}</b>.
+          </p>
+        )}
+        {paused > 0 && (
+          <p className="mt-2 text-sm text-mute">
+            {paused === 1 ? 'Один сервис не проверяется' : `Не проверяются: ${num(paused)}`} — проверка выключена в Uptime Kuma.
+          </p>
+        )}
+      </div>
 
       {data.monitors.length > 0 && (
         <ul className="border-t border-ink">
@@ -83,7 +108,7 @@ const ServicesScreen: React.FC = () => {
             const isDown = monitor.status === 'down';
             const details = [
               TYPE_LABEL[monitor.type] ?? monitor.type,
-              monitor.pingMs !== null && monitor.status === 'up' ? `ответ за ${Math.round(monitor.pingMs)}${NBSP}мс` : null,
+              monitor.pingMs !== null && monitor.status === 'up' ? `ответ за ${withUnit(Math.round(monitor.pingMs), 'мс')}` : null,
               monitor.uptimeDay !== null ? `за сутки ${percent(monitor.uptimeDay)}` : null,
               monitor.checkedAt ? `проверен ${formatWhen(monitor.checkedAt)}` : null,
             ].filter(Boolean);
@@ -98,7 +123,10 @@ const ServicesScreen: React.FC = () => {
                     </span>
                   )}
                 </div>
-                {isDown && monitor.message && <p className="mt-0.5 text-sm text-danger">{monitor.message}</p>}
+                {/* Ответ сервиса — строка из журнала проверок, поэтому моноширинно и как есть. */}
+                {isDown && monitor.message && (
+                  <p className="font-mono-data mt-0.5 text-sm break-words text-danger">{monitor.message}</p>
+                )}
                 <p className="mt-0.5 text-xs text-mute tabular-nums">{details.join(' · ')}</p>
               </li>
             );

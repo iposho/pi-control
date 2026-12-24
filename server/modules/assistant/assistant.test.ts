@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type {AddressInfo} from 'node:net';
 import {describe, test} from 'node:test';
 import {createApp} from '../../app.ts';
-import {createAssistantModule} from './index.ts';
+import {createAssistantModule, lookedAt, SYSTEM} from './index.ts';
 import type {ModelClient, ModelReply} from './index.ts';
 import {buildContent} from './attachments.ts';
 import {BUILTIN, createPriceBook, parsePrices} from './prices.ts';
@@ -171,7 +171,7 @@ describe('помощник', () => {
       await t.http('POST', '/message', {text: 'привет'});
       const state = await t.settled();
       assert.equal(state.status, 'idle');
-      assert.match(state.items.at(-1).text, /потолок расхода/);
+      assert.match(state.items.at(-1).text, /лимит расхода исчерпан — .+\u00a0\$\. Поднять/);
       assert.equal(t.sent.length, 0);
     } finally {
       await t.close();
@@ -351,5 +351,38 @@ describe('помощник', () => {
     } finally {
       await t.close();
     }
+  });
+});
+
+describe('системная подсказка', () => {
+  test('просит ответ, который можно окинуть взглядом', () => {
+    assert.match(SYSTEM, /Отвечай по-русски/);
+    assert.match(SYSTEM, /Первое предложение — сам ответ/);
+    assert.match(SYSTEM, /коротким списком/);
+    assert.match(SYSTEM, /Голый адрес не пиши/);
+    assert.match(SYSTEM, /на «вы»/);
+    assert.match(SYSTEM, /с запятой в дробях/);
+    // Экран теперь разбирает Markdown: запрета на разметку в подсказке быть не должно.
+    assert.doesNotMatch(SYSTEM, /без разметки Markdown/);
+  });
+
+  test('называет действия так, как они подписаны на кнопках', () => {
+    for (const label of ['Быстрая очистка', 'Очистить Docker', 'Глубокая очистка', 'Обновить систему', 'Перезагрузить', 'Перезапустить']) {
+      assert.ok(SYSTEM.includes(`«${label}»`), label);
+    }
+  });
+});
+
+describe('подпись «Посмотрел …»', () => {
+  test('у каждого читающего инструмента есть короткая подпись', () => {
+    for (const tool of TOOLS.filter((item) => !item.action)) assert.ok(lookedAt(tool.name, {}), tool.name);
+    assert.equal(lookedAt('system_status', {}), 'состояние сервера');
+    assert.equal(lookedAt('container_logs', {name: 'n8n'}), 'журнал контейнера n8n');
+    assert.equal(lookedAt('largest_directories', {path: '/var/lib'}), 'размеры папок в /var/lib');
+  });
+
+  test('странное имя из запроса модели на экран не попадает', () => {
+    assert.equal(lookedAt('service_status', {name: 'x <b>жирно</b>'}), 'службу');
+    assert.equal(lookedAt('нет_такого', {}), null);
   });
 });

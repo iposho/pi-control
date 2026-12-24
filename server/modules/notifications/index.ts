@@ -2,7 +2,7 @@ import express, {Router} from 'express';
 import {getUser} from '../../auth.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
-import {deliver, deliverEvent, parsePrefs, parseSubscription} from './push.ts';
+import {deliver, deliverEvent, parsePrefs, parseSubscription, wants} from './push.ts';
 import type {PushSender} from './push.ts';
 import {evaluate} from './rules.ts';
 import type {PushEvent, Snapshot} from './rules.ts';
@@ -41,6 +41,13 @@ export async function runCheck(
   const {state, events} = evaluate(options.store.rules(), await options.readSnapshot());
   options.store.setRules(state);
   for (const event of events) {
+    // Сводка выключена по умолчанию: пока её никто не включил, она не шлётся и в историю не попадает.
+    if (
+      event.kind === 'climateDigest' &&
+      !options.store.list().some((subscription) => wants(subscription.prefs, 'climateDigest'))
+    ) {
+      continue;
+    }
     await deliverEvent(options.store, options.send, event);
   }
   return events.length;

@@ -43,15 +43,15 @@
 
 | Раздел | Адреса |
 | --- | --- |
-| `system` | `GET /status`, `/history?range=hour\|day\|week`, `/inventory`, `/disks`, `/network`, `/benchmarks`; `POST /benchmark`; ★ `POST /reboot`, `/update`, `/clean-disk` |
+| `system` | `GET /status`, `/history?range=hour\|day\|week`, `/inventory`, `/disks`, `/network`, `/processes` (кто нагружает процессор и память — только имена), `/ports` (открытые порты), `/neighbors` (устройства в домашней сети), `/benchmarks`; `POST /benchmark`; ★ `POST /reboot`, `/update`, `/clean-disk` |
 | `jobs` | `GET /active`, `GET /:id` |
 | `backups` | `GET /`; ★ `POST /run` |
 | `docker` | `GET /containers`, `GET /containers/:id/logs`, `POST /containers/:id/:action` |
 | `services` | `GET /` |
 | `climate` | `GET /sensors`, `GET /sensors/:id/history` |
-| `camera` | `GET /state`, `GET /snapshots/:name`, `POST /snapshot`, `POST /stream`, `GET /stream` |
+| `camera` | `GET /state`, `GET /snapshots/:name`, `POST /snapshot`, `POST /stream`, `GET /stream`, `GET /videos`, `POST /video`, `GET /videos/:name`, `DELETE /videos/:name` |
 | `birdfeeder` | `GET /state`, `/frame`, `/shots/:id` |
-| `media` | `GET /state`, `POST /volume`, `POST /mute`, `GET /spotify`; ★ `PUT /spotify`, `POST /spotify/test`, `DELETE /spotify` |
+| `media` | `GET /state`, `GET /log`, `POST /volume`, `POST /mute`, `GET /spotify`; ★ `PUT /spotify`, `POST /spotify/test`, `DELETE /spotify` |
 | `energy` | `GET /summary`, `GET /settings`; ★ `PUT /settings` |
 | `daily` | `GET /weather`, `GET /places?query=`, `PUT /place`, `GET /rates` |
 | `devices` | `GET /tv`, `/phone`, `/settings`; ★ `PUT /settings` |
@@ -63,6 +63,10 @@
 Полный адрес складывается из `/api/v1`, раздела и пути: `GET /api/v1/system/status`. `GET /modules` не показывает служебные разделы: `jobs`, `backups`, `journal`, `notifications`. Адресов `birdfeeder` нет, пока не заданы `BIRDFEEDER_URL` и `BIRDFEEDER_TOKEN`.
 
 Трансляция камеры — видеопоток MJPEG. `POST /camera/stream` с телом `{"enabled": true}` включает её на 5 минут; пока она идёт, снимок сделать нельзя.
+
+Видео с камеры: `POST /camera/video` с телом `{"seconds": 5 | 10 | 30}` отвечает сразу, а запись идёт в фоне. Ход (`recording`), последняя ошибка (`lastError`) и список записей читаются по `GET /camera/videos`. Камера одна: во время записи снимок и трансляция отвечают 409, а запись не начнётся, пока идёт трансляция или делается снимок. Файл записи (`GET /camera/videos/:name`) отдаётся только после входа и по частям — заголовок `Range` поддерживается. Записывать и удалять может любой вошедший, как и делать снимок.
+
+`GET /media/log` возвращает `{"lines": [...]}` — последние 50 строк журнала плеера. Доступен любому вошедшему, как журнал контейнера; имя учётной записи, ключи и параметры адресов из строк вырезаются.
 
 Точные поля запросов и ответов описаны типами в `src/api/client.ts`.
 

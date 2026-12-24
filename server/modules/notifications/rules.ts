@@ -17,6 +17,8 @@ export interface Snapshot {
   containers: {name: string; status: string}[] | null;
   /** Сколько пакетов ждёт обновления. */
   updates: number | null;
+  /** Вечерняя сводка климата: есть только в час сводки, в остальное время её нет. */
+  climateDigest?: {day: string; text: string} | null;
 }
 
 /** Что уже известно и о чём уже сообщено — чтобы не повторяться. */
@@ -28,6 +30,8 @@ export interface RuleState {
   /** Остановленные, замеченные один раз: сообщаем, если не поднялись к следующей проверке. */
   suspects: string[];
   updatesNotified: number;
+  /** День (ГГГГ-ММ-ДД по часам сервера), за который вечерняя сводка уже отправлена. */
+  digestDay: string | null;
 }
 
 export const INITIAL_STATE: RuleState = {
@@ -36,6 +40,7 @@ export const INITIAL_STATE: RuleState = {
   running: null,
   suspects: [],
   updatesNotified: 0,
+  digestDay: null,
 };
 
 // Порог срабатывания выше порога отбоя: у границы уведомления не мигают.
@@ -43,6 +48,14 @@ export const CPU_ALERT = 75;
 export const CPU_CLEAR = 70;
 export const CO2_ALERT = 1000;
 export const CO2_CLEAR = 900;
+/** Час вечерней сводки климата по часам сервера: в 23:00, как у бота. */
+export const DIGEST_HOUR = 23;
+
+/** День по часам сервера: ГГГГ-ММ-ДД. */
+export function localDay(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 
 const STOPPED = new Set(['exited', 'dead']);
 
@@ -122,6 +135,17 @@ export function evaluate(prev: RuleState, snap: Snapshot): {state: RuleState; ev
         tag: 'system-updates',
       });
     }
+  }
+
+  // День запоминается в состоянии, а оно лежит в файле: после перезапуска сводка не уйдёт второй раз.
+  if (snap.climateDigest && snap.climateDigest.day !== prev.digestDay) {
+    state.digestDay = snap.climateDigest.day;
+    events.push({
+      kind: 'climateDigest',
+      title: 'Климат за день',
+      body: snap.climateDigest.text,
+      tag: 'climate-digest',
+    });
   }
 
   return {state, events};

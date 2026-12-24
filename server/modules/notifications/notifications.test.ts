@@ -7,14 +7,15 @@ import {describe, test} from 'node:test';
 import {createApp} from '../../app.ts';
 import type {Role} from '../../config.ts';
 import {createNotificationsModule, runCheck} from './index.ts';
-import {parseSubscription} from './push.ts';
+import {parsePrefs, parseSubscription} from './push.ts';
 import type {PushPayload, PushSender} from './push.ts';
-import {evaluate, INITIAL_STATE, parseUpgradable} from './rules.ts';
+import {evaluate, INITIAL_STATE, localDay, parseUpgradable} from './rules.ts';
+import {createDigestReader} from './snapshot.ts';
 import type {Snapshot} from './rules.ts';
 import {createPushStore, MAX_SUBSCRIPTIONS_PER_USER} from './store.ts';
 
 const empty: Snapshot = {cpuTemp: null, sensors: null, containers: null, updates: null};
-const allOn = {highCpuTemp: true, highCo2: true, containerStopped: true, systemUpdates: true, serverLifecycle: true};
+const allOn = {highCpuTemp: true, highCo2: true, containerStopped: true, systemUpdates: true, serverLifecycle: true, climateDigest: true};
 const KEYS = {p256dh: 'B'.repeat(87), auth: 'a'.repeat(22)};
 const sub = (name: string) => ({endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: KEYS});
 
@@ -231,6 +232,36 @@ describe('API уведомлений', () => {
     }
   });
 
+  test('вечерняя сводка уходит только тем, кто её включил, и один раз в день', async () => {
+    const sent: {endpoint: string; payload: PushPayload}[] = [];
+    const api = await start(async (subscription, payload) => {
+      sent.push({endpoint: subscription.endpoint, payload});
+      return 'ok';
+    });
+    const digest = {day: '2026-12-24', text: 'Квартира: 22–25°.'};
+    try {
+      // Старая версия приложения о сводке не знает: для неё сводка выключена.
+      const {climateDigest: _unknown, ...oldPrefs} = allOn;
+      await api.call('POST', '/subscribe', {subscription: sub('old'), prefs: oldPrefs});
+      assert.equal(api.store.list()[0].prefs.climateDigest, false);
+
+      api.snapshot.current = {...empty, climateDigest: digest};
+      await api.check();
+      assert.equal(sent.length, 0);
+      assert.equal(api.store.history().length, 0, 'никто не включил — в историю не попадает');
+
+      await api.call('POST', '/subscribe', {subscription: sub('new'), prefs: allOn}, 'admin');
+      api.snapshot.current = {...empty, climateDigest: {...digest, day: '2026-12-25'}};
+      assert.equal(await api.check(), 1);
+      assert.deepEqual(sent.map((s) => s.endpoint), [sub('new').endpoint]);
+      assert.deepEqual(sent[0].payload, {title: 'Климат за день', body: digest.text, tag: 'climate-digest'});
+      assert.equal(api.store.history()[0].kind, 'climateDigest');
+      assert.equal(await api.check(), 0, 'второй раз за день не шлём');
+    } finally {
+      await api.close();
+    }
+  });
+
   test('без входа и без настройки', async () => {
     const api = await start(async () => 'ok', null);
     try {
@@ -239,5 +270,62 @@ describe('API уведомлений', () => {
     } finally {
       await api.close();
     }
+  });
+});
+
+describe('вечерняя сводка климата', () => {
+  test('правило: один раз за день, день переживает перезапуск вместе с состоянием', () => {
+    const digest = {day: '2026-12-24', text: 'Квартира: 22–25°.'};
+    let r = evaluate(INITIAL_STATE, {...empty, climateDigest: digest});
+    assert.deepEqual(r.events, [
+      {kind: 'climateDigest', title: 'Климат за день', body: digest.text, tag: 'climate-digest'},
+    ]);
+    assert.equal(r.state.digestDay, '2026-12-24');
+    // Состояние сохраняется в файл: после перезапуска в тот же вечер сводка не повторится.
+    const restored = JSON.parse(JSON.stringify(r.state)) as typeof r.state;
+    assert.equal(evaluate(restored, {...empty, climateDigest: digest}).events.length, 0);
+    r = evaluate(restored, {...empty, climateDigest: null});
+    assert.equal(r.events.length, 0);
+    assert.equal(r.state.digestDay, '2026-12-24');
+    r = evaluate(r.state, {...empty, climateDigest: {day: '2026-12-25', text: 'x'}});
+    assert.equal(r.events.length, 1);
+  });
+
+  test('выбор событий: сводка по умолчанию выключена', () => {
+    const base = {highCpuTemp: true, highCo2: true, containerStopped: true, systemUpdates: false};
+    assert.equal(parsePrefs(base)?.climateDigest, false);
+    assert.equal(parsePrefs({...base, climateDigest: true})?.climateDigest, true);
+    assert.equal(parsePrefs({...base, climateDigest: 'да'}), null);
+  });
+
+  test('собирается только в 23 часа и один раз за вечер; сбой базы — новая попытка', async () => {
+    let clock = new Date(2026, 11, 24, 22, 59);
+    let reads = 0;
+    let fail = false;
+    const read = async (table: string) => {
+      reads++;
+      if (fail) throw new Error('база не ответила');
+      // Показание попадает в текущий час по часам теста.
+      return table === 'weather_logs' ? [{created_at: clock.toISOString(), ds18_temperature: -2}] : [];
+    };
+    const readDigest = createDigestReader(read, () => clock);
+
+    assert.equal(await readDigest(), null);
+    assert.equal(reads, 0, 'до 23:00 базу не трогаем');
+
+    clock = new Date(2026, 11, 24, 23, 0);
+    fail = true;
+    await assert.rejects(readDigest());
+    fail = false;
+    const digest = await readDigest();
+    assert.deepEqual(digest, {day: localDay(clock), text: 'Квартира: показаний за день нет. Спальня: показаний за день нет. Балкон: −2°.'});
+
+    const before = reads;
+    clock = new Date(2026, 11, 24, 23, 40);
+    assert.deepEqual(await readDigest(), digest);
+    assert.equal(reads, before, 'второй раз за вечер не читаем');
+
+    clock = new Date(2026, 11, 25, 0, 0);
+    assert.equal(await readDigest(), null, 'после полуночи сводка не нужна');
   });
 });

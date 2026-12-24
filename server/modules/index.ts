@@ -53,7 +53,11 @@ export function createServerModules(
     dockerModule,
     createServicesModule(config.uptimeKumaDb ? createKumaReader(config.uptimeKumaDb) : null),
     createClimateModule(readRows),
-    createCameraModule(config.camera),
+    // Видео пишется только когда есть куда: без папки данных раздел «Видео» честно скажет, что записывать некуда.
+    createCameraModule({
+      ...config.camera,
+      ...(config.dataDir ? {clipsDir: path.join(config.dataDir, 'camera-clips')} : {}),
+    }),
     createAssistantModule({
       settingsFile: config.dataDir ? path.join(config.dataDir, 'assistant.json') : null,
       usageFile: config.dataDir ? path.join(config.dataDir, 'assistant-usage.json') : null,

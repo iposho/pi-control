@@ -4,19 +4,17 @@ import {api, formatDateTime, formatTimeShort} from '../../api/client';
 import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/States';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import type {AppModule} from '../../types/module';
+import {num, plural} from '../../utils/format';
 
-function visitsLabel(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${n} визит`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} визита`;
-  return `${n} визитов`;
-}
+const NBSP = '\u00a0';
+const visitsWord = (n: number) => plural(n, 'визит', 'визита', 'визитов');
+const visitsLabel = (n: number) => `${num(n)}${NBSP}${visitsWord(n)}`;
 
-function statusText(state: {online: boolean; daylight: boolean; motion: boolean}): string {
+/** Что с кормушкой прямо сейчас. Норму («на связи») не пишем — только то, что от неё отличается. */
+function statusText(state: {online: boolean; daylight: boolean; motion: boolean}): string | null {
   if (!state.online) return 'Не на связи';
   if (!state.daylight) return 'Ночь';
-  return state.motion ? 'Движение' : 'На связи';
+  return state.motion ? 'Движение' : null;
 }
 
 /** Кадр кормушки; `refreshMs` — как часто подгружать свежий. */
@@ -41,7 +39,7 @@ const FeederImage: React.FC<{src: string; alt: string; refreshMs?: number}> = ({
   }, [refreshMs]);
 
   return (
-    <div className="relative aspect-[4/3] w-full overflow-hidden bg-black">
+    <div className="relative aspect-[4/3] w-full overflow-hidden bg-wash">
       {failed ? (
         <div className="flex h-full w-full flex-col items-center justify-center text-faint">
           <ImageOff className="h-7 w-7 opacity-60" />
@@ -78,20 +76,12 @@ const BirdfeederWidget: React.FC = () => {
           </div>
           <span className="text-base font-bold text-ink">Кормушка</span>
         </div>
-        <span
-          className={`text-xs font-medium ${
-            data.online
-              ? 'text-mute'
-              : 'text-mute '
-          }`}
-        >
-          {statusText(data)}
-        </span>
+        <span className="text-xs text-mute">{statusText(data)}</span>
       </div>
 
       <div>
         <p className="text-2xl font-bold tabular-nums text-ink">
-          {data.visitsToday}
+          {num(data.visitsToday)}
         </p>
         <p className="mt-0.5 text-xs text-mute">
           {data.lastVisitAt
@@ -113,20 +103,38 @@ const BirdfeederScreen: React.FC = () => {
 
   return (
     <div className="space-y-10">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {/* Главная цифра и вывод словами — раньше картинок. */}
+      <div>
+        <p className="text-sm text-mute">Сегодня</p>
+        <p className="figure mt-1 text-ink">
+          {num(data.visitsToday)}
+          <span className="figure-unit">
+            {NBSP}
+            {visitsWord(data.visitsToday)}
+          </span>
+        </p>
+        <p className="mt-3 max-w-2xl text-base text-ink">
+          {data.lastSpecies
+            ? `Последней была ${data.lastSpecies.toLowerCase()}${data.lastVisitAt ? ` — ${formatDateTime(data.lastVisitAt)}` : ''}. `
+            : data.totalVisits === 0
+              ? 'Птиц пока не было. '
+              : ''}
+          {data.totalVisits > 0 && `За всё время — ${visitsLabel(data.totalVisits)}.`}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-2">
         <div className="surface-card">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="section-title text-ink">Сейчас</h2>
-            <span className="text-xs font-medium text-mute">
-              {statusText(data)}
-            </span>
+            <span className="text-xs text-mute">{statusText(data)}</span>
           </div>
           {data.online ? (
             <FeederImage src={data.frameUrl} alt="Живой кадр кормушки" refreshMs={2000} />
           ) : (
-            <div className="surface-elevated flex aspect-[4/3] w-full items-center justify-center rounded-ui text-sm text-mute">
-              Камера не на связи
-            </div>
+            <p className="text-sm text-mute">
+              Камера кормушки не на связи. Живой кадр появится, как только она вернётся в сеть.
+            </p>
           )}
         </div>
 
@@ -135,16 +143,12 @@ const BirdfeederScreen: React.FC = () => {
             <h2 className="section-title text-ink">
               Последняя птица
             </h2>
-            <span className="text-xs text-mute">
-              {data.lastVisitAt ? formatDateTime(data.lastVisitAt) : 'ещё не было'}
-            </span>
+            {data.lastVisitAt && <span className="text-xs text-mute tabular-nums">{formatDateTime(data.lastVisitAt)}</span>}
           </div>
           {data.lastShotUrl ? (
             <FeederImage src={data.lastShotUrl} alt={data.lastSpecies ?? 'Последний снимок с птицей'} />
           ) : (
-            <div className="surface-elevated flex aspect-[4/3] w-full items-center justify-center rounded-ui text-sm text-mute">
-              Снимков пока нет
-            </div>
+            <p className="text-sm text-mute">Снимков пока нет — первый появится, когда прилетит птица.</p>
           )}
           {data.lastSpecies && (
             <p className="mt-3 text-sm font-medium text-ink">
@@ -152,20 +156,6 @@ const BirdfeederScreen: React.FC = () => {
             </p>
           )}
         </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-4">
-        {[
-          {label: 'Сегодня', value: visitsLabel(data.visitsToday)},
-          {label: 'За всё время', value: visitsLabel(data.totalVisits)},
-        ].map((tile) => (
-          <div key={tile.label} className="surface-card">
-            <p className="text-xs text-mute">{tile.label}</p>
-            <p className="mt-1 text-xl font-bold tabular-nums text-ink">
-              {tile.value}
-            </p>
-          </div>
-        ))}
       </div>
 
       {data.shots.length > 0 && (

@@ -5,6 +5,7 @@ import {ErrorState, ScreenSkeleton} from '../components/States';
 import {useApp} from '../context/AppContext';
 import {useAuth} from '../context/AuthContext';
 import {useApiQuery} from '../hooks/useApiQuery';
+import {num, plural} from '../utils/format';
 import {mergeJournal} from './journal';
 
 type Tab = 'actions' | 'notifications';
@@ -31,6 +32,8 @@ const Actions: React.FC = () => {
 
   // Общий журнал с сервера; записи, которые не дошли до него, добавляются с устройства.
   const entries = mergeJournal(journal.data ?? [], actionLog);
+  const failed = entries.filter((entry) => entry.status === 'error').length;
+  const actionsWord = (count: number) => plural(count, 'действие', 'действия', 'действий');
 
   const handleClear = async () => {
     setConfirmClear(false);
@@ -58,6 +61,25 @@ const Actions: React.FC = () => {
           устройства и от любого человека.
         </p>
       ) : (
+        <>
+        {/* Вывод словами — раньше списка: всё ли получилось. */}
+        <p className="text-base text-ink">
+          {failed === 0 ? (
+            <span className="text-mute">
+              {entries.length === 1
+                ? 'В журнале одно действие, оно получилось.'
+                : `В журнале ${num(entries.length)} ${actionsWord(entries.length)}, все получились.`}
+            </span>
+          ) : (
+            <>
+              В журнале {num(entries.length)} {actionsWord(entries.length)},{' '}
+              <b className="text-danger">
+                не {plural(failed, 'получилось', 'получились', 'получились')} {num(failed)}
+              </b>
+              .
+            </>
+          )}
+        </p>
         <ul className="border-t border-ink">
           {entries.map((entry) => {
             const isRunning = entry.status === 'running';
@@ -70,7 +92,9 @@ const Actions: React.FC = () => {
                 </div>
                 <p className={`mt-0.5 text-sm ${isFailed ? 'text-danger' : 'text-ink'}`}>
                   {isFailed && <b>Не получилось. </b>}
-                  {isRunning && <span className="bg-accent px-1 text-on-accent">Выполняется</span>} {entry.result}
+                  {/* Выворотка — для главного действия и выбранного; идущая команда просто подписана серым. */}
+                  {isRunning && <span className="text-mute">Выполняется. </span>}
+                  {entry.result}
                 </p>
                 <p className="mt-0.5 text-xs text-mute">
                   {entry.module} · {who(entry, user?.email ?? null)}
@@ -79,6 +103,7 @@ const Actions: React.FC = () => {
             );
           })}
         </ul>
+        </>
       )}
 
       <p className="text-sm text-mute">
@@ -151,7 +176,7 @@ export const LogScreen: React.FC = () => {
             type="button"
             aria-pressed={tab === id}
             onClick={() => setTab(id)}
-            className={`min-h-[40px] px-3 text-base ${tab === id ? 'bg-accent font-bold text-on-accent' : 'link-action'}`}
+            className={`min-h-[44px] px-3 text-base ${tab === id ? 'bg-accent font-bold text-on-accent' : 'link-action'}`}
           >
             {label}
           </button>

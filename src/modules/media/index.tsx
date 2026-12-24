@@ -5,25 +5,12 @@ import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/State
 import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import type {AppModule} from '../../types/module';
-import {formatWhen} from '../../utils/format';
+import {formatWhen, withUnit} from '../../utils/format';
 
-function getMediaStatusMeta(state: MediaState): {label: string; textClass: string} {
-  if (!state.isRunning) {
-    return {
-      label: 'Плеер не запущен',
-      textClass: 'text-mute ',
-    };
-  }
-  if (state.isPlaying) {
-    return {
-      label: 'Играет',
-      textClass: 'text-link ',
-    };
-  }
-  return {
-    label: 'Тишина',
-    textClass: 'text-mute ',
-  };
+/** Состояние плеера одним словом. Всё это норма, поэтому пишется серым. */
+function mediaStatus(state: MediaState): string {
+  if (!state.isRunning) return 'Плеер не запущен';
+  return state.isPlaying ? 'Играет' : 'Тишина';
 }
 
 const AlbumCover: React.FC<{src: string | null; alt: string; className?: string}> = ({
@@ -75,8 +62,6 @@ const MediaWidget: React.FC = () => {
     );
   }
 
-  const statusMeta = getMediaStatusMeta(data);
-
   return (
     <div className="surface-card flex h-full flex-col justify-between gap-4">
       <div>
@@ -89,9 +74,7 @@ const MediaWidget: React.FC = () => {
               Медиа
             </span>
           </div>
-          <span className={`text-xs font-medium ${statusMeta.textClass}`}>
-            {statusMeta.label}
-          </span>
+          <span className="text-xs text-mute">{mediaStatus(data)}</span>
         </div>
 
         {(() => {
@@ -108,10 +91,12 @@ const MediaWidget: React.FC = () => {
                 {shown ? (
                   <>
                     <p className="truncate text-sm font-bold text-ink">{shown.title}</p>
-                    <p className="mt-0.5 truncate text-xs text-mute">
-                      {data.track ? '' : 'играл последним · '}
-                      {shown.artist ?? '—'}
-                    </p>
+                    {/* Исполнителя может не быть: тогда строки нет, а не прочерк. */}
+                    {(shown.artist || !data.track) && (
+                      <p className="mt-0.5 truncate text-xs text-mute">
+                        {[data.track ? null : 'играл последним', shown.artist].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
                   </>
                 ) : (
                   <p className="text-sm text-mute">
@@ -127,18 +112,83 @@ const MediaWidget: React.FC = () => {
       <div className="flex items-center justify-between gap-2 border-t border-rule pt-3 text-xs text-mute tabular-nums">
         <span className="inline-flex items-center gap-1.5">
           {data.muted ? (
-            <VolumeX className="h-3.5 w-3.5 text-warn" />
+            <VolumeX className="h-3.5 w-3.5" />
           ) : (
             <Volume2 className="h-3.5 w-3.5" />
           )}
-          {data.muted ? 'Без звука' : `Громкость ${data.volume}%`}
+          {data.muted ? 'Без звука' : `Громкость ${withUnit(data.volume, '%')}`}
         </span>
-        {isStale && updatedAt && (
-          <span className="text-warn">
-            кэш {formatTimeShort(updatedAt)}
-          </span>
+        {isStale && updatedAt && <span>нет связи, данные на {formatTimeShort(updatedAt)}</span>}
+      </div>
+    </div>
+  );
+};
+
+/** Журнал плеера: спрятан за пунктирной ссылкой и читается, только когда его открыли. */
+const PlayerLog: React.FC = () => {
+  const {handleApiError} = useApp();
+  const [open, setOpen] = useState(false);
+  const [lines, setLines] = useState<string[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setLines((await api.media.getLog()).lines);
+    } catch (err) {
+      setError(handleApiError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    if (next) void load();
+  };
+
+  return (
+    <div className="surface-card">
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={toggle}
+          className="link-action min-h-[44px] text-base"
+        >
+          Журнал плеера
+        </button>
+        {open && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void load()}
+            className="link-action min-h-[44px] text-sm disabled:opacity-50"
+          >
+            {loading ? 'Читаю…' : 'Обновить'}
+          </button>
         )}
       </div>
+
+      {open &&
+        (error ? (
+          <p className="mt-1 text-sm text-mute">
+            {error}
+          </p>
+        ) : lines === null ? (
+          <p className="mt-1 text-sm text-mute">Читаю журнал…</p>
+        ) : lines.length === 0 ? (
+          <p className="mt-1 text-sm text-mute">
+            Журнал пуст: плеер ещё ничего не записал. Включите музыку и нажмите «Обновить».
+          </p>
+        ) : (
+          <pre className="font-mono-data mt-2 max-h-[60vh] overflow-y-auto bg-wash p-3 text-xs leading-relaxed whitespace-pre-wrap break-words text-ink">
+            {lines.join('\n')}
+          </pre>
+        ))}
     </div>
   );
 };
@@ -165,14 +215,13 @@ const MediaScreen: React.FC = () => {
   if (mediaQuery.error || !mediaQuery.data) {
     return (
       <ErrorState
-        message={mediaQuery.error ?? 'Не удалось подключиться к аудиосерверу'}
+        message={mediaQuery.error ?? 'Звуковая система не ответила'}
         onRetry={() => void mediaQuery.refetch()}
       />
     );
   }
 
   const m = mediaQuery.data;
-  const statusMeta = getMediaStatusMeta(m);
 
   const handleToggleMute = async () => {
     setMuteBusy(true);
@@ -252,11 +301,13 @@ const MediaScreen: React.FC = () => {
                 className="h-full w-full"
               />
             </div>
-            <p className="mt-4 text-sm text-mute">{statusMeta.label}</p>
-            <h2 className="figure mt-1 text-ink">{m.track.title}</h2>
-            <p className="mt-2 text-base text-mute">
-              {[m.track.artist, m.track.album].filter(Boolean).join(' · ') || '—'}
-            </p>
+            <p className="mt-4 text-sm text-mute">{mediaStatus(m)}</p>
+            <h2 className="figure mt-1 break-words text-ink">{m.track.title}</h2>
+            {(m.track.artist || m.track.album) && (
+              <p className="mt-2 text-base text-mute">
+                {[m.track.artist, m.track.album].filter(Boolean).join(' · ')}
+              </p>
+            )}
           </>
         ) : m.lastTrack ? (
           <>
@@ -271,10 +322,12 @@ const MediaScreen: React.FC = () => {
                 className="h-20 w-20 shrink-0"
               />
               <div className="min-w-0">
-                <p className="section-title text-ink">{m.lastTrack.title}</p>
-                <p className="mt-1 text-base text-mute">
-                  {[m.lastTrack.artist, m.lastTrack.album].filter(Boolean).join(' · ') || '—'}
-                </p>
+                <p className="section-title break-words text-ink">{m.lastTrack.title}</p>
+                {(m.lastTrack.artist || m.lastTrack.album) && (
+                  <p className="mt-1 text-base text-mute">
+                    {[m.lastTrack.artist, m.lastTrack.album].filter(Boolean).join(' · ')}
+                  </p>
+                )}
               </div>
             </div>
           </>
@@ -297,7 +350,7 @@ const MediaScreen: React.FC = () => {
             Громкость
           </span>
           <span className="text-sm font-bold text-ink tabular-nums">
-            {m.muted ? 'Без звука' : `${displayVolume}%`}
+            {m.muted ? 'Без звука' : withUnit(displayVolume, '%')}
           </span>
         </div>
 
@@ -319,7 +372,8 @@ const MediaScreen: React.FC = () => {
             onChange={(e) => commitVolume(Number(e.target.value))}
             className="pi-slider w-full bg-wash-2 disabled:opacity-40"
             style={{
-              background: `linear-gradient(to right, var(--ink) 0%, var(--ink) ${displayVolume}%, var(--wash-2) ${displayVolume}%, rgba(148,163,184,0.25) 100%)`,
+              // Только цвета темы: в тёмной полоса не должна светиться чужим серым.
+              background: `linear-gradient(to right, var(--ink) 0%, var(--ink) ${displayVolume}%, var(--wash-2) ${displayVolume}%, var(--wash-2) 100%)`,
             }}
           />
         </div>
@@ -347,6 +401,8 @@ const MediaScreen: React.FC = () => {
           )}
         </button>
       </div>
+
+      <PlayerLog />
     </div>
   );
 };

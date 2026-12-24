@@ -12,6 +12,10 @@ export interface CameraOptions {
   scheduleMinutes?: number;
   /** Сколько последних снимков хранить; не задано — старые не удаляются. */
   keepSnapshots?: number;
+  /** Папка для видеозаписей; не задана — записи видео нет. */
+  clipsDir?: string;
+  /** Устройство камеры для видео; по умолчанию /dev/video0, как у трансляции. */
+  videoDevice?: string;
 }
 
 export class CameraError extends Error {

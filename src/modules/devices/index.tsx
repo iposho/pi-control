@@ -6,8 +6,8 @@ import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import {xboxSummary} from '../../screens/digest';
 import type {AppModule} from '../../types/module';
+import {degrees, durationWords, formatBytes, num, withUnit} from '../../utils/format';
 
-const NBSP = '\u00a0';
 const card = 'surface-card ';
 const heading = 'section-title text-ink ';
 const muted = 'text-mute ';
@@ -28,11 +28,13 @@ const PLUGGED: Record<string, string> = {
 };
 const INPUT_STATE: Record<string, string> = {connected: 'подключён', standby: 'ждёт', disconnected: 'не подключён'};
 
-function uptime(seconds: number): string {
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  return days > 0 ? `${days}${NBSP}д ${hours}${NBSP}ч` : `${hours}${NBSP}ч ${Math.floor((seconds % 3600) / 60)}${NBSP}мин`;
+const megabytes = (mb: number) => formatBytes(mb * 1024 * 1024);
+/** Сигнал словами; число в дБм — для тех, кто его понимает. Минус настоящий. */
+function signal(rssi: number): string {
+  const word = rssi >= -60 ? 'сильный' : rssi >= -75 ? 'средний' : 'слабый';
+  return `${word}, ${rssi < 0 ? '−' : ''}${withUnit(Math.abs(rssi), 'дБм')}`;
 }
+const charge = (level: number) => withUnit(Math.round(level), '%');
 
 function tvSummary(tv: TvStatus): string {
   if (!tv.reachable) return 'не отвечает';
@@ -42,7 +44,7 @@ function tvSummary(tv: TvStatus): string {
 function phoneSummary(phone: PhoneStatus): string {
   if (!phone.configured) return 'адрес не задан';
   if (!phone.reachable) return 'не отвечает';
-  return phone.battery?.level != null ? `${Math.round(phone.battery.level)}${NBSP}%` : 'на связи';
+  return phone.battery?.level != null ? charge(phone.battery.level) : 'на связи';
 }
 
 const Rows: React.FC<{rows: (readonly [string, string] | null)[]}> = ({rows}) => (
@@ -50,7 +52,7 @@ const Rows: React.FC<{rows: (readonly [string, string] | null)[]}> = ({rows}) =>
     {rows.filter((row) => row !== null).map(([label, value]) => (
       <div key={label} className="flex items-baseline justify-between gap-4 py-2.5">
         <dt className={muted}>{label}</dt>
-        <dd className="text-right font-medium tabular-nums text-ink">{value}</dd>
+        <dd className="text-right tabular-nums text-ink">{value}</dd>
       </div>
     ))}
   </dl>
@@ -145,11 +147,21 @@ const DevicesScreen: React.FC = () => {
   const p = phone.data;
   const active = t.inputs.filter((input) => input.state !== 'disconnected');
 
+  // Вывод одной фразой — раньше подробностей: «Телевизор выключен, телефон на связи.»
+  const summary = [
+    `Телевизор ${tvSummary(t)}`,
+    t.reachable && t.xbox?.connected ? 'Xbox подключён' : null,
+    p?.configured ? `телефон ${p.reachable ? 'на связи' : 'не отвечает'}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
   return (
     <div className="grid gap-x-10 gap-y-10 lg:grid-cols-3">
+      <p className="max-w-2xl text-xl leading-snug font-bold text-ink lg:col-span-3">{summary}.</p>
       <div className={card}>
         <p className={`text-sm ${muted}`}>Телевизор{t.model ? ` · ${t.model}` : ''}</p>
-        <p className="mt-1 text-[40px] leading-none font-bold tracking-tight text-ink">
+        <p className="mt-1 section-title text-ink">
           {t.reachable ? (t.on ? 'Включён' : 'Выключен') : 'Не отвечает'}
         </p>
         {!t.reachable ? (
@@ -162,12 +174,12 @@ const DevicesScreen: React.FC = () => {
             <Rows
               rows={[
                 t.on ? (['Экран', t.homeScreen ? 'главный экран' : 'приложение или вход'] as const) : null,
-                t.volume ? (['Звук', t.volume.muted ? 'выключен' : `${t.volume.level} из ${t.volume.max}`] as const) : null,
-                t.memory ? (['Память свободна', `${t.memory.availableMb} из ${t.memory.totalMb}${NBSP}МБ`] as const) : null,
-                t.storageFreeMb !== null ? (['Накопитель свободен', `${t.storageFreeMb}${NBSP}МБ`] as const) : null,
-                t.wifiRssi !== null ? (['Сигнал Wi-Fi', `${t.wifiRssi}${NBSP}дБм`] as const) : null,
-                t.uptimeSeconds !== null ? (['Работает без перезагрузки', uptime(t.uptimeSeconds)] as const) : null,
-                t.android ? (['Android', t.android] as const) : null,
+                t.volume ? (['Звук', t.volume.muted ? 'выключен' : `${num(t.volume.level)} из ${num(t.volume.max)}`] as const) : null,
+                t.memory ? (['Память свободна', `${megabytes(t.memory.availableMb)} из ${megabytes(t.memory.totalMb)}`] as const) : null,
+                t.storageFreeMb !== null ? (['Накопитель свободен', megabytes(t.storageFreeMb)] as const) : null,
+                t.wifiRssi !== null ? (['Сигнал Wi-Fi', signal(t.wifiRssi)] as const) : null,
+                t.uptimeSeconds !== null ? (['Работает без перезагрузки', durationWords(t.uptimeSeconds)] as const) : null,
+                t.android ? (['Версия Android', t.android] as const) : null,
               ]}
             />
             {active.length > 0 && (
@@ -181,7 +193,7 @@ const DevicesScreen: React.FC = () => {
 
       <div className={card}>
         <p className={`text-sm ${muted}`}>Xbox</p>
-        <p className="mt-1 text-[40px] leading-none font-bold tracking-tight text-ink">
+        <p className="mt-1 section-title text-ink">
           {!t.reachable || !t.xbox
             ? 'Неизвестно'
             : t.xbox.connected
@@ -208,27 +220,27 @@ const DevicesScreen: React.FC = () => {
           <p className={`mt-3 text-sm ${muted}`}>Загружаю…</p>
         ) : !p.configured ? (
           <>
-            <p className="mt-1 text-[40px] leading-none font-bold tracking-tight text-ink">Не настроен</p>
+            <p className="mt-1 section-title text-ink">Не настроен</p>
             <p className={`mt-3 text-sm ${muted}`}>Адрес телефона задаёт суперпользователь в форме ниже.</p>
           </>
         ) : !p.reachable ? (
           <>
-            <p className="mt-1 text-[40px] leading-none font-bold tracking-tight text-ink">Не отвечает</p>
+            <p className="mt-1 section-title text-ink">Не отвечает</p>
             <p className={`mt-3 text-sm ${muted}`}>По адресу {p.address} никто не ответил: телефон вне дома или приложение на нём закрыто.</p>
           </>
         ) : (
           <>
-            <p className="mt-1 text-[40px] leading-none font-bold tracking-tight tabular-nums text-ink">
-              {p.battery?.level != null ? `${Math.round(p.battery.level)}${NBSP}%` : 'На связи'}
+            <p className="mt-1 section-title tabular-nums text-ink">
+              {p.battery?.level != null ? `Заряд ${charge(p.battery.level)}` : 'На связи'}
             </p>
             <Rows
               rows={[
                 p.battery?.status ? (['Батарея', BATTERY[p.battery.status] ?? p.battery.status] as const) : null,
                 p.battery?.plugged ? (['Питание', PLUGGED[p.battery.plugged] ?? p.battery.plugged] as const) : null,
-                p.battery?.temperature != null ? (['Температура батареи', `${p.battery.temperature}${NBSP}°C`] as const) : null,
+                p.battery?.temperature != null ? (['Температура батареи', degrees(p.battery.temperature, Number.isInteger(p.battery.temperature) ? 0 : 1)] as const) : null,
                 p.network?.ssid ? (['Wi-Fi', p.network.ssid] as const) : null,
-                p.network?.linkSpeedMbps != null ? (['Скорость соединения', `${p.network.linkSpeedMbps}${NBSP}Мбит/с`] as const) : null,
-                p.network?.rssi != null ? (['Сигнал Wi-Fi', `${p.network.rssi}${NBSP}дБм`] as const) : null,
+                p.network?.linkSpeedMbps != null ? (['Скорость соединения', withUnit(p.network.linkSpeedMbps, 'Мбит/с')] as const) : null,
+                p.network?.rssi != null ? (['Сигнал Wi-Fi', signal(p.network.rssi)] as const) : null,
               ]}
             />
           </>

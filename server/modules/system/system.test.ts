@@ -311,8 +311,8 @@ describe('оборудование и программы', () => {
 
   test('диски и USB', () => {
     assert.deepEqual(parseDisks('mmcblk0 119.4G \nzram0 3.8G \nsda 931.5G Samsung T7\n'), [
-      'SD-карта, 119.4 ГБ',
-      'Samsung T7, 931.5 ГБ',
+      'SD-карта, 119,4 ГБ',
+      'Samsung T7, 931,5 ГБ',
     ]);
     assert.deepEqual(
       parseUsb(

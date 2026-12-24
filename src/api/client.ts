@@ -113,6 +113,28 @@ export interface CameraState {
   snapshotIntervalSec: number;
 }
 
+/** Одна видеозапись с камеры. */
+export interface CameraClip {
+  name: string;
+  sizeBytes: number;
+  recordedAt: string;
+  seconds: number;
+}
+
+export interface CameraVideos {
+  /** false — на сервере не задана папка для видео, записывать некуда. */
+  available: boolean;
+  /** Длительности на выбор, секунды. */
+  durations: number[];
+  /** Сколько последних записей хранится. */
+  keep: number;
+  /** Идущая запись: сколько секунд заказано и сколько уже прошло. */
+  recording: {seconds: number; elapsedMs: number} | null;
+  /** Чем кончилась последняя запись, если не удалась. */
+  lastError: string | null;
+  clips: CameraClip[];
+}
+
 export type ContainerStatus =
   | 'running'
   | 'exited'
@@ -182,6 +204,39 @@ export interface NetworkInfo {
   gateway: string | null;
   gatewayPingMs: number | null;
   internetPingMs: number | null;
+}
+
+/** Процесс в списке «Что нагружает сервер». Только имя: аргументы запуска сервер не отдаёт. */
+export interface ProcessLoad {
+  name: string;
+  /** Контейнер Docker, в котором работает процесс; null — запущен прямо в системе. */
+  container: string | null;
+  /** Доля всей машины: 100 — заняты все ядра. */
+  cpuPercent: number;
+  memoryMb: number;
+}
+
+export interface ProcessesInfo {
+  byCpu: ProcessLoad[];
+  byMemory: ProcessLoad[];
+}
+
+export interface OpenPort {
+  protocol: 'tcp' | 'udp';
+  port: number;
+  /** local — слушает только сам сервер, network — доступен из сети. */
+  scope: 'network' | 'local';
+  process: string | null;
+  /** Контейнер Docker, который пробросил порт наружу. */
+  container: string | null;
+}
+
+export interface NetworkNeighbor {
+  address: string;
+  name: string | null;
+  /** reachable — отвечал только что, recent — был виден недавно. */
+  state: 'reachable' | 'recent';
+  isGateway: boolean;
 }
 
 export interface BenchmarkResult {
@@ -528,6 +583,21 @@ export const api = {
       return request<NetworkInfo>('GET', '/system/network');
     },
 
+    /** GET /api/v1/system/processes */
+    async getProcesses(): Promise<ProcessesInfo> {
+      return request<ProcessesInfo>('GET', '/system/processes');
+    },
+
+    /** GET /api/v1/system/ports */
+    async getPorts(): Promise<OpenPort[]> {
+      return request<OpenPort[]>('GET', '/system/ports');
+    },
+
+    /** GET /api/v1/system/neighbors */
+    async getNeighbors(): Promise<NetworkNeighbor[]> {
+      return request<NetworkNeighbor[]>('GET', '/system/neighbors');
+    },
+
     /** GET /api/v1/system/benchmarks */
     async getBenchmarks(): Promise<BenchmarkResult[]> {
       return request<BenchmarkResult[]>('GET', '/system/benchmarks');
@@ -629,6 +699,29 @@ export const api = {
     async setStream(enabled: boolean): Promise<ActionResult> {
       throwForcedDebugError();
       return request<ActionResult>('POST', '/camera/stream', {enabled});
+    },
+
+    /** GET /api/v1/camera/videos — записи и ход идущей */
+    async getVideos(): Promise<CameraVideos> {
+      throwForcedDebugError();
+      return request<CameraVideos>('GET', '/camera/videos');
+    },
+
+    /** POST /api/v1/camera/video — отвечает сразу; ход читается по getVideos */
+    async recordVideo(seconds: number): Promise<ActionResult> {
+      throwForcedDebugError();
+      return request<ActionResult>('POST', '/camera/video', {seconds});
+    },
+
+    /** Адрес файла записи для <video>: вход проверяется по cookie. */
+    videoUrl(name: string): string {
+      return `/api/v1/camera/videos/${encodeURIComponent(name)}`;
+    },
+
+    /** DELETE /api/v1/camera/videos/:name */
+    async deleteVideo(name: string): Promise<ActionResult> {
+      throwForcedDebugError();
+      return request<ActionResult>('DELETE', `/camera/videos/${encodeURIComponent(name)}`);
     },
   },
 
@@ -833,6 +926,12 @@ export const api = {
       return request<ActionResult>('POST', '/media/volume', {
         volume: clamp(Math.round(volume), 0, 100),
       });
+    },
+
+    /** GET /api/v1/media/log — последние строки журнала плеера */
+    async getLog(): Promise<{lines: string[]}> {
+      throwForcedDebugError();
+      return request<{lines: string[]}>('GET', '/media/log');
     },
 
     /** POST /api/v1/media/mute */

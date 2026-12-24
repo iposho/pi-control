@@ -3,7 +3,7 @@ import {Download, Trash2} from 'lucide-react';
 import {api, type DownloadItem} from '../../api/client';
 import {useApp} from '../../context/AppContext';
 import type {AppModule} from '../../types/module';
-import {formatBytes, formatWhen} from '../../utils/format';
+import {formatBytes, formatWhen, num, plural, withUnit} from '../../utils/format';
 
 const card = 'surface-card ';
 const muted = 'text-mute ';
@@ -53,7 +53,7 @@ const DownloadsWidget: React.FC = () => {
       </div>
       <div>
         <p className="text-2xl font-bold tabular-nums text-ink">
-          {running ? (running.progress !== null ? `${Math.round(running.progress)} %` : 'Скачиваю…') : `${ready} готово`}
+          {running ? (running.progress !== null ? withUnit(Math.round(running.progress), '%') : 'Скачиваю…') : `${ready} готово`}
         </p>
         <p className={`mt-0.5 truncate text-xs ${muted}`}>
           {running ? (running.title ?? running.url) : 'Видео и звук по ссылке'}
@@ -62,6 +62,20 @@ const DownloadsWidget: React.FC = () => {
     </div>
   );
 };
+
+/** Итог списка одной фразой: «Скачивается одна, готово 2 файла.» */
+function downloadsSummary(items: DownloadItem[]): string {
+  const active = items.filter(isActive).length;
+  const ready = items.filter((item) => item.status === 'done').length;
+  const failed = items.filter((item) => item.status === 'error').length;
+  const parts = [
+    active > 0 ? `${plural(active, 'скачивается', 'скачиваются', 'скачиваются')} ${num(active)}` : null,
+    ready > 0 ? `${plural(ready, 'готов', 'готово', 'готово')} ${num(ready)} ${plural(ready, 'файл', 'файла', 'файлов')}` : null,
+    failed > 0 ? `не ${plural(failed, 'скачалась', 'скачались', 'скачались')} ${num(failed)}` : null,
+  ].filter(Boolean);
+  const text = parts.join(', ');
+  return text ? `${text.charAt(0).toUpperCase()}${text.slice(1)}.` : '';
+}
 
 const DownloadsScreen: React.FC = () => {
   const {showToast} = useApp();
@@ -118,12 +132,15 @@ const DownloadsScreen: React.FC = () => {
         </div>
         <p className={`mt-2 text-xs leading-relaxed ${muted}`}>
           YouTube, TikTok, Instagram и другие сайты, которые понимает yt-dlp. Сервер скачивает ролик
-          к себе, отсюда вы забираете готовый файл. Файлы до 2 ГБ, хранятся три дня, качаются по одному.
+          к себе, отсюда вы забираете готовый файл. Файлы до 2 ГБ, хранятся три дня, качаются по одному.
         </p>
       </form>
 
-      {error && <p className="px-1 text-sm text-danger">{error}</p>}
-      {items && items.length === 0 && <p className={`px-1 text-sm ${muted}`}>Загрузок пока не было.</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
+      {items && items.length === 0 && (
+        <p className={`text-sm ${muted}`}>Загрузок пока не было. Вставьте ссылку выше — готовый файл появится здесь.</p>
+      )}
+      {items && items.length > 0 && <p className="text-base text-ink">{downloadsSummary(items)}</p>}
 
       {items?.map((item) => (
         <div key={item.id} className={card}>
@@ -148,7 +165,7 @@ const DownloadsScreen: React.FC = () => {
               </div>
               <p className={`mt-1.5 text-xs tabular-nums ${muted}`}>
                 {item.message}
-                {item.progress !== null && ` ${Math.round(item.progress)} %`}
+                {item.progress !== null && ` ${withUnit(Math.round(item.progress), '%')}`}
               </p>
             </>
           )}

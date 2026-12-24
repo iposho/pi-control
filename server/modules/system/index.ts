@@ -11,6 +11,9 @@ import {cleanDiskTask, isCleanMode, rebootTask, runAction, updateTask} from './a
 import type {ActionDeps} from './actions.ts';
 import {benchmarkTask, createBenchmarkStore} from './benchmark.ts';
 import {createHistorySampler, isHistoryRange} from './history.ts';
+import {readNeighbors, readPorts} from './lan.ts';
+import {createProcessReader, nameOfPid} from './processes.ts';
+import type {ProcessReader} from './processes.ts';
 import {createNetworkReader, readDisks} from './resources.ts';
 import type {HistorySampler} from './history.ts';
 import {readInventory, runInfo} from './inventory.ts';
@@ -32,6 +35,10 @@ export interface SystemModuleOptions {
   actions?: ActionDeps;
   sampler?: HistorySampler;
   info?: InfoRunner;
+  /** Кто нагружает сервер; в тестах подменяется, чтобы не читать настоящий /proc. */
+  processes?: ProcessReader;
+  /** Имя процесса по номеру — для таблицы портов. */
+  processName?: (pid: number) => Promise<string | null>;
   /** Файл, где история нагрузки переживает перезапуск сервера. */
   historyFile?: string | null;
   /** Папка для результатов замеров и временного файла теста диска. */
@@ -89,6 +96,38 @@ export function createSystemModule(options: SystemModuleOptions): ServerModule {
       /** GET /api/v1/system/network — интерфейсы, скорость, задержка */
       router.get('/network', async (_req, res) => {
         res.json(await readNetwork());
+      });
+
+      const readProcesses = options.processes ?? createProcessReader(info);
+      /** GET /api/v1/system/processes — кто больше всех нагружает процессор и память; только имена, без аргументов */
+      router.get('/processes', async (_req, res) => {
+        try {
+          res.json(await readProcesses());
+        } catch {
+          sendError(res, 500, 'SERVER', 'Не удалось прочитать список процессов. Попробуйте ещё раз.');
+        }
+      });
+
+      // Порты и соседи меняются редко, а команды не бесплатны: ответ держится недолго.
+      const cachedFor = <T>(ms: number, read: () => Promise<T>) => {
+        let cached: {at: number; value: Promise<T>} | null = null;
+        return () => {
+          if (!cached || Date.now() - cached.at > ms) cached = {at: Date.now(), value: read()};
+          return cached.value;
+        };
+      };
+      const ports = cachedFor(5000, () => readPorts(info, options.processName ?? nameOfPid));
+      const neighbors = cachedFor(30_000, () => readNeighbors(info));
+
+      // Оба списка — чтение: администратор и так видит контейнеры, журнал и адреса сервера.
+      /** GET /api/v1/system/ports — на каких портах сервер ждёт подключений */
+      router.get('/ports', async (_req, res) => {
+        res.json(await ports());
+      });
+
+      /** GET /api/v1/system/neighbors — устройства, которые сервер видел в домашней сети */
+      router.get('/neighbors', async (_req, res) => {
+        res.json(await neighbors());
       });
 
       const benchmarks = createBenchmarkStore(

@@ -54,6 +54,8 @@ interface SensorSource {
   filter: Record<string, string>;
   /** Строк в сутки немного — историю можно забрать одним запросом. */
   sparse: boolean;
+  /** Датчик на улице: комнатные нормы к нему не относятся. */
+  outdoor: boolean;
 }
 
 const SOURCES: SensorSource[] = [
@@ -64,6 +66,7 @@ const SOURCES: SensorSource[] = [
     select: 'created_at,temperature,humidity,pressure,co2:eco2',
     filter: {},
     sparse: true,
+    outdoor: false,
   },
   {
     id: 'bedroom',
@@ -74,6 +77,7 @@ const SOURCES: SensorSource[] = [
     filter: {device_id: 'eq.esp32-bedroom'},
     // Спальня пишет каждые 10 секунд: за сутки это тысячи строк.
     sparse: false,
+    outdoor: false,
   },
   {
     id: 'balcony',
@@ -83,8 +87,14 @@ const SOURCES: SensorSource[] = [
     select: 'created_at,temperature,ds18_temperature,humidity,pressure,pm25:pm2_5,pm10:pm10_0',
     filter: {},
     sparse: true,
+    outdoor: true,
   },
 ];
+
+/** Комнаты с датчиками — в том порядке, в каком о них говорит приложение. */
+export function listRooms(): {id: SensorId; name: string; outdoor: boolean}[] {
+  return SOURCES.map(({id, name, outdoor}) => ({id, name, outdoor}));
+}
 
 export function isSensorId(value: string): value is SensorId {
   return SOURCES.some((source) => source.id === value);

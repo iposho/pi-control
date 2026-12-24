@@ -74,7 +74,7 @@ export function parseWifiSignal(content: string | null, name: string): number | 
 }
 
 // Мосты Docker и виртуальные пары контейнеров человеку не интересны.
-const isPhysical = (name: string) => !/^(lo|veth|br-|docker)/.test(name);
+export const isPhysical = (name: string) => !/^(lo|veth|br-|docker)/.test(name);
 
 async function counter(name: string, kind: 'rx_bytes' | 'tx_bytes'): Promise<number | null> {
   try {

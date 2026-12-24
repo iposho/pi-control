@@ -114,7 +114,7 @@ const AssistantWidget: React.FC = () => {
             />
           </div>
           <p className="mt-1.5 text-xs text-mute tabular-nums">
-            Осталось {usd(usage.remainingUsd)} из {usd(usage.creditUsd)}
+            Кредит Anthropic: осталось {usd(usage.remainingUsd)} из {usd(usage.creditUsd)}
           </p>
         </>
       )}
@@ -440,10 +440,10 @@ const AssistantScreen: React.FC = () => {
   const modelName = currentModel?.title ?? 'выбранной модели';
   const usageLine = usage
     ? usageSentence({
-        monthCostUsd: usage.month.costUsd,
+        anthropicCostUsd: usage.providers.find((provider) => provider.id === 'anthropic')?.monthCostUsd ?? 0,
         remainingUsd: usage.remainingUsd,
         creditUsd: usage.creditUsd,
-        otherProviders: usage.providers.some((provider) => provider.id !== 'anthropic' && provider.monthCostUsd > 0),
+        others: usage.providers.filter((provider) => provider.id !== 'anthropic' && provider.monthCostUsd > 0),
       })
     : null;
 
@@ -616,7 +616,7 @@ const AssistantScreen: React.FC = () => {
               Расход: сегодня {usd(usage.today.costUsd)}, в этом месяце {usd(usage.month.costUsd)},{' '}
               {count(usage.month.requests)}{'\u00a0'}
               {plural(usage.month.requests, 'обращение', 'обращения', 'обращений')}
-              {usage.remainingUsd !== null && `, остаток ${usd(usage.remainingUsd)}`}. Подробности — в настройках, в разделе «Помощник».
+              {usage.remainingUsd !== null && `, остаток кредита Anthropic ${usd(usage.remainingUsd)}`}. Подробности — в настройках, в разделе «Помощник».
             </p>
           )}
           {models && (

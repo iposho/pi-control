@@ -334,7 +334,14 @@ export interface AssistantUsage {
   creditUsd: number;
   remainingUsd: number | null;
   /** Расход за месяц по провайдерам. Кредиты относятся только к Anthropic. */
-  providers: {id: string; title: string; monthCostUsd: number}[];
+  providers: {
+    id: string;
+    title: string;
+    todayCostUsd: number;
+    monthCostUsd: number;
+    totalCostUsd: number;
+    monthRequests: number;
+  }[];
 }
 
 export interface AssistantProviderView {

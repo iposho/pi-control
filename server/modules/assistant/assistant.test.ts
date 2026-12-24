@@ -345,6 +345,11 @@ describe('помощник', () => {
       const deepseek = spent.providers.find((p: {id: string}) => p.id === 'deepseek');
       assert.ok(deepseek.monthCostUsd > 0);
       assert.equal(spent.remainingUsd, spent.creditUsd, 'расход DeepSeek не уменьшает кредиты Anthropic');
+      // Расход провайдера ведётся отдельно: за сегодня, за месяц, всего и с числом обращений.
+      assert.equal(deepseek.todayCostUsd, deepseek.monthCostUsd);
+      assert.equal(deepseek.totalCostUsd, deepseek.monthCostUsd);
+      assert.equal(deepseek.monthRequests, 1);
+      assert.equal(spent.providers.find((p: {id: string}) => p.id === 'anthropic').monthCostUsd, 0);
       const models = await (await t.http('GET', '/models')).json();
       assert.ok(models.models.some((m: {id: string; provider: string}) => m.id === 'qwen/qwen3.8-27b' && m.provider === 'groq'));
       assert.equal('priceKey' in models.models[0], false);

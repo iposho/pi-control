@@ -159,13 +159,24 @@ describe('деньги', () => {
   });
 
   test('строка под полем ввода', () => {
-    const base = {monthCostUsd: 0, creditUsd: 100, remainingUsd: 100, otherProviders: false};
+    const base = {anthropicCostUsd: 0, creditUsd: 100, remainingUsd: 100, others: []};
     assert.equal(plain(usageSentence(base)), 'В этом месяце потрачено 0 $ из 100 $ кредита Anthropic');
+    // Расход других провайдеров стоит отдельно и в кредит Anthropic не входит.
     assert.equal(
-      plain(usageSentence({monthCostUsd: 3.2, creditUsd: 100, remainingUsd: 96, otherProviders: true})),
-      'В этом месяце потрачено 3,20 $; кредита Anthropic осталось 96 $ из 100 $'
+      plain(
+        usageSentence({
+          anthropicCostUsd: 3.2,
+          creditUsd: 100,
+          remainingUsd: 96.8,
+          others: [{title: 'DeepSeek', monthCostUsd: 0.4}],
+        })
+      ),
+      'В этом месяце потрачено 3,20 $ из 100 $ кредита Anthropic; отдельно: DeepSeek — 0,40 $'
     );
-    assert.equal(plain(usageSentence({...base, monthCostUsd: 0.001, remainingUsd: null})), 'В этом месяце потрачено меньше 0,01 $');
+    assert.equal(
+      plain(usageSentence({...base, anthropicCostUsd: 0.001, remainingUsd: null})),
+      'В этом месяце у Anthropic потрачено меньше 0,01 $'
+    );
   });
 });
 

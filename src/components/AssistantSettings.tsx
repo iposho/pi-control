@@ -195,9 +195,9 @@ export const AssistantSettings: React.FC = () => {
       {usage && (
         <div className="mt-4 space-y-4">
           <div>
-            <h3 className="text-sm font-bold text-ink">Остаток</h3>
+            <h3 className="text-sm font-bold text-ink">Остаток кредита Anthropic</h3>
             {usage.remainingUsd === null ? (
-              <p className="mt-1 text-sm text-mute">Кредиты на месяц не заданы.</p>
+              <p className="mt-1 text-sm text-mute">Кредит Anthropic на месяц не задан.</p>
             ) : (
               <>
                 <p className="mt-1 text-2xl font-bold tabular-nums text-ink">
@@ -248,10 +248,40 @@ export const AssistantSettings: React.FC = () => {
           ))}
         </div>
       )}
+      {usage && usage.providers.some((provider) => provider.totalCostUsd > 0) && (
+        <div className="mt-4">
+          <h3 className="text-sm font-bold text-ink">Расход по провайдерам</h3>
+          <table className="mt-1 w-full text-sm">
+            <thead>
+              <tr className="border-b border-ink text-left text-xs text-mute">
+                <th className="py-1.5 pr-2 font-normal">Провайдер</th>
+                <th className="py-1.5 pr-2 text-right font-normal">Сегодня</th>
+                <th className="py-1.5 pr-2 text-right font-normal">За месяц</th>
+                <th className="py-1.5 text-right font-normal">Всего</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-rule">
+              {usage.providers
+                .filter((provider) => provider.totalCostUsd > 0)
+                .map((provider) => (
+                  <tr key={provider.id}>
+                    <td className="py-2 pr-2 text-ink">
+                      {provider.title}
+                      {provider.monthRequests > 0 && (
+                        <span className="block text-xs text-mute">обращений за месяц: {provider.monthRequests}</span>
+                      )}
+                    </td>
+                    <td className="py-2 pr-2 text-right align-top tabular-nums text-ink">{usd(provider.todayCostUsd)}</td>
+                    <td className="py-2 pr-2 text-right align-top tabular-nums text-ink">{usd(provider.monthCostUsd)}</td>
+                    <td className="py-2 text-right align-top tabular-nums text-ink">{usd(provider.totalCostUsd)}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <p className="mt-3 text-xs text-mute">
-        {usage?.providers.some((provider) => provider.monthCostUsd > 0) &&
-          `За месяц по провайдерам: ${usage.providers.filter((provider) => provider.monthCostUsd > 0).map((provider) => `${provider.title} — ${usd(provider.monthCostUsd)}`).join(', ')}. `}
-        Расходы и остаток считаются по всем провайдерам на основе обращений из этого приложения и опубликованных цен.
+        Кредит тратит только Anthropic: расход у остальных провайдеров считается отдельно и из остатка не вычитается. Все суммы — расчёт по обращениям из этого приложения и опубликованным ценам.
       </p>
 
       {!settings.canEdit ? (

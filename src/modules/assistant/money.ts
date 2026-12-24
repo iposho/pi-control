@@ -22,19 +22,20 @@ const whole = (value: number): string =>
 
 /**
  * Строка под полем ввода. «Месяц» на сервере — календарный, поэтому «в этом месяце».
- * Кредиты считаются только по Anthropic: если платили и другим провайдерам,
- * «потрачено X из кредита» было бы неправдой — тогда остаток называется отдельно.
+ * Кредит есть только у Anthropic, и тратит его только Anthropic: расход остальных
+ * провайдеров называется отдельно и к кредиту не примешивается.
  */
 export function usageSentence(usage: {
-  monthCostUsd: number;
+  anthropicCostUsd: number;
   remainingUsd: number | null;
   creditUsd: number;
-  otherProviders: boolean;
+  /** Остальные провайдеры, у которых в этом месяце был расход. */
+  others: {title: string; monthCostUsd: number}[];
 }): string {
-  const spent = `В этом месяце потрачено ${usd(usage.monthCostUsd)}`;
-  if (usage.remainingUsd === null) return spent;
-  if (usage.otherProviders) {
-    return `${spent}; кредита Anthropic осталось ${whole(usage.remainingUsd)} из ${whole(usage.creditUsd)}`;
-  }
-  return `${spent} из ${whole(usage.creditUsd)} кредита Anthropic`;
+  const anthropic =
+    usage.remainingUsd === null
+      ? `В этом месяце у Anthropic потрачено ${usd(usage.anthropicCostUsd)}`
+      : `В этом месяце потрачено ${usd(usage.anthropicCostUsd)} из ${whole(usage.creditUsd)} кредита Anthropic`;
+  if (usage.others.length === 0) return anthropic;
+  return `${anthropic}; отдельно: ${usage.others.map((item) => `${item.title} — ${usd(item.monthCostUsd)}`).join(', ')}`;
 }

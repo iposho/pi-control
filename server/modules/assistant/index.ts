@@ -379,13 +379,22 @@ export function createAssistantModule(options: {
       router.get('/usage', (_req, res) => {
         const credit = settings.get().monthlyCreditUsd;
         const summary = usage.summary();
-        // Остаток — расчёт по учёту этого приложения по всем провайдерам.
-        const spent = summary.month.costUsd;
+        // Остаток — расчёт по учёту этого приложения: баланс у Anthropic ключ узнать не позволяет.
+        // Кредиты — это счёт Anthropic: расход у других провайдеров их не уменьшает, он показан отдельно.
+        const spent = summary.month.costBy?.anthropic ?? 0;
         res.json({
           ...summary,
           creditUsd: credit,
           remainingUsd: credit > 0 ? Math.max(0, credit - spent) : null,
-          providers: PROVIDERS.map(({id, title}) => ({id, title, monthCostUsd: summary.month.costBy?.[id] ?? 0})),
+          // Расход каждого провайдера считается сам, при каждом ответе модели, и ведётся отдельно.
+          providers: PROVIDERS.map(({id, title}) => ({
+            id,
+            title,
+            todayCostUsd: summary.today.costBy?.[id] ?? 0,
+            monthCostUsd: summary.month.costBy?.[id] ?? 0,
+            totalCostUsd: summary.total.costBy?.[id] ?? 0,
+            monthRequests: summary.month.requestsBy?.[id] ?? 0,
+          })),
         });
       });
 

@@ -18,9 +18,13 @@ export interface UsageDay {
   costUsd: number;
   /** Расход по провайдерам. В старых записях его нет: тогда весь расход — Anthropic. */
   costBy?: Record<string, number>;
+  /** Обращения по провайдерам. В старых записях их нет: тогда все обращения — Anthropic. */
+  requestsBy?: Record<string, number>;
 }
 
 const byProvider = (day: UsageDay): Record<string, number> => day.costBy ?? (day.costUsd > 0 ? {anthropic: day.costUsd} : {});
+const requestsByProvider = (day: UsageDay): Record<string, number> =>
+  day.requestsBy ?? (day.requests > 0 ? {anthropic: day.requests} : {});
 const addBy = (a: Record<string, number>, b: Record<string, number>): Record<string, number> => {
   const out = {...a};
   for (const [provider, cost] of Object.entries(b)) out[provider] = (out[provider] ?? 0) + cost;
@@ -53,8 +57,9 @@ function sum(days: UsageDay[]): UsageDay {
       cacheWrite: total.cacheWrite + day.cacheWrite,
       costUsd: total.costUsd + day.costUsd,
       costBy: addBy(total.costBy ?? {}, byProvider(day)),
+      requestsBy: addBy(total.requestsBy ?? {}, requestsByProvider(day)),
     }),
-    {...EMPTY, costBy: {}}
+    {...EMPTY, costBy: {}, requestsBy: {}}
   );
 }
 
@@ -100,6 +105,7 @@ export function createUsageMeter(filePath: string | null, now: () => Date = () =
         cacheWrite: day.cacheWrite + (usage.cache_creation_input_tokens ?? 0),
         costUsd: day.costUsd + cost,
         costBy: addBy(byProvider(day), {[provider]: cost}),
+        requestsBy: addBy(requestsByProvider(day), {[provider]: 1}),
       };
       if (!filePath) return;
       try {

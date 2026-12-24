@@ -590,7 +590,91 @@ html[data-layout='text'] li {
   text-wrap: pretty;
 }
 
+/*
+ * Команды в «Таблицах»: не плашки, а строки таблицы — подпись слева, пояснение справа,
+ * между строками линейка. Нажатие подсвечивает строку.
+ */
+html[data-layout='tables'] .command-list {
+  gap: 0;
+  border-top: 1px solid var(--rule);
+}
+
+html[data-layout='tables'] .command-list > button {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--rule);
+  padding-left: 0;
+  padding-right: 0;
+  transform: none;
+}
+
+html[data-layout='tables'] .command-list > button:active:not(:disabled) {
+  background: var(--wash);
+  box-shadow: none;
+  transform: none;
+}
+
+@media (hover: hover) {
+  html[data-layout='tables'] .command-list > button:hover:not(:disabled) {
+    background: var(--wash);
+  }
+}
+
+/*
+ * Кнопки в «Графиках» (студия): прямоугольник с чёрной рамкой без скруглений и теней;
+ * при нажатии цвета меняются местами.
+ */
+html[data-layout='charts'] .btn,
+html[data-layout='charts'] button.bg-wash,
+html[data-layout='charts'] label.bg-wash {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  font-weight: 700;
+}
+
+html[data-layout='charts'] .btn-primary,
+html[data-layout='charts'] .btn-secondary,
+html[data-layout='charts'] .btn-danger,
+html[data-layout='charts'] button.bg-accent:not([aria-pressed], [aria-current]),
+html[data-layout='charts'] button.bg-danger,
+html[data-layout='charts'] a.bg-accent {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-layout='charts'] .btn.bg-paper {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+
+html[data-layout='charts'] button.bg-wash:active:not(:disabled),
+html[data-layout='charts'] .btn:active:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  transform: none;
+}
+
+html[data-layout='charts'] button.bg-wash:active:not(:disabled) *,
+html[data-layout='charts'] .btn:active:not(:disabled) * {
+  color: var(--paper);
+}
+
+html[data-layout='charts'] .command-list {
+  gap: 0;
+}
+
+html[data-layout='charts'] .command-list > button + button {
+  margin-top: -2px;
+}
+
 /* Режим «Графики» (style-lebedev): плотные табличные числа и чёткие заголовки на всех экранах. */
 html[data-layout='charts'] .figure {
   letter-spacing: -0.025em;
+}
+
+/* В «Графиках» и выбранный вариант переключателя без скруглений — как соседние. */
+html[data-layout='charts'] button.bg-accent {
+  border-radius: 0;
 }

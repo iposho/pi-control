@@ -10,7 +10,7 @@ import type {ServerModule} from '../types.ts';
 import {cleanDiskTask, isCleanMode, rebootTask, runAction, updateTask} from './actions.ts';
 import type {ActionDeps} from './actions.ts';
 import {benchmarkTask, createBenchmarkStore} from './benchmark.ts';
-import {createHistorySampler} from './history.ts';
+import {createHistorySampler, isHistoryRange} from './history.ts';
 import {createNetworkReader, readDisks} from './resources.ts';
 import type {HistorySampler} from './history.ts';
 import {readInventory, runInfo} from './inventory.ts';
@@ -62,9 +62,10 @@ export function createSystemModule(options: SystemModuleOptions): ServerModule {
         res.json(buildSystemStatus(await readSystemMetrics(appVersion)));
       });
 
-      /** GET /api/v1/system/history — нагрузка и температура за последний час */
-      router.get('/history', (_req, res) => {
-        res.json(sampler.points());
+      /** GET /api/v1/system/history?range=hour|day|week — нагрузка и температура; без диапазона — за час */
+      router.get('/history', (req, res) => {
+        const range = req.query.range;
+        res.json(sampler.points(isHistoryRange(range) ? range : 'hour'));
       });
 
       // Оборудование и версии меняются редко: ответ держится пять минут.

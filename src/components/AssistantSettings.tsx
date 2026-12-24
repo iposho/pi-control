@@ -61,7 +61,7 @@ const ProviderKey: React.FC<{
         <button
           type="submit"
           disabled={busy || value.trim() === ''}
-          className={`${button} bg-accent text-black `}
+          className={`${button} bg-accent text-on-accent `}
         >
           Проверить и сохранить
         </button>

@@ -18,6 +18,7 @@ import {
 import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import type {AppModule} from '../../types/module';
+import {groupContainers} from './groups';
 
 type DockerFilter = 'all' | 'running' | 'stopped';
 
@@ -177,10 +178,20 @@ const DockerWidget: React.FC = () => {
   );
 };
 
+function plural(n: number, one: string, few: string, many: string): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+}
+
 const DockerScreen: React.FC = () => {
   const {logAction, showToast, handleApiError} = useApp();
   const dockerQuery = useApiQuery('docker_list', api.docker.list);
   const [filter, setFilter] = useState<DockerFilter>('all');
+  const [search, setSearch] = useState('');
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [stopTarget, setStopTarget] = useState<DockerContainer | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -204,7 +215,9 @@ const DockerScreen: React.FC = () => {
   const runningCount = containers.filter((c) => c.status === 'running').length;
   const otherCount = containers.length - runningCount;
 
+  const query = search.trim().toLowerCase();
   const filtered = containers.filter((c) => {
+    if (query && !c.name.toLowerCase().includes(query) && !c.image.toLowerCase().includes(query)) return false;
     if (filter === 'running') return c.status === 'running';
     if (filter === 'stopped') return c.status !== 'running';
     return true;
@@ -332,6 +345,75 @@ const DockerScreen: React.FC = () => {
     }
   };
 
+  const renderContainer = (c: DockerContainer) => {
+            const isRunning = c.status === 'running';
+    const isBusy = busyId === c.id;
+    const statusMeta = getContainerStatusMeta(c.status);
+
+    return (
+      <li key={c.id} className="border-b border-rule pt-3 pb-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="font-mono-data min-w-0 truncate text-[15px] font-bold text-ink">
+            {c.name}
+          </h3>
+          {/* Норму не подписываем: видно только то, что требует внимания. */}
+          {!isRunning && (
+            <span className={`shrink-0 text-sm font-bold ${statusMeta.textClass}`}>
+              {statusMeta.label}
+            </span>
+          )}
+        </div>
+        <p className="mt-0.5 truncate text-xs text-mute">
+          {c.image} · {c.statusText}
+        </p>
+        <p className="mt-0.5 text-xs text-mute tabular-nums">
+          процессор {c.cpuPercent !== null ? `${c.cpuPercent.toFixed(1)}%` : '—'} · память{' '}
+          {c.memoryMb !== null ? `${c.memoryMb} МБ` : '—'}
+        </p>
+
+        <div className="flex flex-wrap items-center gap-x-5 text-sm">
+          {api.docker.canControl &&
+            (isRunning ? (
+              <>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void handleRestart(c)}
+                  className="link-action min-h-[44px] disabled:opacity-50"
+                >
+                  {isBusy ? 'Перезапускаю…' : 'Перезапустить'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => setStopTarget(c)}
+                  className="link-action min-h-[44px] !text-danger disabled:opacity-50"
+                >
+                  Остановить
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void handleStart(c)}
+                className="my-1.5 min-h-[40px] bg-accent px-4 text-sm text-on-accent disabled:opacity-50"
+              >
+                {isBusy ? 'Запускаю…' : 'Запустить'}
+              </button>
+            ))}
+          <button
+            type="button"
+            onClick={() => void openLogs(c)}
+            className="link-action min-h-[44px]"
+          >
+            Журнал
+          </button>
+        </div>
+      </li>
+    );
+  };
+
   return (
     <div className="space-y-10">
       <div className="flex flex-wrap gap-x-1 gap-y-1">
@@ -350,7 +432,7 @@ const DockerScreen: React.FC = () => {
               onClick={() => setFilter(tab.key)}
               aria-pressed={active}
               className={`min-h-[40px] px-3 text-sm whitespace-nowrap ${
-                active ? 'bg-accent font-bold text-black' : 'link-action'
+                active ? 'bg-accent font-bold text-on-accent' : 'link-action'
               }`}
             >
               {tab.label}
@@ -359,15 +441,27 @@ const DockerScreen: React.FC = () => {
         })}
       </div>
 
+      <input
+        type="search"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        placeholder="Найти по названию или образу"
+        aria-label="Найти контейнер"
+        className="min-h-[44px] w-full max-w-md rounded-ui px-3 text-base"
+      />
+
       {filtered.length === 0 ? (
         <EmptyState
           title="Таких контейнеров нет"
-          description="Все контейнеры сейчас в другом состоянии."
+          description={query ? `По запросу «${search.trim()}» ничего не нашлось.` : 'Все контейнеры сейчас в другом состоянии.'}
           action={
             <button
               type="button"
-              onClick={() => setFilter('all')}
-              className="min-h-[44px] rounded-ui bg-accent px-4 text-sm font-medium text-black"
+              onClick={() => {
+                setFilter('all');
+                setSearch('');
+              }}
+              className="min-h-[44px] rounded-ui bg-accent px-4 text-sm font-medium text-on-accent"
             >
               Показать все
             </button>
@@ -375,71 +469,40 @@ const DockerScreen: React.FC = () => {
         />
       ) : (
         <ul className="grid grid-cols-1 gap-x-10 border-t border-ink lg:grid-cols-2">
-          {filtered.map((c) => {
-            const isRunning = c.status === 'running';
-            const isBusy = busyId === c.id;
-            const statusMeta = getContainerStatusMeta(c.status);
-
+          {groupContainers(filtered, search.trim() !== '').map((item) => {
+            if (item.kind === 'single') return renderContainer(item.container);
+            const down = item.containers.filter((c) => c.status !== 'running').length;
+            // Группа, где что-то не работает, раскрыта сама; нажатие меняет это на обратное.
+            const open = down > 0 !== openGroups.has(item.name);
             return (
-              <li key={c.id} className="border-b border-rule pt-3 pb-1">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="font-mono-data min-w-0 truncate text-[15px] font-bold text-ink">
-                    {c.name}
-                  </h3>
-                  {/* Норму не подписываем: видно только то, что требует внимания. */}
-                  {!isRunning && (
-                    <span className={`shrink-0 text-sm font-bold ${statusMeta.textClass}`}>
-                      {statusMeta.label}
+              <li key={`group-${item.name}`} className="border-b border-rule lg:col-span-2">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() =>
+                    setOpenGroups((prev) => {
+                      const next = new Set(prev);
+                      if (!next.delete(item.name)) next.add(item.name);
+                      return next;
+                    })
+                  }
+                  className="flex min-h-[48px] w-full items-baseline justify-between gap-3 py-3 text-left"
+                >
+                  <span className="min-w-0">
+                    <span className="font-mono-data text-[15px] font-bold text-ink">{item.name}</span>{' '}
+                    <span className="text-sm text-mute">
+                      — {item.containers.length} {plural(item.containers.length, 'контейнер', 'контейнера', 'контейнеров')}
+                      {down === 0 ? ', работают все' : ''}
                     </span>
-                  )}
-                </div>
-                <p className="mt-0.5 truncate text-xs text-mute">
-                  {c.image} · {c.statusText}
-                </p>
-                <p className="mt-0.5 text-xs text-mute tabular-nums">
-                  процессор {c.cpuPercent !== null ? `${c.cpuPercent.toFixed(1)}%` : '—'} · память{' '}
-                  {c.memoryMb !== null ? `${c.memoryMb} МБ` : '—'}
-                </p>
-
-                <div className="flex flex-wrap items-center gap-x-5 text-sm">
-                  {api.docker.canControl &&
-                    (isRunning ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleRestart(c)}
-                          className="link-action min-h-[44px] disabled:opacity-50"
-                        >
-                          {isBusy ? 'Перезапускаю…' : 'Перезапустить'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => setStopTarget(c)}
-                          className="link-action min-h-[44px] !text-danger disabled:opacity-50"
-                        >
-                          Остановить
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleStart(c)}
-                        className="my-1.5 min-h-[40px] bg-accent px-4 text-sm text-black disabled:opacity-50"
-                      >
-                        {isBusy ? 'Запускаю…' : 'Запустить'}
-                      </button>
-                    ))}
-                  <button
-                    type="button"
-                    onClick={() => void openLogs(c)}
-                    className="link-action min-h-[44px]"
-                  >
-                    Журнал
-                  </button>
-                </div>
+                    {down > 0 && <b className="text-sm text-danger">, не работают: {down}</b>}
+                  </span>
+                  <span className="link-action shrink-0 text-sm">{open ? 'Свернуть' : 'Показать'}</span>
+                </button>
+                {open && (
+                  <ul className="grid grid-cols-1 gap-x-10 border-t border-rule pl-4 lg:grid-cols-2">
+                    {item.containers.map(renderContainer)}
+                  </ul>
+                )}
               </li>
             );
           })}

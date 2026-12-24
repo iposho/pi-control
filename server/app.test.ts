@@ -141,6 +141,7 @@ describe('API', () => {
     assert.deepEqual(await res.json(), [
       {id: 'system', title: 'Система'},
       {id: 'docker', title: 'Docker'},
+      {id: 'services', title: 'Сервисы'},
       {id: 'climate', title: 'Климат'},
       {id: 'camera', title: 'Камера'},
       {id: 'assistant', title: 'Помощник'},

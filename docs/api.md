@@ -41,10 +41,11 @@
 
 | Раздел | Адреса |
 | --- | --- |
-| `system` | `GET /status`, `/history`, `/inventory`, `/disks`, `/network`, `/benchmarks`; `POST /benchmark`; ★ `POST /reboot`, `/update`, `/clean-disk` |
+| `system` | `GET /status`, `/history?range=hour\|day\|week`, `/inventory`, `/disks`, `/network`, `/benchmarks`; `POST /benchmark`; ★ `POST /reboot`, `/update`, `/clean-disk` |
 | `jobs` | `GET /active`, `GET /:id` |
 | `backups` | `GET /`; ★ `POST /run` |
 | `docker` | `GET /containers`, `GET /containers/:id/logs`, `POST /containers/:id/:action` |
+| `services` | `GET /` |
 | `climate` | `GET /sensors`, `GET /sensors/:id/history` |
 | `camera` | `GET /state`, `GET /snapshots/:name`, `POST /snapshot`, `POST /stream`, `GET /stream` |
 | `birdfeeder` | `GET /state`, `/frame`, `/shots/:id` |
@@ -54,7 +55,8 @@
 | `devices` | `GET /tv`, `/phone`, `/settings`; ★ `PUT /settings` |
 | `downloads` | `GET /`, `POST /`, `GET /:id/file`, `DELETE /:id` |
 | `assistant` | `GET`/`POST /sessions`; `GET`/`PATCH`/`DELETE /sessions/:id`; `POST /sessions/:id/message`, `/decide`; `GET /usage`, `/models`, `/settings`; ★ `POST /models/refresh`, `PUT /settings`, `POST /settings/test` |
-| `notifications` | `GET /config`, `POST /subscribe`, `/unsubscribe`, `/test` |
+| `journal` | `GET /`, `POST /`; ★ `DELETE /` |
+| `notifications` | `GET /config`, `/history`, `POST /subscribe`, `/unsubscribe`, `/test` |
 
 Полный адрес складывается из `/api/v1`, раздела и пути: `GET /api/v1/system/status`. Точные поля запросов и ответов описаны типами в `src/api/client.ts`.
 

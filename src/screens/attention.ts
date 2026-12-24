@@ -1,4 +1,4 @@
-import type {ClimateSensor, DockerContainer, SystemStatus} from '../api/client';
+import type {ClimateSensor, DockerContainer, ServiceMonitor, SystemStatus} from '../api/client';
 
 /** То, что на сервере или дома сейчас не в порядке. */
 export interface AttentionItem {
@@ -48,9 +48,16 @@ export function collectAttention(data: {
   status: SystemStatus | null;
   containers: DockerContainer[] | null;
   sensors: ClimateSensor[] | null;
+  services?: ServiceMonitor[] | null;
 }): AttentionItem[] {
   const items: AttentionItem[] = [];
   const {status, containers, sensors} = data;
+
+  for (const monitor of data.services ?? []) {
+    if (monitor.status === 'down') {
+      items.push({id: `service-${monitor.id}`, route: 'services', level: 'danger', text: `Сервис ${monitor.name} не отвечает`});
+    }
+  }
 
   if (status) {
     items.push(

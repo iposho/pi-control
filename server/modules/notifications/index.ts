@@ -94,6 +94,11 @@ export function createNotificationsModule(options: NotificationsOptions): Server
         res.json({publicKey: options.publicKey});
       });
 
+      /** GET /api/v1/notifications/history — что сервер сообщал, новые сверху */
+      router.get('/history', (_req, res) => {
+        res.json(store.history());
+      });
+
       /** POST /api/v1/notifications/subscribe — включить на устройстве или обновить выбор событий */
       router.post('/subscribe', (req, res) => {
         if (!options.publicKey) {

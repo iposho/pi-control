@@ -191,7 +191,7 @@ export const ConfirmAction: React.FC<ConfirmActionProps> = ({
                 className={`min-h-[48px] w-full rounded-ui px-5 py-3 text-[15px] font-medium transition-colors ${
                   jobInProgress
                     ? 'bg-wash text-ink hover:bg-wash-2  '
-                    : 'bg-accent font-bold text-black  '
+                    : 'bg-accent font-bold text-on-accent  '
                 }`}
               >
                 {jobInProgress ? 'Свернуть, пусть работает' : 'Готово'}
@@ -269,7 +269,7 @@ export const ConfirmAction: React.FC<ConfirmActionProps> = ({
                   disabled={loading}
                   onClick={() => void onConfirm()}
                   className={`min-h-[52px] w-full px-5 py-3 text-base font-bold disabled:opacity-60 ${
-                    danger ? 'bg-danger' : 'bg-accent text-black'
+                    danger ? 'bg-danger' : 'bg-accent text-on-accent'
                   }`}
                 >
                   {loading ? 'Запускаю…' : confirmLabel}

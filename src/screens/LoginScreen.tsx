@@ -1,4 +1,5 @@
 import React, {useState} from 'react';
+import {Logo} from '../components/Logo';
 import {Loader2} from 'lucide-react';
 import {ApiError} from '../api/errors';
 import {useAuth} from '../context/AuthContext';
@@ -44,11 +45,12 @@ export const LoginScreen: React.FC = () => {
   return (
     <div className="flex min-h-dvh flex-col justify-center bg-paper px-6 text-ink pt-safe pb-safe">
       <div className="mx-auto w-full max-w-sm">
+        <Logo className="mb-5 h-20 w-auto" />
         <h1 className="screen-title">Pi Control</h1>
         <p className="mt-2 text-base text-mute">Пульт домашнего сервера. Войдите, чтобы продолжить.</p>
 
         {notice && (
-          <p role="status" className="mt-5 bg-accent px-3.5 py-2.5 text-sm text-black">
+          <p role="status" className="mt-5 bg-accent px-3.5 py-2.5 text-sm text-on-accent">
             {notice}{' '}
             {reason === 'unreachable' && (
               <button type="button" onClick={retry} className="underline decoration-dashed underline-offset-4">
@@ -97,7 +99,7 @@ export const LoginScreen: React.FC = () => {
           <button
             type="submit"
             disabled={pending || !email.trim() || !password}
-            className="flex min-h-[50px] items-center justify-center gap-2 bg-accent px-8 text-[17px] font-medium text-black disabled:opacity-45"
+            className="flex min-h-[50px] items-center justify-center gap-2 bg-accent px-8 text-[17px] font-medium text-on-accent disabled:opacity-45"
           >
             {pending && <Loader2 className="h-4 w-4 animate-spin" />}
             Войти

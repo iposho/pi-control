@@ -464,7 +464,7 @@ const AssistantScreen: React.FC = () => {
                     type="button"
                     disabled={busy || forbidden}
                     onClick={() => void decide({...choices, [item.id]: true})}
-                    className={`${button} inline-flex items-center gap-1.5 ${chosen === true ? 'bg-accent text-black' : 'bg-accent text-black '}`}
+                    className={`${button} inline-flex items-center gap-1.5 ${chosen === true ? 'bg-accent text-on-accent' : 'bg-accent text-on-accent '}`}
                   >
                     <Check className="h-4 w-4" /> Выполнить
                   </button>
@@ -545,7 +545,7 @@ const AssistantScreen: React.FC = () => {
             type="submit"
             aria-label="Отправить"
             disabled={!configured || locked || busy || (text.trim() === '' && files.length === 0)}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-ui bg-accent text-black disabled:opacity-50"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-ui bg-accent text-on-accent disabled:opacity-50"
           >
             <Send className="h-5 w-5" />
           </button>

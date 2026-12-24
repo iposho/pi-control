@@ -73,7 +73,7 @@ export const SpotifySettings: React.FC = () => {
             type="button"
             disabled={busy}
             onClick={() => void run(api.media.testSpotify)}
-            className={`${buttonClass} bg-accent text-black `}
+            className={`${buttonClass} bg-accent text-on-accent `}
           >
             Проверить связь
           </button>
@@ -161,7 +161,7 @@ export const SpotifySettings: React.FC = () => {
               <button
                 type="submit"
                 disabled={busy || clientId.trim() === '' || clientSecret.trim() === ''}
-                className={`${buttonClass} bg-accent text-black `}
+                className={`${buttonClass} bg-accent text-on-accent `}
               >
                 {busy ? 'Проверяю…' : 'Проверить и сохранить'}
               </button>

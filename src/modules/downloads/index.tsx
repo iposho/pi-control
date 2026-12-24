@@ -112,7 +112,7 @@ const DownloadsScreen: React.FC = () => {
             <option value="video-1080">Видео 1080p</option>
             <option value="audio">Только звук, MP3</option>
           </select>
-          <button type="submit" disabled={busy} className="min-h-[44px] shrink-0 rounded-ui bg-accent px-4 text-sm font-medium text-black disabled:opacity-50">
+          <button type="submit" disabled={busy} className="min-h-[44px] shrink-0 rounded-ui bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-50">
             Скачать
           </button>
         </div>

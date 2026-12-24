@@ -9,6 +9,7 @@ import type {
   ExchangeRates,
   MediaState,
   PhoneStatus,
+  ServicesState,
   SystemStatus,
   TvStatus,
   Weather,
@@ -89,6 +90,7 @@ export function buildMetrics(data: {status: SystemStatus | null; sensors: Climat
 
 export interface TilesData {
   containers: DockerContainer[] | null;
+  services: ServicesState | null;
   rates: ExchangeRates | null;
   tv: TvStatus | null;
   phone: PhoneStatus | null;
@@ -102,7 +104,7 @@ export interface TilesData {
 
 /** Всё остальное — мелкими блоками. Блок есть всегда, чтобы в раздел можно было попасть и без данных. */
 export function buildTiles(data: TilesData): Tile[] {
-  const {containers, rates, tv, phone, energy, media, birdfeeder, camera, downloads, assistant} = data;
+  const {containers, services, rates, tv, phone, energy, media, birdfeeder, camera, downloads, assistant} = data;
   const tiles: Tile[] = [];
 
   if (rates && rates.currencies.length > 0) {
@@ -130,6 +132,19 @@ export function buildTiles(data: TilesData): Tile[] {
     });
   } else {
     tiles.push({id: 'docker', label: 'Docker', value: '—', route: 'docker'});
+  }
+
+  if (services?.configured) {
+    const watched = services.monitors.filter((monitor) => monitor.status !== 'paused');
+    const down = watched.filter((monitor) => monitor.status === 'down');
+    tiles.push({
+      id: 'services',
+      label: 'Сервисы',
+      value: `${watched.length - down.length} из ${watched.length}`,
+      note: down.length === 0 ? 'отвечают все' : `не отвечает ${down.map((monitor) => monitor.name).join(', ')}`,
+      level: down.length === 0 ? null : 'danger',
+      route: 'services',
+    });
   }
 
   tiles.push({

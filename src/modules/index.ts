@@ -3,6 +3,7 @@ import {systemModule} from './system';
 import {climateModule} from './climate';
 import {cameraModule} from './camera';
 import {dockerModule} from './docker';
+import {servicesModule} from './services';
 import {mediaModule} from './media';
 import {birdfeederModule} from './birdfeeder';
 import {energyModule} from './energy';
@@ -21,6 +22,7 @@ export const modules: AppModule[] = [
   climateModule,
   cameraModule,
   dockerModule,
+  servicesModule,
   mediaModule,
   birdfeederModule,
   energyModule,

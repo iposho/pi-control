@@ -261,6 +261,23 @@ describe('история нагрузки', () => {
   });
 
 
+  test('сутки и неделя — усреднённо, с днём недели в подписи', async () => {
+    const clock = {now: new Date(2026, 11, 24, 9, 0).getTime()};
+    const sampler = createHistorySampler({
+      read: async () => ({cpu: 10, temp: null}),
+      intervalMs: 60 * 60_000,
+      size: 2,
+      now: () => new Date(clock.now),
+    });
+    sampler.start();
+    await sleep(20);
+    assert.deepEqual(sampler.points('day'), [{time: '09:00', cpu: 10, temp: null}]);
+    assert.deepEqual(sampler.points('week'), [{time: 'чт 09:00', cpu: 10, temp: null}]);
+    clock.now += 2 * 24 * 60 * 60_000;
+    assert.deepEqual(sampler.points('day'), [], 'позавчерашнее в сутки не попадает');
+    assert.equal(sampler.points('week').length, 1);
+  });
+
   test('копит точки и держит только последние', async () => {
     let value = 0;
     const sampler = createHistorySampler({

@@ -32,6 +32,8 @@ export interface ServerConfig {
   backups: {dir: string; command: string; remote: string; quotaRemote: string};
   /** Программа для скачивания видео. */
   ytDlpCommand: string;
+  /** Файл базы Uptime Kuma (kuma.db); null — раздел «Сервисы» пуст. */
+  uptimeKumaDb: string | null;
   camera: {
     /** Папка с постоянными снимками. */
     snapshotsDir: string;
@@ -160,6 +162,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
       quotaRemote: env.BACKUP_QUOTA_REMOTE?.trim() || '',
     },
     ytDlpCommand: env.YTDLP_PATH?.trim() || 'yt-dlp',
+    uptimeKumaDb: env.UPTIME_KUMA_DB?.trim() || null,
     camera: {
       snapshotsDir:
         env.CAMERA_SNAPSHOTS_DIR?.trim() || path.join(os.homedir(), 'Pictures', 'Snapshots'),

@@ -123,7 +123,7 @@ const AddressForm: React.FC<{settings: DevicesSettings; onSaved: () => void}> = 
       <p className={`mt-1 text-xs ${muted}`}>
         Адрес телефона в домашней сети и порт приложения, которое отдаёт его состояние.
       </p>
-      <button type="submit" disabled={busy} className="mt-4 min-h-[44px] rounded-ui bg-accent px-4 text-sm font-medium text-black disabled:opacity-50">
+      <button type="submit" disabled={busy} className="mt-4 min-h-[44px] rounded-ui bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-50">
         Сохранить
       </button>
     </form>

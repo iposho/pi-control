@@ -257,7 +257,7 @@ export const SettingsScreen: React.FC = () => {
                 onClick={() => updateSettings({theme: opt.value})}
                 className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-ui px-2 py-3 text-xs font-medium transition-colors ${
                   active
-                    ? 'bg-accent text-black  '
+                    ? 'bg-accent text-on-accent  '
                     : 'bg-wash text-ink hover:bg-wash-2   '
                 }`}
               >
@@ -299,7 +299,7 @@ export const SettingsScreen: React.FC = () => {
                 }}
                 className={`min-h-[44px] rounded-ui text-xs font-medium tabular-nums transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-accent text-black  '
+                    ? 'bg-accent text-on-accent  '
                     : 'bg-wash text-ink hover:bg-wash-2   '
                 }`}
               >

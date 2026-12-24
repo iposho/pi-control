@@ -19,7 +19,7 @@ const WhatsNew: React.FC = () => {
   };
 
   return (
-    <p className="max-w-2xl bg-accent px-3.5 py-3 text-sm text-black">
+    <p className="max-w-2xl bg-accent px-3.5 py-3 text-sm text-on-accent">
       <b>Приложение обновилось до версии {release.version}.</b> {release.summary}{' '}
       <button
         type="button"
@@ -27,7 +27,7 @@ const WhatsNew: React.FC = () => {
           dismiss();
           navigateTo('settings');
         }}
-        className="min-h-[32px] underline decoration-black/40 underline-offset-4"
+        className="min-h-[32px] underline decoration-current/40 underline-offset-4"
       >
         Что изменилось
       </button>
@@ -35,7 +35,7 @@ const WhatsNew: React.FC = () => {
       <button
         type="button"
         onClick={dismiss}
-        className="min-h-[32px] underline decoration-black/40 decoration-dashed underline-offset-4"
+        className="min-h-[32px] underline decoration-current/40 decoration-dashed underline-offset-4"
       >
         Скрыть
       </button>
@@ -62,6 +62,7 @@ export const HomeScreen: React.FC = () => {
   const statusQuery = useApiQuery('system_status', api.system.getStatus);
   const dockerQuery = useApiQuery('docker_list', api.docker.list);
   const sensorsQuery = useApiQuery('climate_sensors', api.climate.getSensors);
+  const servicesQuery = useApiQuery('services', api.services.get);
   const weatherQuery = useApiQuery('daily_weather', api.daily.getWeather);
   const ratesQuery = useApiQuery('daily_rates', api.daily.getRates);
   const tvQuery = useApiQuery('devices_tv', api.devices.getTv);
@@ -76,6 +77,7 @@ export const HomeScreen: React.FC = () => {
   const metrics = buildMetrics({status: statusQuery.data, sensors: sensorsQuery.data});
   const tiles = buildTiles({
     containers: dockerQuery.data,
+    services: servicesQuery.data,
     rates: ratesQuery.data,
     tv: tvQuery.data,
     phone: phoneQuery.data,
@@ -90,6 +92,7 @@ export const HomeScreen: React.FC = () => {
     status: statusQuery.data,
     containers: dockerQuery.data,
     sensors: sensorsQuery.data,
+    services: servicesQuery.data?.monitors,
   });
   const weather = weatherQuery.data;
   const updatedLabel = formatTimeShort(lastUpdatedAt ?? statusQuery.updatedAt);
@@ -136,7 +139,7 @@ export const HomeScreen: React.FC = () => {
       {/* Что не в порядке — только когда есть что сказать. */}
       {!isOnline ? (
         <p className="max-w-3xl text-base">
-          <b className="bg-accent px-1 text-black">Нет соединения.</b> Показываю то, что успело загрузиться.
+          <b className="bg-accent px-1 text-on-accent">Нет соединения.</b> Показываю то, что успело загрузиться.
         </p>
       ) : (
         attention.length > 0 && (

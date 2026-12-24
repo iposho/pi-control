@@ -19,7 +19,7 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={() => void install()}
-        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-ui bg-accent px-4 py-2.5 text-sm font-bold text-black"
+        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-ui bg-accent px-4 py-2.5 text-sm font-bold text-on-accent"
       >
         <Download className="h-4 w-4" />
         Установить Pi Control
@@ -71,7 +71,7 @@ export const PWAInstallButton: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-5 min-h-[48px] w-full rounded-ui bg-accent text-sm font-bold text-black"
+                className="mt-5 min-h-[48px] w-full rounded-ui bg-accent text-sm font-bold text-on-accent"
               >
                 Понятно
               </button>

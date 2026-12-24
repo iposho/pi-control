@@ -114,9 +114,12 @@ export async function deliver(
   return sent;
 }
 
-export function deliverEvent(store: PushStore, send: PushSender, event: PushEvent): Promise<number> {
+export async function deliverEvent(store: PushStore, send: PushSender, event: PushEvent): Promise<number> {
   const targets = store
     .list()
     .filter((subscription) => subscription.prefs[event.kind] ?? LATE_KEYS.has(event.kind));
-  return deliver(store, send, targets, {title: event.title, body: event.body, tag: event.tag});
+  const sent = await deliver(store, send, targets, {title: event.title, body: event.body, tag: event.tag});
+  // Событие остаётся в истории, даже если получать его было некому.
+  store.remember({at: new Date().toISOString(), kind: event.kind, title: event.title, body: event.body, sent});
+  return sent;
 }

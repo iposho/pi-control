@@ -20,10 +20,23 @@ export interface VapidKeys {
   privateKey: string;
 }
 
+/** Отправленное уведомление: что случилось и скольким устройствам дошло. */
+export interface SentNotification {
+  at: string;
+  kind: string;
+  title: string;
+  body: string;
+  sent: number;
+}
+
+/** Сколько уведомлений помнить. */
+export const HISTORY_SIZE = 200;
+
 interface FileShape {
   vapid: VapidKeys | null;
   subscriptions: StoredSubscription[];
   rules: RuleState;
+  history: SentNotification[];
 }
 
 export interface PushStore {
@@ -35,13 +48,16 @@ export interface PushStore {
   remove(endpoint: string, userId?: string): boolean;
   rules(): RuleState;
   setRules(state: RuleState): void;
+  /** Что сервер сообщал, новые сверху. */
+  history(): SentNotification[];
+  remember(item: SentNotification): void;
 }
 
 export const MAX_SUBSCRIPTIONS_PER_USER = 10;
 
 /** Хранилище в файле; filePath = null — только в памяти (тесты). */
 export function createPushStore(filePath: string | null): PushStore {
-  let data: FileShape = {vapid: null, subscriptions: [], rules: {...INITIAL_STATE}};
+  let data: FileShape = {vapid: null, subscriptions: [], rules: {...INITIAL_STATE}, history: []};
 
   if (filePath) {
     try {
@@ -50,6 +66,7 @@ export function createPushStore(filePath: string | null): PushStore {
         vapid: stored.vapid ?? null,
         subscriptions: Array.isArray(stored.subscriptions) ? stored.subscriptions : [],
         rules: {...INITIAL_STATE, ...(stored.rules ?? {})},
+        history: Array.isArray(stored.history) ? stored.history : [],
       };
     } catch {
       // Файла ещё нет — начинаем с пустого.
@@ -99,6 +116,11 @@ export function createPushStore(filePath: string | null): PushStore {
     rules: () => data.rules,
     setRules(state) {
       data.rules = state;
+      save();
+    },
+    history: () => [...data.history],
+    remember(item) {
+      data.history = [item, ...data.history].slice(0, HISTORY_SIZE);
       save();
     },
   };

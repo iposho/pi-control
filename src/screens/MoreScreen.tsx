@@ -18,6 +18,7 @@ const Row: React.FC<{title: string; note?: string; onClick: () => void}> = ({tit
 /** Чем занят раздел — одной строкой, чтобы не открывать его наугад. */
 const MODULE_NOTES: Record<string, string> = {
   docker: 'Контейнеры: запустить, остановить, посмотреть журнал',
+  services: 'Что из домашних служб отвечает — по данным Uptime Kuma',
   media: 'Что играет и громкость',
   birdfeeder: 'Кто прилетал и когда',
   energy: 'Сколько сервер тратит электричества и денег',
@@ -28,7 +29,7 @@ const MODULE_NOTES: Record<string, string> = {
 };
 
 export const MoreScreen: React.FC<{overflowModules: AppModule[]}> = ({overflowModules}) => {
-  const {navigateTo, actionLog} = useApp();
+  const {navigateTo} = useApp();
 
   return (
     <div className="space-y-8">
@@ -48,11 +49,7 @@ export const MoreScreen: React.FC<{overflowModules: AppModule[]}> = ({overflowMo
       <ul className="surface-card">
         <Row
           title="Журнал"
-          note={
-            actionLog.length > 0
-              ? `Что и когда делали с сервером — записей: ${actionLog.length}`
-              : 'Что и когда делали с сервером'
-          }
+          note="Что делали с сервером и о чём он сообщал"
           onClick={() => navigateTo('log')}
         />
         <Row

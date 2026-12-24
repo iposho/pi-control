@@ -337,7 +337,7 @@ const ClimateScreen: React.FC = () => {
               onClick={() => setSelectedId(sensor.id)}
               aria-pressed={active}
               className={`min-h-[40px] px-3 text-base whitespace-nowrap ${
-                active ? 'bg-accent font-bold text-black' : 'link-action'
+                active ? 'bg-accent font-bold text-on-accent' : 'link-action'
               }`}
             >
               {sensor.name}
@@ -414,7 +414,7 @@ const ClimateScreen: React.FC = () => {
                     onClick={() => setSelectedMetric(m.key)}
                     aria-pressed={active}
                     className={`min-h-[40px] px-3 text-sm whitespace-nowrap ${
-                      active ? 'bg-accent font-bold text-black' : 'link-action'
+                      active ? 'bg-accent font-bold text-on-accent' : 'link-action'
                     }`}
                   >
                     {m.shortLabel}

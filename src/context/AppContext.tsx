@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {ApiError} from '../api/client';
+import {api, ApiError} from '../api/client';
 
 export type ThemeMode = 'dark' | 'light' | 'system';
 
@@ -65,32 +65,15 @@ const DEFAULT_SETTINGS: AppSettings = {
   },
 };
 
-const INITIAL_LOGS: ActionLogEntry[] = [
-  {
-    id: 'seed-1',
-    action: 'Снимок с камеры',
-    module: 'Камера',
-    timestamp: new Date(Date.now() - 1000 * 60 * 18).toISOString(),
-    status: 'success',
-    result: 'Снимок 1920 × 1080 сохранён',
-  },
-  {
-    id: 'seed-2',
-    action: 'Перезапуск контейнера n8n',
-    module: 'Docker',
-    timestamp: new Date(Date.now() - 1000 * 60 * 95).toISOString(),
-    status: 'success',
-    result: 'Контейнер n8n перезапущен',
-  },
-  {
-    id: 'seed-3',
-    action: 'Очистка диска',
-    module: 'Система',
-    timestamp: new Date(Date.now() - 1000 * 60 * 240).toISOString(),
-    status: 'success',
-    result: 'Очистка завершена. Освобождено 1.8 ГБ.',
-  },
-];
+// Выдуманных записей в журнале нет: пока ничего не делали, он пуст.
+const INITIAL_LOGS: ActionLogEntry[] = [];
+
+/** Отправляет запись в общий журнал на сервере. Нет связи — запись останется только на устройстве. */
+function sendToJournal(entry: ActionLogEntry): void {
+  api.journal
+    .put({id: entry.id, action: entry.action, module: entry.module, status: entry.status, result: entry.result})
+    .catch(() => {});
+}
 
 function loadSettings(): AppSettings {
   try {
@@ -118,7 +101,10 @@ function loadLogs(): ActionLogEntry[] {
     const raw = localStorage.getItem(LOG_KEY);
     if (!raw) return INITIAL_LOGS;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : INITIAL_LOGS;
+    // Раньше журнал начинался с выдуманных записей-примеров; на устройствах они могли остаться.
+    return Array.isArray(parsed)
+      ? (parsed as ActionLogEntry[]).filter((entry) => !String(entry?.id).startsWith('seed-'))
+      : INITIAL_LOGS;
   } catch {
     return INITIAL_LOGS;
   }
@@ -161,6 +147,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       : true
   );
   const [actionLog, setActionLog] = useState<ActionLogEntry[]>(loadLogs);
+  const actionLogRef = useRef(actionLog);
+  actionLogRef.current = actionLog;
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -237,11 +225,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       timestamp: new Date().toISOString(),
     };
     setActionLog((prev) => [next, ...prev].slice(0, 100));
+    sendToJournal(next);
     return id;
   }, []);
 
   const updateActionLog = useCallback(
     (id: string, patch: Partial<Pick<ActionLogEntry, 'status' | 'result'>>) => {
+      const current = actionLogRef.current.find((item) => item.id === id);
+      if (current) sendToJournal({...current, ...patch});
       setActionLog((prev) =>
         prev.map((item) => (item.id === id ? {...item, ...patch} : item))
       );

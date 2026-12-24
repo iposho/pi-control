@@ -330,7 +330,7 @@ const MediaScreen: React.FC = () => {
           onClick={() => void handleToggleMute()}
           className={`mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-ui px-4 text-sm font-medium transition-colors  disabled:opacity-50 ${
             m.muted
-              ? 'bg-accent font-bold text-black  '
+              ? 'bg-accent font-bold text-on-accent  '
               : 'bg-wash text-ink hover:bg-wash-2   '
           }`}
         >

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {describe, test} from 'node:test';
 import type {ClimateSensor, DockerContainer, SystemStatus, TvStatus} from '../api/client';
 import {collectAttention} from './attention.ts';
+import {groupContainers} from '../modules/docker/groups.ts';
+import {mergeJournal} from './journal.ts';
 import {buildMetrics, buildTiles, xboxSummary} from './digest.ts';
 import {compareVersions} from '../version-compare.ts';
 
@@ -61,7 +63,7 @@ describe('compareVersions', () => {
 
 describe('главная', () => {
   const none = {
-    containers: null, rates: null, tv: null, phone: null, energy: null, media: null,
+    containers: null, services: null, rates: null, tv: null, phone: null, energy: null, media: null,
     birdfeeder: null, camera: null, downloads: null, assistant: null,
   };
 
@@ -111,5 +113,36 @@ describe('главная', () => {
   test('о приставке ничего не известно, пока телевизор молчит', () => {
     assert.equal(xboxSummary({reachable: false, xbox: null} as TvStatus), 'неизвестно');
     assert.equal(xboxSummary(null), 'неизвестно');
+  });
+});
+
+describe('группы контейнеров и журнал', () => {
+  test('семейство из трёх и больше сворачивается, при поиске — нет', () => {
+    const list = [
+      container('n8n', 'running'),
+      container('supabase-db', 'running'),
+      container('mqtt-broker', 'running'),
+      container('supabase-auth', 'exited'),
+      container('supabase_rest', 'running'),
+      container('mqtt-ui', 'running'),
+    ];
+    const items = groupContainers(list);
+    assert.deepEqual(
+      items.map((item) => (item.kind === 'group' ? `${item.name}:${item.containers.length}` : item.container.name)),
+      ['n8n', 'supabase:3', 'mqtt-broker', 'mqtt-ui']
+    );
+    assert.equal(groupContainers(list, true).length, 6);
+  });
+
+  test('записи, не дошедшие до сервера, показываются без автора; новые сверху', () => {
+    const base = {action: 'a', module: 'm', status: 'success' as const, result: ''};
+    const merged = mergeJournal(
+      [{...base, id: 'one', timestamp: '2026-12-24T10:00:00Z', user: 'a@b.test'}],
+      [
+        {...base, id: 'one', timestamp: '2026-12-24T10:00:01Z'},
+        {...base, id: 'two', timestamp: '2026-12-24T11:00:00Z'},
+      ]
+    );
+    assert.deepEqual(merged.map((entry) => [entry.id, entry.user]), [['two', ''], ['one', 'a@b.test']]);
   });
 });

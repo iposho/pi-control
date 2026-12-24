@@ -1,4 +1,5 @@
 import React from 'react';
+import {Logo} from './components/Logo';
 import {LayoutGrid, MoreHorizontal, Settings, WifiOff} from 'lucide-react';
 import {api, formatTimeShort} from './api/client';
 import {ToastContainer} from './components/States';
@@ -69,12 +70,12 @@ const AppShell: React.FC = () => {
         onClick={() => navigateTo(route)}
         aria-current={active ? 'page' : undefined}
         className={`-mx-2 flex min-h-[36px] w-[calc(100%+1rem)] items-baseline justify-between gap-2 px-2 text-left text-base whitespace-nowrap ${
-          active ? 'bg-accent font-bold text-black' : 'text-ink hover:text-[var(--link-hover)]'
+          active ? 'bg-accent font-bold text-on-accent' : 'text-ink hover:text-[var(--link-hover)]'
         }`}
       >
         <span className="py-1">{label}</span>
         {note !== undefined && (
-          <span className={`text-xs ${active ? 'text-black/60' : 'text-mute'}`}>{note}</span>
+          <span className={`text-xs ${active ? 'text-on-accent/60' : 'text-mute'}`}>{note}</span>
         )}
       </button>
     );
@@ -108,7 +109,7 @@ const AppShell: React.FC = () => {
       {!isOnline && (
         <div
           role="status"
-          className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-accent px-4 py-2 text-xs text-black pt-safe"
+          className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-accent px-4 py-2 text-xs text-on-accent pt-safe"
         >
           <WifiOff className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">
@@ -125,8 +126,9 @@ const AppShell: React.FC = () => {
             <button
               type="button"
               onClick={() => navigateTo('home')}
-              className="text-left text-xl leading-none font-bold tracking-tight text-ink"
+              className="flex items-center gap-2.5 text-left text-xl leading-none font-bold tracking-tight text-ink"
             >
+              <Logo className="h-7 w-auto" />
               Pi Control
             </button>
 
@@ -158,7 +160,11 @@ const AppShell: React.FC = () => {
               </button>
             )}
             <div className="flex items-start justify-between gap-3">
-              <h1 className="screen-title text-ink">{screenTitle}</h1>
+              <h1 className="screen-title flex items-center gap-3 text-ink">
+                {/* На широком экране знак уже стоит в меню слева. */}
+                {currentRoute === 'home' && <Logo className="h-9 w-auto lg:hidden" />}
+                {screenTitle}
+              </h1>
               {currentRoute === 'home' && modules.length <= 4 && (
                 <button
                   type="button"

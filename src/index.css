@@ -3,8 +3,9 @@
 
 /*
  * Дизайн в духе Бюро Горбунова: белая бумага, чёрный текст, крупные цифры,
- * тонкие линейки вместо карточек. Цвет несёт смысл: синий — ссылка,
- * жёлтый — главное действие и выбранное, красный — опасно или плохо.
+ * тонкие линейки вместо карточек. Палитра — от кота
+ * на значке: чёрное и белое. Главное и выбранное — выворотка, ссылка — подчёркивание,
+ * красный — только опасно или плохо.
  * Правила — в docs/design.md.
  */
 :root {
@@ -13,11 +14,13 @@
   --mute: #6b6b6b;
   --faint: #9a9a9a;
   --rule: rgba(0, 0, 0, 0.14);
-  --wash: #f3f3f1;
-  --wash-2: #e7e7e4;
-  --link: #0645c8;
-  --link-hover: #d1232a;
-  --accent: #ffd83d;
+  --wash: #f2f2f2;
+  --wash-2: #e5e5e5;
+  --link: #000000;
+  --link-hover: #6b6b6b;
+  --accent: #000000;
+  /* Текст поверх accent. */
+  --on-accent: #ffffff;
   --danger: #d1232a;
   --warn: #a85f00;
   --ok: #1a7f37;
@@ -31,9 +34,11 @@
   --rule: rgba(255, 255, 255, 0.16);
   --wash: #212121;
   --wash-2: #2d2d2d;
-  --link: #8ab4ff;
-  --link-hover: #ff7b6e;
-  --accent: #ffd83d;
+  --link: #ededed;
+  --link-hover: #9c9c9c;
+  --accent: #ededed;
+  /* Текст поверх accent. */
+  --on-accent: #141414;
   --danger: #ff6b5e;
   --warn: #f0a93a;
   --ok: #5ecb7c;
@@ -49,6 +54,7 @@
   --color-wash-2: var(--wash-2);
   --color-link: var(--link);
   --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
   --color-danger: var(--danger);
   --color-warn: var(--warn);
   --color-ok: var(--ok);
@@ -102,7 +108,7 @@
 
   ::selection {
     background: var(--accent);
-    color: #000;
+    color: var(--on-accent);
   }
 
   :focus-visible {
@@ -171,14 +177,14 @@
     background: transparent;
   }
 
-  /* Ссылка: синяя, с тонким подчёркиванием; под пальцем или курсором краснеет. */
+  /* Ссылка: цвета текста, с подчёркиванием; под пальцем или курсором сереет. */
   .link,
   a:not([class]) {
     color: var(--link);
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 0.18em;
-    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
     transition: none;
   }
 
@@ -189,7 +195,7 @@
     text-decoration: underline dashed;
     text-decoration-thickness: 1px;
     text-underline-offset: 0.22em;
-    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+    text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
   }
 
   @media (hover: hover) {

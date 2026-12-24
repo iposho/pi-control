@@ -23,6 +23,7 @@ import {
   formatTimeShort,
   formatUptime,
   type JobInfo,
+  type SystemHistoryRange,
 } from '../../api/client';
 import {ConfirmAction} from '../../components/ConfirmAction';
 import {
@@ -36,6 +37,12 @@ import {useApiQuery} from '../../hooks/useApiQuery';
 import {formatBytes, formatWhen} from '../../utils/format';
 import type {AppModule} from '../../types/module';
 import {chartColors} from '../../utils/chart';
+
+const HISTORY_RANGES: [SystemHistoryRange, string][] = [
+  ['hour', 'за час'],
+  ['day', 'за сутки'],
+  ['week', 'за неделю'],
+];
 
 type PendingSystemAction = 'reboot' | 'update' | 'clean' | 'cleanDocker' | 'cleanDeep' | 'benchmark' | 'backup' | null;
 
@@ -177,7 +184,8 @@ const SystemWidget: React.FC = () => {
 const SystemScreen: React.FC = () => {
   const {resolvedTheme, logAction, updateActionLog, showToast, handleApiError} = useApp();
   const statusQuery = useApiQuery('system_status', api.system.getStatus);
-  const historyQuery = useApiQuery('system_history', api.system.getHistory);
+  const [historyRange, setHistoryRange] = useState<SystemHistoryRange>('hour');
+  const historyQuery = useApiQuery(`system_history_${historyRange}`, () => api.system.getHistory(historyRange));
   const disksQuery = useApiQuery('system_disks', api.system.getDisks);
   const networkQuery = useApiQuery('system_network', api.system.getNetwork);
   const benchQuery = useApiQuery('system_benchmarks', api.system.getBenchmarks);
@@ -638,7 +646,20 @@ const SystemScreen: React.FC = () => {
       <div className="surface-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="section-title text-ink">Нагрузка и температура за час</h2>
+            <h2 className="section-title text-ink">Нагрузка и температура</h2>
+            <div className="mt-2 flex gap-1" role="group" aria-label="За какое время">
+              {HISTORY_RANGES.map(([range, label]) => (
+                <button
+                  key={range}
+                  type="button"
+                  aria-pressed={historyRange === range}
+                  onClick={() => setHistoryRange(range)}
+                  className={`min-h-[40px] px-2.5 text-sm ${historyRange === range ? 'bg-accent font-bold text-on-accent' : 'link-action'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
           {hasChartData && (
             <div className="flex items-center gap-4 text-xs text-mute">
@@ -678,10 +699,10 @@ const SystemScreen: React.FC = () => {
           ) : !hasChartData ? (
             <div className="surface-elevated flex h-full flex-col items-center justify-center rounded-ui px-4 text-center">
               <p className="text-sm font-medium text-ink">
-                История пока не собирается
+                Пока нечего показать
               </p>
               <p className="mt-1 text-xs text-mute">
-                График появится, когда сервер начнёт сохранять историю метрик.
+                За это время замеров ещё нет: сервер снимает показания раз в пять минут.
               </p>
             </div>
           ) : (
@@ -697,6 +718,7 @@ const SystemScreen: React.FC = () => {
                   axisLine={false}
                   tickLine={false}
                   interval="preserveStartEnd"
+                  minTickGap={28}
                 />
                 <YAxis
                   domain={[0, 100]}

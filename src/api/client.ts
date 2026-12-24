@@ -29,6 +29,49 @@ export interface SystemStatus {
   updatedAt: string;
 }
 
+/** Сервис, за которым следит Uptime Kuma. */
+export interface ServiceMonitor {
+  id: number;
+  name: string;
+  /** Чем проверяется: http, port, docker, ping… */
+  type: string;
+  status: 'up' | 'down' | 'pending' | 'maintenance' | 'paused' | 'unknown';
+  message: string | null;
+  checkedAt: string | null;
+  pingMs: number | null;
+  /** Доля удачных проверок за сутки, %. */
+  uptimeDay: number | null;
+}
+
+export interface ServicesState {
+  /** Uptime Kuma подключён к серверу. */
+  configured: boolean;
+  monitors: ServiceMonitor[];
+}
+
+/** Запись общего журнала: действие, его исход и кто его сделал. */
+export interface JournalEntry {
+  id: string;
+  action: string;
+  module: string;
+  status: 'running' | 'success' | 'error';
+  result: string;
+  timestamp: string;
+  user: string;
+}
+
+/** Уведомление, которое сервер рассылал. */
+export interface SentNotification {
+  at: string;
+  kind: string;
+  title: string;
+  body: string;
+  /** Скольким устройствам дошло. */
+  sent: number;
+}
+
+export type SystemHistoryRange = 'hour' | 'day' | 'week';
+
 export interface SystemHistoryPoint {
   time: string;
   cpu: number | null;
@@ -468,10 +511,10 @@ export const api = {
     },
 
     /** GET /api/v1/system/history */
-    async getHistory(): Promise<SystemHistoryPoint[]> {
+    async getHistory(range: SystemHistoryRange = 'hour'): Promise<SystemHistoryPoint[]> {
       throwForcedDebugError();
       if (debugConfig.emptySystemHistory) return [];
-      const points = await request<SystemHistoryPoint[]>('GET', '/system/history');
+      const points = await request<SystemHistoryPoint[]>('GET', `/system/history?range=${range}`);
       return debugConfig.nullCpuTemp ? points.map((point) => ({...point, temp: null})) : points;
     },
 
@@ -651,6 +694,30 @@ export const api = {
     },
     async saveSettings(patch: {tvUrl?: string; phoneUrl?: string}): Promise<ActionResult> {
       return request<ActionResult>('PUT', '/devices/settings', patch);
+    },
+  },
+
+  services: {
+    /** GET /api/v1/services — что из домашних служб отвечает */
+    async get(): Promise<ServicesState> {
+      return request<ServicesState>('GET', '/services');
+    },
+  },
+
+  journal: {
+    /** GET /api/v1/journal — общий журнал действий, новые сверху */
+    async list(): Promise<JournalEntry[]> {
+      return request<JournalEntry[]>('GET', '/journal');
+    },
+    async put(entry: Omit<JournalEntry, 'timestamp' | 'user'>): Promise<void> {
+      await request('POST', '/journal', entry);
+    },
+    async clear(): Promise<ActionResult> {
+      return request<ActionResult>('DELETE', '/journal');
+    },
+    /** GET /api/v1/notifications/history — что сервер сообщал */
+    async notifications(): Promise<SentNotification[]> {
+      return request<SentNotification[]>('GET', '/notifications/history');
     },
   },
 

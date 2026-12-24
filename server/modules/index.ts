@@ -14,10 +14,12 @@ import {createEnergyModule} from './energy/index.ts';
 import {dockerModule} from './docker/index.ts';
 import {createAssistantModule} from './assistant/index.ts';
 import {createRealMediaModule} from './media/index.ts';
+import {createJournalModule, createJournalStore} from './journal/index.ts';
 import {createNotificationsModule} from './notifications/index.ts';
 import {createWebPushSender, generateVapidKeys} from './notifications/push.ts';
 import {createSnapshotReader} from './notifications/snapshot.ts';
 import {createPushStore} from './notifications/store.ts';
+import {createKumaReader, createServicesModule} from './services/index.ts';
 import {createSystemModule} from './system/index.ts';
 import type {ServerModule} from './types.ts';
 
@@ -27,7 +29,7 @@ import type {ServerModule} from './types.ts';
  */
 export function createServerModules(
   config: Pick<ServerConfig, 'supabaseUrl' | 'supabaseAnonKey' | 'camera' | 'publicUrl' | 'birdfeeder' | 'energy'> &
-    Partial<Pick<ServerConfig, 'backups' | 'ytDlpCommand'>> & {
+    Partial<Pick<ServerConfig, 'backups' | 'ytDlpCommand' | 'uptimeKumaDb'>> & {
     /** null — задачи не сохраняются на диск (тесты). */
     dataDir: string | null;
   }
@@ -49,6 +51,7 @@ export function createServerModules(
       dataDir: config.dataDir,
     }),
     dockerModule,
+    createServicesModule(config.uptimeKumaDb ? createKumaReader(config.uptimeKumaDb) : null),
     createClimateModule(readRows),
     createCameraModule(config.camera),
     createAssistantModule({
@@ -75,6 +78,9 @@ export function createServerModules(
       : []),
     ...(config.backups ? [createBackupsModule({...config.backups, jobs})] : []),
     createJobsModule(jobs),
+    createJournalModule({
+      store: createJournalStore(config.dataDir ? path.join(config.dataDir, 'journal.json') : null),
+    }),
     createNotificationsModule({
       store: pushStore,
       publicKey: vapid?.publicKey ?? null,

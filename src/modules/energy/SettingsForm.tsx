@@ -117,7 +117,7 @@ export const EnergySettingsForm: React.FC<{onSaved: () => void}> = ({onSaved}) =
         <button
           type="submit"
           disabled={busy}
-          className="min-h-[44px] rounded-ui bg-accent px-4 text-sm font-medium text-black disabled:opacity-50"
+          className="min-h-[44px] rounded-ui bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-50"
         >
           Сохранить
         </button>

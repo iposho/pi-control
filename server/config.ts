@@ -29,7 +29,7 @@ export interface ServerConfig {
   /** Папка для служебных данных сервера (состояние задач). */
   dataDir: string;
   /** Резервные копии: где лежат, чем делаются и где искать их в облаке. */
-  backups: {dir: string; command: string; remote: string; quotaRemote: string};
+  backups: {dir: string; command: string; remote: string; quotaRemote: string; /** Файл настроек, который читает скрипт копирования. */ settingsFile: string};
   /** Программа для скачивания видео. */
   ytDlpCommand: string;
   /** Файл базы Uptime Kuma (kuma.db); null — раздел «Сервисы» пуст. */
@@ -160,6 +160,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
       command: env.BACKUP_COMMAND?.trim() || path.join(os.homedir(), 'bin', 'backup'),
       remote: env.BACKUP_REMOTE?.trim() || '',
       quotaRemote: env.BACKUP_QUOTA_REMOTE?.trim() || '',
+      // Скрипт копирования запускается из cron, поэтому путь к его настройкам — полный.
+      settingsFile: path.resolve(env.BACKUP_SETTINGS_FILE?.trim() || path.join(env.DATA_DIR?.trim() || 'data', 'backup-settings.env')),
     },
     ytDlpCommand: env.YTDLP_PATH?.trim() || 'yt-dlp',
     uptimeKumaDb: env.UPTIME_KUMA_DB?.trim() || null,

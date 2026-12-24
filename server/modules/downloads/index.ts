@@ -5,9 +5,14 @@ import {statfs} from 'node:fs/promises';
 import path from 'node:path';
 import express, {Router} from 'express';
 import type {DownloadItem} from '../../../src/api/client.ts';
-import {getUser} from '../../auth.ts';
+import {getUser, requireSuperuser} from '../../auth.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
+import {readVersion, realToolFiles, runTool, ToolError, updateTool} from './tool.ts';
+import type {ToolFiles, ToolRunner} from './tool.ts';
+
+// Версию спрашиваем нечасто: запуск yt-dlp на Raspberry Pi занимает секунды.
+const VERSION_TTL_MS = 10 * 60_000;
 
 interface Stored extends Omit<DownloadItem, 'mine'> {
   userId: string;
@@ -105,8 +110,16 @@ export function createDownloadsModule(options: {
   command?: string;
   freeBytes?: () => Promise<number>;
   now?: () => number;
+  /** Чем узнавать версию yt-dlp и обновлять его; подменяется в тестах. */
+  toolRunner?: ToolRunner;
+  toolFiles?: ToolFiles;
 }): ServerModule {
-  const downloader = options.downloader ?? createYtDlp(options.command ?? 'yt-dlp');
+  const command = options.command ?? 'yt-dlp';
+  const downloader = options.downloader ?? createYtDlp(command);
+  const toolRunner = options.toolRunner ?? runTool;
+  const toolFiles = options.toolFiles ?? realToolFiles;
+  let version: {at: number; value: Promise<string | null>} | null = null;
+  let updating = false;
   const now = options.now ?? Date.now;
   const listFile = path.join(options.dir, 'downloads.json');
   const freeBytes =
@@ -160,7 +173,8 @@ export function createDownloadsModule(options: {
 
   /** Загрузки идут по одной: Raspberry Pi не тянет несколько перекодирований сразу. */
   const pump = async (): Promise<void> => {
-    if (busy) return;
+    // Пока yt-dlp обновляется, его файл заменяется: загрузки ждут.
+    if (busy || updating) return;
     const item = items.findLast((candidate) => candidate.status === 'queued');
     if (!item) return;
     busy = true;
@@ -251,6 +265,44 @@ export function createDownloadsModule(options: {
         save();
         void pump();
         res.status(202).json(view(item, user.id));
+      });
+
+      const getVersion = (): Promise<string | null> => {
+        if (!version || now() - version.at > VERSION_TTL_MS) {
+          version = {at: now(), value: readVersion(command, toolRunner).catch(() => null)};
+        }
+        return version.value;
+      };
+
+      /** GET /api/v1/downloads/tool — версия yt-dlp и можно ли её обновить этому пользователю */
+      router.get('/tool', async (_req, res) => {
+        res.json({version: await getVersion(), canUpdate: getUser(res).role === 'superuser'});
+      });
+
+      /**
+       * POST /api/v1/downloads/update-tool — обновить yt-dlp.
+       * Только суперпользователь: на сервер ставится новая программа.
+       */
+      router.post('/update-tool', requireSuperuser, async (_req, res) => {
+        if (updating) return sendError(res, 409, 'BAD_REQUEST', 'yt-dlp уже обновляется, подождите');
+        if (busy || items.some((item) => item.status === 'queued' || item.status === 'running')) {
+          return sendError(res, 409, 'BAD_REQUEST', 'Сейчас идёт загрузка. Дождитесь её или отмените — потом обновляйте');
+        }
+        updating = true;
+        try {
+          const {from, to} = await updateTool(command, toolRunner, toolFiles);
+          const message = from === to ? `yt-dlp уже последней версии: ${to}` : `yt-dlp обновлён: ${from ?? 'не было'} → ${to}`;
+          res.json({ok: true, message, from, to});
+        } catch (error) {
+          if (!(error instanceof ToolError)) throw error;
+          console.error('[downloads] yt-dlp не обновлён:', error.message);
+          if (error.refused) sendError(res, 409, 'BAD_REQUEST', error.message);
+          else sendError(res, 502, 'SERVER', `yt-dlp не обновился${error.message ? `: ${error.message}` : ''}. Повторите позже или обновите в терминале`);
+        } finally {
+          updating = false;
+          version = null;
+          void pump();
+        }
       });
 
       /** GET /api/v1/downloads/:id/file — готовый файл */

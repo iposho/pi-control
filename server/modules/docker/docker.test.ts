@@ -4,14 +4,21 @@ import {describe, test} from 'node:test';
 import {createApp} from '../../app.ts';
 import {
   buildContainers,
+  buildImages,
+  buildLogFile,
   DockerError,
   formatLogs,
   formatPorts,
   isContainerId,
+  LOG_FILE_BYTES,
+  LOG_FILE_LINES,
+  parseImageDate,
+  parseImageSize,
+  parseLogLimit,
   parseMemoryMb,
   parsePercent,
 } from './containers.ts';
-import type {DockerRunner} from './containers.ts';
+import type {DockerRunner, LogDumper} from './containers.ts';
 import {createDockerModule} from './index.ts';
 
 const PS = [
@@ -219,6 +226,134 @@ describe('управление контейнерами', () => {
     const api = await start([], true);
     try {
       const res = await api.post('/containers/bbbbbbbbbbbb/stop');
+      assert.equal(res.status, 502);
+      assert.ok(!JSON.stringify(await res.json()).includes('docker.sock'));
+    } finally {
+      await api.close();
+    }
+  });
+});
+
+const IMAGES = [
+  JSON.stringify({Containers: '1', CreatedAt: '2026-12-23 21:41:31 +0400 +04', ID: '9c9e7582f16f', Repository: 'gateway-admin', Size: '213MB', Tag: 'latest'}),
+  JSON.stringify({Containers: '0', CreatedAt: '2026-11-02 08:00:00 +0000 UTC', ID: 'sha256:fcd3314ccdfd0000', Repository: 'postgres', Size: '1.2GB', Tag: '16'}),
+  JSON.stringify({Containers: 'N/A', CreatedAt: 'вчера', ID: 'aaaa1111bbbb', Repository: '<none>', Size: '45.6kB', Tag: '<none>'}),
+  'мусор',
+].join('\n');
+
+describe('образы и полный журнал', () => {
+  test('образы: размер в байтах, время в ISO, занятость; крупные сверху', () => {
+    assert.deepEqual(buildImages(IMAGES), [
+      {id: 'fcd3314ccdfd', repository: 'postgres', tag: '16', sizeBytes: 1_200_000_000, createdAt: '2026-11-02T08:00:00.000Z', inUse: false},
+      {id: '9c9e7582f16f', repository: 'gateway-admin', tag: 'latest', sizeBytes: 213_000_000, createdAt: '2026-12-23T17:41:31.000Z', inUse: true},
+      {id: 'aaaa1111bbbb', repository: null, tag: null, sizeBytes: 45_600, createdAt: null, inUse: null},
+    ]);
+    assert.equal(parseImageSize('0B'), 0);
+    assert.equal(parseImageSize('N/A'), null);
+    assert.equal(parseImageDate(''), null);
+  });
+
+  test('число строк журнала: только 100, 500 и 2000', () => {
+    assert.equal(parseLogLimit(undefined), 100);
+    assert.equal(parseLogLimit('500'), 500);
+    assert.equal(parseLogLimit('2000'), 2000);
+    assert.equal(parseLogLimit('99999'), null);
+    assert.equal(parseLogLimit('100; rm'), null);
+    assert.equal(parseLogLimit(['100', '500']), null);
+  });
+
+  test('файл журнала: по времени, без цветов, длинные строки целы, при переполнении — свежий хвост', () => {
+    const long = 'x'.repeat(900);
+    const file = buildLogFile(`2026-12-24T10:00:02Z \u001b[32mвторая\u001b[0m\n2026-12-24T10:00:03Z ${long}\n`, '2026-12-24T10:00:01Z первая\n');
+    assert.equal(file.text, `2026-12-24T10:00:01Z первая\n2026-12-24T10:00:02Z вторая\n2026-12-24T10:00:03Z ${long}\n`);
+    assert.equal(file.truncated, false);
+
+    const tight = buildLogFile('2026-12-24T10:00:01Z старая\n2026-12-24T10:00:02Z новая\n', '', 40);
+    assert.deepEqual(tight, {text: '2026-12-24T10:00:02Z новая\n', truncated: true});
+    assert.deepEqual(buildLogFile('', ''), {text: '', truncated: false});
+  });
+
+  const start = async (run: DockerRunner, dump?: LogDumper) => {
+    const app = createApp({
+      verifier: async (token) => (token === 'ok' ? {id: 'u', email: 'a@b.test'} : null),
+      gateway: {signIn: async () => null, refresh: async () => null, signOut: async () => {}},
+      roles: new Map([['a@b.test', 'admin' as const]]),
+      modules: [createDockerModule(run, dump)],
+      staticDir: null,
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/docker`;
+    return {
+      get: (path: string, token = 'ok') => fetch(`${base}${path}`, {headers: {authorization: `Bearer ${token}`}}),
+      close: () => new Promise((resolve) => server.close(resolve)),
+    };
+  };
+
+  const fakeRun = (calls: string[][]): DockerRunner => async (args) => {
+    calls.push(args);
+    if (args[0] === 'ps') return {stdout: PS, stderr: ''};
+    if (args[0] === 'stats') return {stdout: STATS, stderr: ''};
+    if (args[0] === 'images') return {stdout: IMAGES, stderr: ''};
+    return {stdout: '2026-12-24T10:00:00Z готово\n', stderr: ''};
+  };
+
+  test('GET /images и ?lines=: до Docker доходит только разрешённое число', async () => {
+    const calls: string[][] = [];
+    const api = await start(fakeRun(calls));
+    try {
+      assert.equal((await api.get('/images', 'bad')).status, 401);
+      const images = await api.get('/images');
+      assert.equal(images.status, 200);
+      assert.equal((await images.json()).length, 3);
+      assert.deepEqual(calls.find((args) => args[0] === 'images'), ['images', '--format', '{{json .}}']);
+
+      assert.equal((await api.get('/containers/bbbbbbbbbbbb/logs?lines=2000')).status, 200);
+      assert.equal((await api.get('/containers/bbbbbbbbbbbb/logs')).status, 200);
+      assert.equal((await api.get('/containers/bbbbbbbbbbbb/logs?lines=5000')).status, 400);
+      assert.equal((await api.get('/containers/bbbbbbbbbbbb/logs?lines=-1')).status, 400);
+      assert.deepEqual(
+        calls.filter((args) => args[0] === 'logs').map((args) => args[2]),
+        ['2000', '100']
+      );
+    } finally {
+      await api.close();
+    }
+  });
+
+  test('файл журнала: вложение с потолком, только для известного контейнера', async () => {
+    const dumps: unknown[][] = [];
+    const api = await start(fakeRun([]), async (id, lines, maxBytes) => {
+      dumps.push([id, lines, maxBytes]);
+      return {stdout: '2026-12-24T10:00:02Z вторая\n', stderr: '2026-12-24T10:00:01Z первая\n', truncated: id === 'aaaaaaaaaaaa'};
+    });
+    try {
+      const file = await api.get('/containers/bbbbbbbbbbbb/logs/file');
+      assert.equal(file.status, 200);
+      assert.match(file.headers.get('content-disposition') ?? '', /^attachment; filename="?web-\d{4}-\d{2}-\d{2}\.log\.txt"?$/);
+      assert.match(file.headers.get('content-type') ?? '', /^text\/plain/);
+      assert.equal(await file.text(), '2026-12-24T10:00:01Z первая\n2026-12-24T10:00:02Z вторая\n');
+      assert.deepEqual(dumps, [['bbbbbbbbbbbb', LOG_FILE_LINES, LOG_FILE_BYTES]]);
+      assert.deepEqual([LOG_FILE_LINES, LOG_FILE_BYTES], [10_000, 5 * 1024 * 1024]);
+
+      // Обрезанный журнал предупреждает об этом первой строкой.
+      assert.match(await (await api.get('/containers/aaaaaaaaaaaa/logs/file')).text(), /^# Журнал длиннее 5 МБ/);
+
+      assert.equal((await api.get('/containers/dddddddddddd/logs/file')).status, 404);
+      assert.equal((await api.get('/containers/--follow/logs/file')).status, 400);
+      assert.equal((await api.get('/containers/bbbbbbbbbbbb/logs/file', 'bad')).status, 401);
+      assert.equal(dumps.length, 2);
+    } finally {
+      await api.close();
+    }
+  });
+
+  test('сбой при сборе файла — 502 без подробностей', async () => {
+    const api = await start(fakeRun([]), async () => {
+      throw new DockerError('permission denied /var/run/docker.sock');
+    });
+    try {
+      const res = await api.get('/containers/bbbbbbbbbbbb/logs/file');
       assert.equal(res.status, 502);
       assert.ok(!JSON.stringify(await res.json()).includes('docker.sock'));
     } finally {

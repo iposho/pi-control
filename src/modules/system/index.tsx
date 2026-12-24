@@ -29,6 +29,7 @@ import {
   type SystemHistoryRange,
 } from '../../api/client';
 import {ConfirmAction} from '../../components/ConfirmAction';
+import {BackupsSection} from './Backups';
 import {
   ErrorState,
   ScreenSkeleton,
@@ -1367,57 +1368,16 @@ const SystemScreen: React.FC = () => {
             Запустить замер
           </button>
         </div>
-
-        {/* Резервные копии */}
-        {backupsQuery.data && (
-          <div className="surface-card flex flex-col">
-            <h2 className="section-title text-ink">Резервные копии</h2>
-            {backupsQuery.data.local.length > 0 ? (
-              <p className="mt-2 text-sm text-ink">
-                Последняя — {formatWhen(backupsQuery.data.local[0].at)},{' '}
-                {formatBytes(backupsQuery.data.local[0].sizeBytes)}
-              </p>
-            ) : (
-              <p className="mt-2 text-sm text-mute">На сервере копий нет.</p>
-            )}
-            <dl className="mt-2 divide-y divide-rule text-sm">
-              {(
-                [
-                  ['На сервере', `${backupsQuery.data.local.length}${NBSP}шт.`],
-                  ['В облаке', backupsQuery.data.remote ? `${backupsQuery.data.remote.length}${NBSP}шт.` : 'нет данных'],
-                  [
-                    'Свежая в облаке',
-                    backupsQuery.data.remote?.[0] ? formatWhen(backupsQuery.data.remote[0].at) : '—',
-                  ],
-                  [
-                    'Свободно в облаке',
-                    backupsQuery.data.quota
-                      ? `${formatBytes(backupsQuery.data.quota.freeBytes)} из ${formatBytes(backupsQuery.data.quota.totalBytes)}`
-                      : '—',
-                  ],
-                ] as const
-              ).map(([label, value]) => (
-                <div key={label} className="flex items-baseline justify-between gap-4 py-2.5">
-                  <dt className="text-mute">{label}</dt>
-                  <dd className="text-right font-medium tabular-nums text-ink">{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-2 text-xs text-mute">
-              Копия делается сама каждое утро. Восстановление из копии в приложении не предусмотрено.
-            </p>
-            {backupsQuery.data.canRun && (
-              <button
-                type="button"
-                onClick={() => openActionSheet('backup')}
-                className="mt-4 min-h-[44px] rounded-ui bg-wash px-4 text-sm font-medium text-ink transition-colors hover:bg-wash-2"
-              >
-                Сделать копию сейчас
-              </button>
-            )}
-          </div>
-        )}
       </div>
+
+      {/* Резервные копии: сводка, расписание, файлы и настройки */}
+      {backupsQuery.data && (
+        <BackupsSection
+          info={backupsQuery.data}
+          onRun={() => openActionSheet('backup')}
+          onChanged={() => void backupsQuery.refetch()}
+        />
+      )}
 
       {/* Порты и соседи по сети — продолжение раздела «Сеть» */}
       <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-2">

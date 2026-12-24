@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {Download, Trash2} from 'lucide-react';
-import {api, type DownloadItem} from '../../api/client';
+import {api, type DownloadItem, type DownloadTool} from '../../api/client';
 import {useApp} from '../../context/AppContext';
 import type {AppModule} from '../../types/module';
 import {formatBytes, formatWhen, num, plural, withUnit} from '../../utils/format';
@@ -78,8 +78,15 @@ function downloadsSummary(items: DownloadItem[]): string {
 }
 
 const DownloadsScreen: React.FC = () => {
-  const {showToast} = useApp();
+  const {showToast, logAction} = useApp();
   const {items, error, reload} = useDownloads();
+  const [tool, setTool] = useState<DownloadTool | null>(null);
+  const [updating, setUpdating] = useState(false);
+
+  useEffect(() => {
+    // Версия — справка: не пришла, значит строки просто нет.
+    api.downloads.tool().then(setTool).catch(() => {});
+  }, []);
   const [url, setUrl] = useState('');
   const [mode, setMode] = useState('video-720');
   const [busy, setBusy] = useState(false);
@@ -99,6 +106,27 @@ const DownloadsScreen: React.FC = () => {
       })
       .catch(fail)
       .finally(() => setBusy(false));
+  };
+
+  const updateTool = () => {
+    setUpdating(true);
+    api.downloads
+      .updateTool()
+      .then((res) => {
+        logAction({action: 'Обновление yt-dlp', module: 'Загрузки', status: 'success', result: res.message});
+        showToast({title: res.message, variant: res.from === res.to ? 'info' : 'success'});
+        setTool((prev) => (prev ? {...prev, version: res.to} : prev));
+      })
+      .catch((err: unknown) => {
+        logAction({
+          action: 'Обновление yt-dlp',
+          module: 'Загрузки',
+          status: 'error',
+          result: err instanceof Error ? err.message : 'Не получилось',
+        });
+        fail(err);
+      })
+      .finally(() => setUpdating(false));
   };
 
   const remove = (item: DownloadItem) => {
@@ -134,6 +162,25 @@ const DownloadsScreen: React.FC = () => {
           YouTube, TikTok, Instagram и другие сайты, которые понимает yt-dlp. Сервер скачивает ролик
           к себе, отсюда вы забираете готовый файл. Файлы до 2 ГБ, хранятся три дня, качаются по одному.
         </p>
+        {tool && (
+          <div className={`mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs ${muted}`}>
+            <span className="tabular-nums">
+              {tool.version ? `Версия yt-dlp — ${tool.version}.` : 'Программа yt-dlp не отвечает: загрузки не пойдут.'}
+              {tool.canUpdate && ' Если ролики перестали скачиваться, обновите её.'}
+            </span>
+            {tool.canUpdate && (
+              <button
+                type="button"
+                disabled={updating || (items?.some(isActive) ?? false)}
+                title={items?.some(isActive) ? 'Сначала дождитесь загрузки' : undefined}
+                onClick={updateTool}
+                className="min-h-[44px] bg-wash px-4 text-sm text-ink disabled:opacity-50"
+              >
+                {updating ? 'Обновляю…' : 'Обновить yt-dlp'}
+              </button>
+            )}
+          </div>
+        )}
       </form>
 
       {error && <p className="text-sm text-danger">{error}</p>}

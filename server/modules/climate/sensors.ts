@@ -206,22 +206,64 @@ export async function readSensors(read: RowReader, now: Date = new Date()): Prom
 const HOUR_MS = 60 * 60 * 1000;
 const METRICS = ['temperature', 'humidity', 'pressure', 'co2', 'pm25', 'pm10'] as const;
 
+export type HistoryPeriod = 'day' | 'week';
+
+export function isHistoryPeriod(value: unknown): value is HistoryPeriod {
+  return value === 'day' || value === 'week';
+}
+
+/** Неделя — по точке на три часа: 56 точек, суточный ход виден, а на телефоне линия не рябит. */
+export const WEEK_BUCKET_HOURS = 3;
+export const WEEK_BUCKETS = (7 * 24) / WEEK_BUCKET_HOURS;
+/** Больше строк за один запрос база не отдаёт. */
+const PAGE_ROWS = 1000;
+/** Сколько запросов к базе идёт одновременно, когда их десятки. */
+const PARALLEL_READS = 8;
+
+const WEEKDAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+
 function hourLabel(date: Date): string {
   return `${String(date.getHours()).padStart(2, '0')}:00`;
 }
 
-/** Усредняет показания по часам; час без показаний остаётся пустым. */
-export function bucketByHour(readings: Reading[], now: Date): ClimateHistoryPoint[] {
-  const currentHour = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
-  const points: ClimateHistoryPoint[] = [];
-  for (let offset = 23; offset >= 0; offset--) {
-    const start = currentHour - offset * HOUR_MS;
-    const inHour = readings.filter((reading) => {
-      const time = reading.at ? Date.parse(reading.at) : NaN;
-      return time >= start && time < start + HOUR_MS;
-    });
+/** Подпись точки недельной истории: «пн 09:00» — в пределах недели не повторяется. */
+function weekLabel(date: Date): string {
+  return `${WEEKDAYS[date.getDay()]} ${hourLabel(date)}`;
+}
+
+interface Buckets {
+  /** Начало самого раннего отрезка. */
+  since: number;
+  sizeMs: number;
+  count: number;
+  label: (start: Date) => string;
+}
+
+/** На какие отрезки делится период; последний отрезок — текущий, ещё не закончившийся. */
+function bucketsFor(period: HistoryPeriod, now: Date): Buckets {
+  if (period === 'day') {
+    const currentHour = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
+    return {since: currentHour - 23 * HOUR_MS, sizeMs: HOUR_MS, count: 24, label: hourLabel};
+  }
+  // Границы отрезков — по часам сервера (00, 03, 06…), чтобы полночь попадала на границу.
+  const current = new Date(now);
+  current.setMinutes(0, 0, 0);
+  current.setHours(current.getHours() - (current.getHours() % WEEK_BUCKET_HOURS));
+  const sizeMs = WEEK_BUCKET_HOURS * HOUR_MS;
+  return {since: current.getTime() - (WEEK_BUCKETS - 1) * sizeMs, sizeMs, count: WEEK_BUCKETS, label: weekLabel};
+}
+
+/** Усредняет показания по отрезкам; отрезок без показаний остаётся пустым. */
+function bucketReadings(readings: Reading[], buckets: Buckets): ClimateHistoryPoint[] {
+  const groups: Reading[][] = Array.from({length: buckets.count}, () => []);
+  for (const reading of readings) {
+    const time = reading.at ? Date.parse(reading.at) : NaN;
+    const index = Math.floor((time - buckets.since) / buckets.sizeMs);
+    if (index >= 0 && index < buckets.count) groups[index].push(reading);
+  }
+  return groups.map((group, index) => {
     const point: ClimateHistoryPoint = {
-      time: hourLabel(new Date(start)),
+      time: buckets.label(new Date(buckets.since + index * buckets.sizeMs)),
       temperature: null,
       humidity: null,
       pressure: null,
@@ -230,55 +272,99 @@ export function bucketByHour(readings: Reading[], now: Date): ClimateHistoryPoin
       pm10: null,
     };
     for (const metric of METRICS) {
-      const values = inHour.map((reading) => reading[metric]).filter((v): v is number => v !== null);
+      const values = group.map((reading) => reading[metric]).filter((v): v is number => v !== null);
       if (values.length > 0) {
         const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
         point[metric] = round(mean, metric === 'temperature' ? 1 : 0);
       }
     }
-    points.push(point);
-  }
-  return points;
+    return point;
+  });
 }
 
-/** История за 24 часа, по точке на час. */
+/** Усредняет показания по часам за сутки; час без показаний остаётся пустым. */
+export function bucketByHour(readings: Reading[], now: Date): ClimateHistoryPoint[] {
+  return bucketReadings(readings, bucketsFor('day', now));
+}
+
+/** Усредняет показания по три часа за неделю. */
+export function bucketByWeek(readings: Reading[], now: Date): ClimateHistoryPoint[] {
+  return bucketReadings(readings, bucketsFor('week', now));
+}
+
+/** Выполняет задачи по очереди, не больше `limit` одновременно; порядок ответов сохраняется. */
+async function inBatches<T>(tasks: Array<() => Promise<T>>, limit: number): Promise<T[]> {
+  const results: T[] = [];
+  for (let start = 0; start < tasks.length; start += limit) {
+    results.push(...(await Promise.all(tasks.slice(start, start + limit).map((task) => task()))));
+  }
+  return results;
+}
+
+/**
+ * История: за сутки — 24 точки по часу, за неделю — 56 точек по три часа.
+ * Строк из базы приходит немного. Редкий датчик (сотни строк в сутки) читается сутками,
+ * не больше 1000 строк за запрос: один запрос за сутки, семь за неделю. У частого датчика
+ * (спальня пишет каждые 10 секунд) берётся одно последнее показание за отрезок:
+ * 24 строки за сутки, 56 за неделю.
+ */
 export async function readHistory(
   read: RowReader,
   sensorId: SensorId,
-  now: Date = new Date()
+  now: Date = new Date(),
+  period: HistoryPeriod = 'day'
 ): Promise<ClimateHistoryPoint[]> {
   const source = SOURCES.find((item) => item.id === sensorId) as SensorSource;
-  const currentHour = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
-  const since = new Date(currentHour - 23 * HOUR_MS);
+  const buckets = bucketsFor(period, now);
+  const iso = (time: number) => new Date(time).toISOString();
 
   if (source.sparse) {
-    const rows = await read(source.table, {
-      select: source.select,
-      ...source.filter,
-      created_at: `gte.${since.toISOString()}`,
-      order: 'created_at.desc',
-      limit: '1000',
-    });
-    return bucketByHour(rows.map(toReading), now);
-  }
-
-  // Частый датчик: вместо тысяч строк берём по одному последнему показанию за каждый час.
-  const readings = await Promise.all(
-    Array.from({length: 24}, async (_, index) => {
-      const start = new Date(since.getTime() + index * HOUR_MS);
-      const end = new Date(start.getTime() + HOUR_MS);
+    if (period === 'day') {
       const rows = await read(source.table, {
         select: source.select,
         ...source.filter,
-        and: `(created_at.gte.${start.toISOString()},created_at.lt.${end.toISOString()})`,
+        created_at: `gte.${iso(buckets.since)}`,
+        order: 'created_at.desc',
+        limit: String(PAGE_ROWS),
+      });
+      return bucketReadings(rows.map(toReading), buckets);
+    }
+    // Неделя в один запрос не помещается: читаем по суткам.
+    const dayMs = 24 * HOUR_MS;
+    const end = buckets.since + buckets.count * buckets.sizeMs;
+    const days: Array<() => Promise<Row[]>> = [];
+    for (let start = buckets.since; start < end; start += dayMs) {
+      days.push(() =>
+        read(source.table, {
+          select: source.select,
+          ...source.filter,
+          and: `(created_at.gte.${iso(start)},created_at.lt.${iso(Math.min(start + dayMs, end))})`,
+          order: 'created_at.desc',
+          limit: String(PAGE_ROWS),
+        })
+      );
+    }
+    const rows = (await inBatches(days, PARALLEL_READS)).flat();
+    return bucketReadings(rows.map(toReading), buckets);
+  }
+
+  // Частый датчик: вместо тысяч строк берём по одному последнему показанию за каждый отрезок.
+  const readings = await inBatches(
+    Array.from({length: buckets.count}, (_, index) => async () => {
+      const start = buckets.since + index * buckets.sizeMs;
+      const rows = await read(source.table, {
+        select: source.select,
+        ...source.filter,
+        and: `(created_at.gte.${iso(start)},created_at.lt.${iso(start + buckets.sizeMs)})`,
         order: 'created_at.desc',
         limit: '1',
       });
       return rows[0] ? toReading(rows[0]) : null;
-    })
+    }),
+    period === 'day' ? buckets.count : PARALLEL_READS
   );
-  return bucketByHour(
+  return bucketReadings(
     readings.filter((reading): reading is Reading => reading !== null),
-    now
+    buckets
   );
 }

@@ -2,15 +2,19 @@ import assert from 'node:assert/strict';
 import {describe, test} from 'node:test';
 import {
   bucketByHour,
+  bucketByWeek,
   ClimateSourceError,
   createSupabaseRowReader,
   evaluateAirQuality,
+  isHistoryPeriod,
   isSensorId,
   readHistory,
   readSensors,
   toReading,
 } from './sensors.ts';
 import type {RowReader} from './sensors.ts';
+import {createClimateModule} from './index.ts';
+import express from 'express';
 import {buildDigestText, describeRoom, readClimateDigest, temperatureRange} from './digest.ts';
 import {CLIMATE_NORMS} from './norms.ts';
 import {NORMS} from '../../../src/utils/norms.ts';
@@ -125,6 +129,101 @@ describe('история', () => {
     const bedroom = await count('bedroom');
     assert.equal(bedroom.length, 24);
     assert.ok(bedroom.every((query) => query.limit === '1' && query.device_id === 'eq.esp32-bedroom'));
+  });
+});
+
+describe('история за неделю', () => {
+  test('56 точек по три часа, среднее за отрезок, старше недели не попадает', () => {
+    const points = bucketByWeek(
+      [
+        toReading({created_at: '2026-12-24T10:05:00Z', temperature: 20, humidity: 40, pressure: 688}),
+        toReading({created_at: '2026-12-24T10:25:00Z', temperature: 21, humidity: 42, pressure: 688}),
+        toReading({created_at: '2026-12-21T10:25:00Z', temperature: 15, humidity: 50, pressure: 690}),
+        toReading({created_at: '2026-12-10T10:25:00Z', temperature: 5, humidity: 44, pressure: 687}),
+      ],
+      NOW
+    );
+    assert.equal(points.length, 56);
+    assert.equal(points[55].temperature, 20.5);
+    assert.equal(points[55].humidity, 41);
+    assert.equal(points[54].temperature, null);
+    // Трое суток назад — на 24 отрезка раньше.
+    assert.equal(points[31].temperature, 15);
+    assert.equal(points.filter((point) => point.temperature !== null).length, 2);
+    assert.match(points[55].time, /^(пн|вт|ср|чт|пт|сб|вс) \d{2}:00$/);
+    // Подписи в пределах недели не повторяются: по ним строится ось графика.
+    assert.equal(new Set(points.map((point) => point.time)).size, 56);
+  });
+
+  test('редкий датчик читается сутками, частый — по одному показанию на отрезок', async () => {
+    const count = async (id: 'apartment' | 'bedroom') => {
+      const queries: Array<Record<string, string>> = [];
+      let running = 0;
+      let peak = 0;
+      const points = await readHistory(
+        async (_table, query) => {
+          queries.push(query);
+          running++;
+          peak = Math.max(peak, running);
+          await new Promise((resolve) => setImmediate(resolve));
+          running--;
+          return [];
+        },
+        id,
+        NOW,
+        'week'
+      );
+      assert.equal(points.length, 56);
+      return {queries, peak};
+    };
+
+    const apartment = await count('apartment');
+    assert.equal(apartment.queries.length, 7);
+    assert.ok(apartment.queries.every((query) => query.limit === '1000' && query.and.includes('created_at.lt.')));
+    // Окна идут подряд и вместе покрывают ровно семь суток.
+    const edges = apartment.queries.map((query) => /gte\.([^,]+),created_at\.lt\.([^)]+)/.exec(query.and) as RegExpExecArray);
+    for (let i = 1; i < edges.length; i++) assert.equal(edges[i][1], edges[i - 1][2]);
+    assert.equal(Date.parse(edges[6][2]) - Date.parse(edges[0][1]), 7 * 24 * 3600_000);
+    assert.ok(Date.parse(edges[6][2]) > NOW.getTime());
+
+    const bedroom = await count('bedroom');
+    assert.equal(bedroom.queries.length, 56);
+    assert.ok(bedroom.queries.every((query) => query.limit === '1' && query.device_id === 'eq.esp32-bedroom'));
+    // Десятки запросов не уходят в базу разом.
+    assert.ok(bedroom.peak <= 8);
+  });
+
+  test('период в запросе: по умолчанию сутки, неделя — 56 точек, прочее — 400', async () => {
+    assert.equal(isHistoryPeriod('week'), true);
+    assert.equal(isHistoryPeriod('month'), false);
+    assert.equal(isHistoryPeriod(['day']), false);
+
+    let reads = 0;
+    const app = express();
+    app.use(
+      createClimateModule(async () => {
+        reads++;
+        return [];
+      }).createRouter()
+    );
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    const {port} = server.address() as {port: number};
+    const get = (path: string) => fetch(`http://127.0.0.1:${port}${path}`);
+    try {
+      assert.equal(((await (await get('/sensors/apartment/history')).json()) as unknown[]).length, 24);
+      assert.equal(((await (await get('/sensors/apartment/history?period=day')).json()) as unknown[]).length, 24);
+      const week = await get('/sensors/apartment/history?period=week');
+      assert.equal(((await week.json()) as unknown[]).length, 56);
+      // Сутки и неделя запоминаются порознь: 1 запрос за сутки (второй раз — из памяти) и 7 за неделю.
+      assert.equal(reads, 8);
+      assert.equal((await get('/sensors/apartment/history?period=month')).status, 400);
+      assert.equal((await get('/sensors/apartment/history?period=day&period=week')).status, 400);
+      assert.equal((await get('/sensors/attic/history?period=week')).status, 404);
+      assert.equal(reads, 8);
+    } finally {
+      server.close();
+    }
   });
 });
 

@@ -30,6 +30,25 @@ function countUpgradable(): Promise<number | null> {
 }
 
 const UPDATES_EVERY_MS = 6 * 60 * 60 * 1000;
+/** rclone отвечает секунды, а место на диске меняется раз в сутки — спрашиваем раз в час. */
+export const DRIVE_EVERY_MS = 60 * 60 * 1000;
+
+/**
+ * Свободное место на Google Drive для среза: настоящий запрос — не чаще раза в час,
+ * в остальные проверки null, и правило их пропускает. Сбой чтения — тоже null, а не тревога.
+ */
+export function createDriveFreeReader(
+  read: () => Promise<number | null>,
+  now: () => number = Date.now
+): () => Promise<number | null> {
+  let checkedAt: number | null = null;
+  return async () => {
+    const time = now();
+    if (checkedAt !== null && time - checkedAt < DRIVE_EVERY_MS) return null;
+    checkedAt = time;
+    return read();
+  };
+}
 
 /**
  * Вечерняя сводка климата для среза. Собирается один раз за вечер, с 23:00 до полуночи:
@@ -55,13 +74,20 @@ export function createDigestReader(
 }
 
 /** Собирает срез состояния сервера для правил уведомлений. */
-export function createSnapshotReader(readRows: RowReader): () => Promise<Snapshot> {
+export function createSnapshotReader(
+  readRows: RowReader,
+  options: {
+    /** Свободно на Google Drive, байт. Не задано — место не проверяется (тесты, копии не настроены). */
+    readDriveFree?: () => Promise<number | null>;
+  } = {}
+): () => Promise<Snapshot> {
   let updatesCheckedAt = 0;
   const readDigest = createDigestReader(readRows);
+  const readDriveFree = options.readDriveFree ? createDriveFreeReader(options.readDriveFree) : null;
   return async () => {
     const checkUpdates = Date.now() - updatesCheckedAt >= UPDATES_EVERY_MS;
     if (checkUpdates) updatesCheckedAt = Date.now();
-    const [cpuTemp, sensors, containers, updates, climateDigest] = await Promise.all([
+    const [cpuTemp, sensors, containers, updates, climateDigest, driveFreeBytes] = await Promise.all([
       quiet(readCpuTemp),
       quiet(() => readSensors(readRows)),
       quiet(async () =>
@@ -69,6 +95,7 @@ export function createSnapshotReader(readRows: RowReader): () => Promise<Snapsho
       ),
       checkUpdates ? countUpgradable() : Promise.resolve(null),
       quiet(readDigest),
+      readDriveFree ? quiet(readDriveFree) : Promise.resolve(null),
     ]);
     return {
       cpuTemp,
@@ -76,6 +103,7 @@ export function createSnapshotReader(readRows: RowReader): () => Promise<Snapsho
       containers: containers?.map((c) => ({name: c.name, status: c.status})) ?? null,
       updates,
       climateDigest,
+      driveFreeBytes,
     };
   };
 }

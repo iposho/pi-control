@@ -45,17 +45,17 @@
 | --- | --- |
 | `system` | `GET /status`, `/history?range=hour\|day\|week`, `/inventory`, `/disks`, `/network`, `/processes` (кто нагружает процессор и память — только имена), `/ports` (открытые порты), `/neighbors` (устройства в домашней сети), `/benchmarks`; `POST /benchmark`; ★ `POST /reboot`, `/update`, `/clean-disk` |
 | `jobs` | `GET /active`, `GET /:id` |
-| `backups` | `GET /`; ★ `POST /run` |
-| `docker` | `GET /containers`, `GET /containers/:id/logs`, `POST /containers/:id/:action` |
+| `backups` | `GET /`, `/settings`, `/schedule`; ★ `POST /run`, `DELETE /local/:name`, `DELETE /remote/:name`, `PUT /settings`, `PUT /schedule` |
+| `docker` | `GET /containers`, `GET /containers/:id/logs?lines=100\|500\|2000`, `GET /containers/:id/logs/file`, `GET /images`, `POST /containers/:id/:action` |
 | `services` | `GET /` |
-| `climate` | `GET /sensors`, `GET /sensors/:id/history` |
+| `climate` | `GET /sensors`, `GET /sensors/:id/history?period=day\|week` (сутки — 24 точки по часу, неделя — 56 точек по три часа; по умолчанию `day`, другое значение — 400) |
 | `camera` | `GET /state`, `GET /snapshots/:name`, `POST /snapshot`, `POST /stream`, `GET /stream`, `GET /videos`, `POST /video`, `GET /videos/:name`, `DELETE /videos/:name` |
 | `birdfeeder` | `GET /state`, `/frame`, `/shots/:id` |
 | `media` | `GET /state`, `GET /log`, `POST /volume`, `POST /mute`, `GET /spotify`; ★ `PUT /spotify`, `POST /spotify/test`, `DELETE /spotify` |
 | `energy` | `GET /summary`, `GET /settings`; ★ `PUT /settings` |
 | `daily` | `GET /weather`, `GET /places?query=`, `PUT /place`, `GET /rates` |
 | `devices` | `GET /tv`, `/phone`, `/settings`; ★ `PUT /settings` |
-| `downloads` | `GET /`, `POST /`, `GET /:id/file`, `DELETE /:id` |
+| `downloads` | `GET /`, `POST /`, `GET /:id/file`, `DELETE /:id`, `GET /tool`; ★ `POST /update-tool` |
 | `assistant` | `GET`/`POST /sessions`; `GET`/`PATCH`/`DELETE /sessions/:id`; `POST /sessions/:id/message`, `/decide`; `GET /usage`, `/models`, `/settings`; ★ `POST /models/refresh`, `PUT /settings`, `POST /settings/test` |
 | `journal` | `GET /`, `POST /`; ★ `DELETE /` |
 | `notifications` | `GET /config`, `/history`, `POST /subscribe`, `/unsubscribe`, `/test` |
@@ -67,6 +67,10 @@
 Видео с камеры: `POST /camera/video` с телом `{"seconds": 5 | 10 | 30}` отвечает сразу, а запись идёт в фоне. Ход (`recording`), последняя ошибка (`lastError`) и список записей читаются по `GET /camera/videos`. Камера одна: во время записи снимок и трансляция отвечают 409, а запись не начнётся, пока идёт трансляция или делается снимок. Файл записи (`GET /camera/videos/:name`) отдаётся только после входа и по частям — заголовок `Range` поддерживается. Записывать и удалять может любой вошедший, как и делать снимок.
 
 `GET /media/log` возвращает `{"lines": [...]}` — последние 50 строк журнала плеера. Доступен любому вошедшему, как журнал контейнера; имя учётной записи, ключи и параметры адресов из строк вырезаются.
+
+Журнал контейнера: `GET /docker/containers/:id/logs` отдаёт последние 100 строк, с `?lines=500` или `?lines=2000` — больше; другое число — 400. `GET /docker/containers/:id/logs/file` отдаёт журнал текстовым файлом: не больше 10 000 последних строк и 5 МБ, на сбор даётся 30 секунд. Если журнал длиннее, в файле остаётся свежий хвост, а первая строка об этом предупреждает. Файлы собираются по одному: второй запрос в это время получит 409. `GET /docker/images` — список образов: имя, метка, размер в байтах, время создания и `inUse` — есть ли контейнер из этого образа (`null`, если Docker этого не сообщил). Образы только читаются; всё это доступно любому вошедшему.
+
+`GET /downloads/tool` возвращает `{"version": "2026.12.12", "canUpdate": true}` — версию yt-dlp и может ли этот пользователь её обновить. ★ `POST /downloads/update-tool` обновляет yt-dlp и отвечает `{"ok": true, "message": "…", "from": "…", "to": "…"}`; запрос идёт до пяти минут. Пока есть загрузка в очереди или в работе, а также пока идёт другое обновление, ответ — 409; загрузки, добавленные во время обновления, ждут его конца. Как выбирается команда обновления, описано в [эксплуатации](operations.md#обновление-yt-dlp).
 
 Точные поля запросов и ответов описаны типами в `src/api/client.ts`.
 
@@ -92,6 +96,22 @@ curl -c cookies.txt -H 'content-type: application/json' \
 curl -b cookies.txt http://127.0.0.1:5060/api/v1/system/status
 curl -b cookies.txt -X POST -H 'x-pi-control: 1' http://127.0.0.1:5060/api/v1/system/benchmark
 ```
+
+## Резервные копии
+
+`DELETE /backups/local/:name` стирает файл копии с диска сервера, `DELETE /backups/remote/:name` убирает его из облака в корзину Google Drive (там он лежит 30 дней и продолжает занимать место). Имя должно быть именем архива из текущего списка `GET /backups`; пока идёт копирование, запущенное из приложения, сервер отвечает 409.
+
+`GET /backups/settings` отдаёт настройки скрипта копирования, `PUT` принимает их целиком:
+
+```json
+{"keepDays": 3, "maxArchiveBytes": 10737418240, "minDriveFreeBytes": 2147483648,
+ "dockerVolumes": true, "portainerVolume": false, "supabaseData": true, "supabaseVolumes": false,
+ "stopN8n": true, "exclude": ["/home/posho/Видео"]}
+```
+
+Границы: `keepDays` 1–30, `maxArchiveBytes` 1–100 ГБ, `minDriveFreeBytes` 0–50 ГБ, в `exclude` до 30 полных путей из букв, цифр, пробела и знаков `. _ - / @ +`. Всё остальное — 400. Настройки действуют со следующей копии.
+
+`GET /backups/schedule` отвечает `{"editable": true, "reason": null, "enabled": true, "time": "08:00", "days": "daily"}`; `days` — `"daily"` или номера дней недели, как в cron (0 — воскресенье). `PUT /backups/schedule` принимает `{"enabled", "time", "days"}`. Если расписание в crontab устроено сложнее, чем умеет приложение, `editable` равен `false`, в `reason` сказано почему, а `PUT` отвечает 409.
 
 ## Долгие действия
 

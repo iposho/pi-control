@@ -6,6 +6,8 @@ import {
   formatTimeShort,
   type ContainerStatus,
   type DockerContainer,
+  type DockerImage,
+  type DockerLogLines,
 } from '../../api/client';
 import {ConfirmAction} from '../../components/ConfirmAction';
 import {
@@ -18,7 +20,7 @@ import {
 import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import type {AppModule} from '../../types/module';
-import {formatBytes, num, plural, withUnit} from '../../utils/format';
+import {formatBytes, formatWhen, num, plural, withUnit} from '../../utils/format';
 import {groupContainers} from './groups';
 import {imageLabel, STATE_WORDS, statusWords} from './status';
 
@@ -246,6 +248,126 @@ const UndoNotice: React.FC<{name: string; onUndo: () => void; onClose: () => voi
 
 type BusyAction = 'start' | 'stop' | 'restart';
 
+const LOG_LINE_CHOICES: DockerLogLines[] = [100, 500, 2000];
+
+/** Имя образа с меткой: «postgres:16»; у слоя без имени — его номер. */
+function imageTitle(image: DockerImage): string {
+  if (!image.repository) return `без имени, ${image.id}`;
+  const name = imageLabel(image.repository) || image.repository;
+  return image.tag && image.tag !== 'latest' ? `${name}:${image.tag}` : name;
+}
+
+/** «12 образов занимают 4,5 ГБ. Не используются 3 — это 1,2 ГБ.» */
+function imagesSentence(images: DockerImage[]): string {
+  const size = (list: DockerImage[]) => list.reduce((sum, image) => sum + (image.sizeBytes ?? 0), 0);
+  const idle = images.filter((image) => image.inUse === false);
+  const count = images.length;
+  const head = `${num(count)} ${plural(count, 'образ', 'образа', 'образов')} ${plural(count, 'занимает', 'занимают', 'занимают')} ${formatBytes(size(images))}.`;
+  if (idle.length === 0) return head;
+  return `${head} ${plural(idle.length, 'Не используется', 'Не используются', 'Не используются')} ${num(idle.length)} — это ${formatBytes(size(idle))}.`;
+}
+
+const IMAGE_GRID = 'grid grid-cols-[minmax(0,1fr)_4.75rem] items-baseline gap-x-3 sm:grid-cols-[minmax(0,1fr)_11rem_4.75rem]';
+
+/**
+ * Образы Docker: спрятаны за пунктирной ссылкой и читаются, только когда их открыли.
+ * Только просмотр: лишние образы убирает очистка диска на экране «Система».
+ */
+const DockerImages: React.FC = () => {
+  const {handleApiError} = useApp();
+  const [open, setOpen] = useState(false);
+  const [images, setImages] = useState<DockerImage[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setImages(await api.docker.images());
+    } catch (err) {
+      setError(handleApiError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    if (next) void load();
+  };
+
+  return (
+    <div className="surface-card max-w-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <button type="button" aria-expanded={open} onClick={toggle} className="link-action min-h-[44px] text-base">
+          Образы
+        </button>
+        {open && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void load()}
+            className="link-action min-h-[44px] text-sm disabled:opacity-50"
+          >
+            {loading ? 'Читаю…' : 'Обновить'}
+          </button>
+        )}
+      </div>
+
+      {open &&
+        (error ? (
+          <p className="mt-1 text-sm text-mute">{error}</p>
+        ) : images === null ? (
+          <p className="mt-1 text-sm text-mute">Читаю список образов…</p>
+        ) : images.length === 0 ? (
+          <p className="mt-1 text-sm text-mute">Образов нет.</p>
+        ) : (
+          <>
+            <p className="mt-1 text-base text-ink">{imagesSentence(images)}</p>
+            <div aria-hidden="true" className={`${IMAGE_GRID} mt-4 border-b border-ink pb-1.5 text-xs text-mute`}>
+              <span>Образ</span>
+              <span className="hidden sm:block">Создан</span>
+              <span className="text-right">Размер</span>
+            </div>
+            <ul>
+              {images.map((image) => (
+                <li key={`${image.id}-${image.repository}-${image.tag}`} className={`${IMAGE_GRID} border-b border-rule py-3`}>
+                  <span className="min-w-0">
+                    <span
+                      title={image.repository ? `${image.repository}:${image.tag ?? ''}` : image.id}
+                      className={`block truncate text-base ${image.inUse === false ? 'text-mute' : 'font-bold text-ink'}`}
+                    >
+                      {imageTitle(image)}
+                    </span>
+                    {/* «Используется» — норма, о ней не пишем. */}
+                    {image.inUse === false && <span className="block text-xs text-mute">не используется</span>}
+                    {/* На узком экране столбца «Создан» нет — дата уходит под имя. */}
+                    {image.createdAt && (
+                      <span className="block text-xs text-mute sm:hidden">создан {formatWhen(image.createdAt)}</span>
+                    )}
+                  </span>
+                  <span className="hidden text-sm text-mute tabular-nums sm:block">
+                    <span className="sr-only">создан </span>
+                    {image.createdAt ? new Date(image.createdAt).toLocaleDateString('ru-RU', {day: 'numeric', month: 'long', year: 'numeric'}) : '—'}
+                  </span>
+                  <span className="text-right text-sm text-ink tabular-nums">
+                    <span className="sr-only">размер </span>
+                    {image.sizeBytes !== null ? formatBytes(image.sizeBytes) : '—'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-xs text-mute">
+              Удалить отсюда нельзя: неиспользуемые образы убирает глубокая очистка диска на экране «Система».
+            </p>
+          </>
+        ))}
+    </div>
+  );
+};
+
 const DockerScreen: React.FC = () => {
   const {logAction, showToast, handleApiError, settings} = useApp();
   const dockerQuery = useApiQuery('docker_list', api.docker.list);
@@ -263,6 +385,7 @@ const DockerScreen: React.FC = () => {
   const [logsLines, setLogsLines] = useState<string[] | null>(null);
   const [logsLoading, setLogsLoading] = useState(false);
   const [logsError, setLogsError] = useState<string | null>(null);
+  const [logsCount, setLogsCount] = useState<DockerLogLines>(100);
 
   if (dockerQuery.loading) return <ScreenSkeleton />;
   if (dockerQuery.error || !dockerQuery.data) {
@@ -434,13 +557,14 @@ const DockerScreen: React.FC = () => {
     }
   };
 
-  const openLogs = async (container: DockerContainer) => {
+  const openLogs = async (container: DockerContainer, count: DockerLogLines = 100) => {
     setLogsContainer(container);
+    setLogsCount(count);
     setLogsLines(null);
     setLogsError(null);
     setLogsLoading(true);
     try {
-      const lines = await api.docker.logs(container.id);
+      const lines = await api.docker.logs(container.id, count);
       setLogsLines(lines);
     } catch (err) {
       setLogsError(handleApiError(err));
@@ -653,6 +777,8 @@ const DockerScreen: React.FC = () => {
         </div>
       )}
 
+      <DockerImages />
+
       {undo && (
         <UndoNotice
           key={undo.key}
@@ -690,13 +816,13 @@ const DockerScreen: React.FC = () => {
                   {logsContainer.name}
                 </h3>
                 <p className="text-xs text-mute">
-                  Последние строки журнала
+                  Последние {num(logsCount)}&nbsp;строк журнала
                 </p>
               </div>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => void openLogs(logsContainer)}
+                  onClick={() => void openLogs(logsContainer, logsCount)}
                   aria-label="Обновить журнал"
                   className="flex h-11 w-11 items-center justify-center rounded-ui text-mute hover:bg-wash"
                 >
@@ -713,7 +839,31 @@ const DockerScreen: React.FC = () => {
               </div>
             </div>
 
-            <div className="mt-4 flex-1 overflow-y-auto bg-wash p-3 text-xs leading-relaxed text-ink">
+            <div className="mt-2 flex flex-wrap items-center gap-x-1 text-sm">
+              {LOG_LINE_CHOICES.map((count) => (
+                <button
+                  key={count}
+                  type="button"
+                  aria-pressed={logsCount === count}
+                  onClick={() => void openLogs(logsContainer, count)}
+                  className={`min-h-[44px] px-3 tabular-nums ${
+                    logsCount === count ? 'bg-accent font-bold text-on-accent' : 'link-action'
+                  }`}
+                >
+                  {num(count)}
+                </button>
+              ))}
+              {/* Файл отдаёт сервер: в нём до 10 000 последних строк и не больше 5 МБ. */}
+              <a
+                href={api.docker.logFileUrl(logsContainer.id)}
+                download
+                className="link-action ml-auto inline-flex min-h-[44px] items-center"
+              >
+                Скачать весь журнал
+              </a>
+            </div>
+
+            <div className="mt-2 flex-1 overflow-y-auto bg-wash p-3 text-xs leading-relaxed text-ink">
               {logsLoading ? (
                 <div className="space-y-2">
                   <SkeletonBlock className="h-4 w-4/5" />
@@ -725,7 +875,7 @@ const DockerScreen: React.FC = () => {
                   <p className="text-danger">{logsError}</p>
                   <button
                     type="button"
-                    onClick={() => void openLogs(logsContainer)}
+                    onClick={() => void openLogs(logsContainer, logsCount)}
                     className="link-action mt-2 min-h-[44px] text-sm"
                   >
                     Повторить

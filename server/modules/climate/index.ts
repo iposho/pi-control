@@ -2,11 +2,13 @@ import {Router} from 'express';
 import type {Response} from 'express';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
-import {ClimateSourceError, isSensorId, readHistory, readSensors} from './sensors.ts';
+import {ClimateSourceError, isHistoryPeriod, isSensorId, readHistory, readSensors} from './sensors.ts';
 import type {RowReader} from './sensors.ts';
 
 const SENSORS_TTL_MS = 15_000;
 const HISTORY_TTL_MS = 5 * 60_000;
+// Точка недельной истории — три часа: за полчаса график не меняется.
+const WEEK_HISTORY_TTL_MS = 30 * 60_000;
 
 /** Запоминает результат на время; ошибка не запоминается. */
 function createCache<T>(ttlMs: number) {
@@ -50,7 +52,10 @@ export function createClimateModule(read: RowReader): ServerModule {
     createRouter() {
       const router = Router();
       const sensorsCache = createCache<Awaited<ReturnType<typeof readSensors>>>(SENSORS_TTL_MS);
-      const historyCache = createCache<Awaited<ReturnType<typeof readHistory>>>(HISTORY_TTL_MS);
+      const historyCaches = {
+        day: createCache<Awaited<ReturnType<typeof readHistory>>>(HISTORY_TTL_MS),
+        week: createCache<Awaited<ReturnType<typeof readHistory>>>(WEEK_HISTORY_TTL_MS),
+      };
 
       const sourceFailed = (res: Response, error: unknown) => {
         console.error('[climate]', error instanceof Error ? error.message : error);
@@ -67,15 +72,20 @@ export function createClimateModule(read: RowReader): ServerModule {
         }
       });
 
-      /** GET /api/v1/climate/sensors/:id/history — 24 часа, по точке на час */
+      /** GET /api/v1/climate/sensors/:id/history?period=day|week — сутки по часу или неделя по три часа */
       router.get('/sensors/:id/history', async (req, res) => {
         const id = req.params.id;
         if (!isSensorId(id)) {
           sendError(res, 404, 'NOT_FOUND', 'Датчик не найден');
           return;
         }
+        const period = req.query.period ?? 'day';
+        if (!isHistoryPeriod(period)) {
+          sendError(res, 400, 'BAD_REQUEST', 'Период истории — day или week');
+          return;
+        }
         try {
-          res.json(await historyCache(id, () => readHistory(read, id)));
+          res.json(await historyCaches[period](id, () => readHistory(read, id, new Date(), period)));
         } catch (error) {
           if (!(error instanceof ClimateSourceError)) throw error;
           sourceFailed(res, error);

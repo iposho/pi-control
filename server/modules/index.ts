@@ -2,7 +2,8 @@ import os from 'node:os';
 import path from 'node:path';
 import type {ServerConfig} from '../config.ts';
 import {createJobsModule, createJobStore} from '../jobs.ts';
-import {createBackupsModule} from './backups/index.ts';
+import {createBackupsModule, readDriveFree} from './backups/index.ts';
+import {realCrontab} from './backups/schedule.ts';
 import {createBirdfeederModule} from './birdfeeder/index.ts';
 import {createCameraModule} from './camera/index.ts';
 import {createClimateModule} from './climate/index.ts';
@@ -80,7 +81,18 @@ export function createServerModules(
     ...(config.dataDir
       ? [createDownloadsModule({dir: path.join(config.dataDir, 'downloads'), command: config.ytDlpCommand})]
       : []),
-    ...(config.backups ? [createBackupsModule({...config.backups, jobs})] : []),
+    ...(config.backups
+      ? [
+          createBackupsModule({
+            ...config.backups,
+            jobs,
+            // Расписание (crontab) трогаем только на настоящем сервере: без папки данных некуда сохранить прежнее.
+            ...(config.dataDir
+              ? {crontab: realCrontab, crontabBackupFile: path.join(config.dataDir, 'crontab.before-pi-control')}
+              : {}),
+          }),
+        ]
+      : []),
     createJobsModule(jobs),
     createJournalModule({
       store: createJournalStore(config.dataDir ? path.join(config.dataDir, 'journal.json') : null),
@@ -94,7 +106,12 @@ export function createServerModules(
           : async () => {
               throw new Error('уведомления не настроены');
             },
-      readSnapshot: createSnapshotReader(readRows),
+      readSnapshot: createSnapshotReader(readRows, {
+        // Место на Google Drive спрашивает rclone: без папки данных (тесты) и без настроенных копий его не зовём.
+        ...(config.dataDir && config.backups?.quotaRemote
+          ? {readDriveFree: () => readDriveFree(config.backups?.quotaRemote ?? '')}
+          : {}),
+      }),
       // В тестах (без папки данных) о запуске и остановке не сообщаем.
       ...(config.dataDir ? {lifecycle: {uptimeSeconds: () => os.uptime()}} : {}),
     }),

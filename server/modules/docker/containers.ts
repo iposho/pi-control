@@ -1,5 +1,5 @@
-import {execFile} from 'node:child_process';
-import type {ContainerStatus, DockerContainer} from '../../../src/api/client.ts';
+import {execFile, spawn} from 'node:child_process';
+import type {ContainerStatus, DockerContainer, DockerImage} from '../../../src/api/client.ts';
 
 /** Запускает `docker` с аргументами и возвращает вывод. Подменяется в тестах. */
 export type DockerRunner = (
@@ -154,7 +154,157 @@ export function formatLogs(stdout: string, stderr: string, limit: number): strin
   });
 }
 
-export async function readLogs(run: DockerRunner, id: string, limit = 100): Promise<string[]> {
+/** Сколько последних строк журнала можно запросить на экран. */
+export const LOG_LIMITS = [100, 500, 2000] as const;
+
+/** Разбирает параметр `lines`: не задан — 100, чужое значение — null. */
+export function parseLogLimit(raw: unknown): number | null {
+  if (raw === undefined) return LOG_LIMITS[0];
+  const value = typeof raw === 'string' && /^\d{1,5}$/.test(raw) ? Number(raw) : NaN;
+  return (LOG_LIMITS as readonly number[]).includes(value) ? value : null;
+}
+
+export async function readLogs(run: DockerRunner, id: string, limit: number = LOG_LIMITS[0]): Promise<string[]> {
   const {stdout, stderr} = await run(['logs', '--tail', String(limit), '--timestamps', id]);
   return formatLogs(stdout, stderr, limit);
+}
+
+/** Файл журнала: не больше стольких последних строк… */
+export const LOG_FILE_LINES = 10_000;
+/** …и не больше стольких байт: остаётся самый свежий хвост. */
+export const LOG_FILE_BYTES = 5 * 1024 * 1024;
+const LOG_FILE_TIMEOUT_MS = 30_000;
+
+/**
+ * Читает хвост журнала контейнера для файла. Возвращает сырой вывод двух потоков;
+ * каждый уже обрезан с начала до `maxBytes`. Подменяется в тестах.
+ */
+export type LogDumper = (
+  id: string,
+  lines: number,
+  maxBytes: number
+) => Promise<{stdout: string; stderr: string; truncated: boolean}>;
+
+/**
+ * Вывод читается потоком и в памяти держится только хвост: журнал любой величины
+ * не займёт больше `maxBytes` на поток и не продержит сервер дольше 30 секунд.
+ */
+export const dumpDockerLogs: LogDumper = (id, lines, maxBytes) =>
+  new Promise((resolve, reject) => {
+    const child = spawn('docker', ['logs', '--tail', String(lines), '--timestamps', id], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: LOG_FILE_TIMEOUT_MS,
+    });
+    let truncated = false;
+    const tail = () => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      return {
+        push(chunk: Buffer) {
+          chunks.push(chunk);
+          size += chunk.length;
+          // Старые куски уходят, пока без них остаётся не меньше `maxBytes`.
+          while (chunks.length > 1 && size - chunks[0].length >= maxBytes) {
+            size -= chunks.shift()!.length;
+            truncated = true;
+          }
+        },
+        text() {
+          const all = Buffer.concat(chunks);
+          if (all.length <= maxBytes) return all.toString('utf8');
+          truncated = true;
+          // Первая строка после обрезки неполная — выбрасываем её.
+          const cut = all.subarray(all.length - maxBytes);
+          return cut.subarray(cut.indexOf(10) + 1).toString('utf8');
+        },
+      };
+    };
+    const out = tail();
+    const err = tail();
+    child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
+    child.stderr.on('data', (chunk: Buffer) => err.push(chunk));
+    child.on('error', (error) => reject(new DockerError(error.message)));
+    child.on('close', (code, signal) => {
+      if (code !== 0) {
+        reject(new DockerError(signal ? `docker logs остановлен: ${signal}` : `docker logs завершился с кодом ${code}`));
+        return;
+      }
+      const stdout = out.text();
+      const stderr = err.text();
+      resolve({stdout, stderr, truncated});
+    });
+  });
+
+/**
+ * Собирает текст файла журнала: строки двух потоков по порядку времени, без цветовых кодов,
+ * с полными метками времени. Если текст длиннее `maxBytes`, остаётся свежий хвост.
+ */
+export function buildLogFile(
+  stdout: string,
+  stderr: string,
+  maxBytes: number = LOG_FILE_BYTES
+): {text: string; truncated: boolean} {
+  const lines = `${stdout}\n${stderr}`
+    .split('\n')
+    .map((line) => line.replace(ANSI, '').replace(/\r/g, ''))
+    .filter((line) => line.trim() !== '')
+    .sort((a, b) => a.slice(0, 30).localeCompare(b.slice(0, 30)));
+  let size = 0;
+  let first = lines.length;
+  while (first > 0) {
+    const next = Buffer.byteLength(lines[first - 1], 'utf8') + 1;
+    if (size + next > maxBytes) break;
+    size += next;
+    first--;
+  }
+  return {text: lines.slice(first).join('\n') + (first < lines.length ? '\n' : ''), truncated: first > 0};
+}
+
+/** «213MB», «1.2GB», «45.6kB» → байты. Docker считает размеры десятичными единицами. */
+export function parseImageSize(raw: string): number | null {
+  const match = /^\s*([\d.]+)\s*([kKMGT]?)B\s*$/.exec(raw);
+  if (!match) return null;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value)) return null;
+  const power = {'': 0, k: 1, K: 1, M: 2, G: 3, T: 4}[match[2]] ?? 0;
+  return Math.round(value * 1000 ** power);
+}
+
+/** «2026-12-23 21:41:31 +0400 +04» → время в ISO; непонятная строка — null. */
+export function parseImageDate(raw: string): string | null {
+  const match = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) ([+-]\d{2})(\d{2})/.exec(raw.trim());
+  if (!match) return null;
+  const date = new Date(`${match[1]}T${match[2]}${match[3]}:${match[4]}`);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+export function buildImages(output: string): DockerImage[] {
+  return parseJsonLines(output)
+    .map((row): DockerImage => {
+      const repository = text(row.Repository);
+      const tag = text(row.Tag);
+      const containers = Number(text(row.Containers));
+      return {
+        id: text(row.ID).replace(/^sha256:/, '').slice(0, 12),
+        // Слой без имени Docker показывает как «<none>».
+        repository: repository === '<none>' ? null : repository,
+        tag: tag === '<none>' ? null : tag,
+        sizeBytes: parseImageSize(text(row.Size)),
+        createdAt: parseImageDate(text(row.CreatedAt)),
+        // Старый Docker числа контейнеров не сообщает («N/A»): тогда неизвестно.
+        inUse: text(row.Containers).trim() !== '' && Number.isInteger(containers) ? containers > 0 : null,
+      };
+    })
+    .filter((image) => image.id !== '')
+    .sort(
+      (a, b) =>
+        (b.sizeBytes ?? 0) - (a.sizeBytes ?? 0) ||
+        `${a.repository ?? ''}:${a.tag ?? ''}`.localeCompare(`${b.repository ?? ''}:${b.tag ?? ''}`)
+    );
+}
+
+/** Список образов. Только чтение: удаление образов — в очистке диска. */
+export async function listImages(run: DockerRunner): Promise<DockerImage[]> {
+  const {stdout} = await run(['images', '--format', '{{json .}}']);
+  return buildImages(stdout);
 }

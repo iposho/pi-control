@@ -13,6 +13,7 @@ import {
   api,
   formatTimeShort,
   type AirQualityLevel,
+  type ClimateHistoryPeriod,
   type ClimateHistoryPoint,
   type ClimateSensor,
 } from '../../api/client';
@@ -50,6 +51,41 @@ const ALL_METRICS: {
   {key: 'pm25', label: 'Пыль PM2.5', inline: 'пыль PM2.5', unit: 'мкг/м³', digits: 0},
   {key: 'pm10', label: 'Пыль PM10', inline: 'пыль PM10', unit: 'мкг/м³', digits: 0},
 ];
+
+const HISTORY_PERIODS: [ClimateHistoryPeriod, string][] = [
+  ['day', 'за сутки'],
+  ['week', 'за неделю'],
+];
+
+/** «за сутки» или «за неделю» — для заголовков и подписей графиков. */
+function periodWords(period: ClimateHistoryPeriod): string {
+  return period === 'week' ? 'за неделю' : 'за сутки';
+}
+
+/** Ключ кеша истории: сутки хранятся под прежним ключом, общим с главной. */
+function historyKey(id: ClimateSensor['id'], period: ClimateHistoryPeriod): string {
+  return period === 'day' ? `climate_history_${id}` : `climate_history_week_${id}`;
+}
+
+/** Выбор периода истории — так же, как на экране «Система». */
+const PeriodSwitch: React.FC<{value: ClimateHistoryPeriod; onChange: (period: ClimateHistoryPeriod) => void}> = ({
+  value,
+  onChange,
+}) => (
+  <div className="mt-2 flex gap-1" role="group" aria-label="За какое время">
+    {HISTORY_PERIODS.map(([period, label]) => (
+      <button
+        key={period}
+        type="button"
+        aria-pressed={value === period}
+        onClick={() => onChange(period)}
+        className={`min-h-[40px] px-2.5 text-sm ${value === period ? 'bg-accent font-bold text-on-accent' : 'link-action'}`}
+      >
+        {label}
+      </button>
+    ))}
+  </div>
+);
 
 const SENSOR_IDS: ClimateSensor['id'][] = ['apartment', 'bedroom', 'balcony'];
 
@@ -459,7 +495,7 @@ const LINE_STYLES: {stroke: string; width: number; dash?: string}[] = [
  * Температура во всех комнатах на одной шкале. Легенды нет: каждая линия подписана
  * прямо у правого конца, серая полоса — комфортный диапазон.
  */
-const TemperatureChart: React.FC<{series: TemperatureSeries[]}> = ({series}) => {
+const TemperatureChart: React.FC<{series: TemperatureSeries[]; period: ClimateHistoryPeriod}> = ({series, period}) => {
   const W = 360;
   const H = 196;
   const left = 28;
@@ -526,7 +562,7 @@ const TemperatureChart: React.FC<{series: TemperatureSeries[]}> = ({series}) => 
       viewBox={`0 0 ${W} ${H}`}
       className="block h-auto w-full max-w-2xl"
       role="img"
-      aria-label={`Температура за сутки по комнатам. Сейчас: ${summary}. Комфортный диапазон ${comfort.lo}–${comfort.hi}°.`}
+      aria-label={`Температура ${periodWords(period)} по комнатам. Сейчас: ${summary}. Комфортный диапазон ${comfort.lo}–${comfort.hi}°.`}
     >
       <rect
         x={left}
@@ -597,10 +633,10 @@ const TemperatureChart: React.FC<{series: TemperatureSeries[]}> = ({series}) => 
 };
 
 /** Пока датчика нет в списке, его историю не запрашиваем: хук вызывается всегда, а запрос — нет. */
-function useSensorHistory(id: ClimateSensor['id'], present: boolean) {
+function useSensorHistory(id: ClimateSensor['id'], present: boolean, period: ClimateHistoryPeriod) {
   return useApiQuery<ClimateHistoryPoint[]>(
-    present ? `climate_history_${id}` : `climate_history_absent_${id}`,
-    () => (present ? api.climate.getHistory(id) : Promise.resolve([])),
+    present ? historyKey(id, period) : `climate_history_absent_${id}`,
+    () => (present ? api.climate.getHistory(id, period) : Promise.resolve([])),
     {autoRefresh: false}
   );
 }
@@ -611,9 +647,10 @@ function useSensorHistory(id: ClimateSensor['id'], present: boolean) {
  */
 const ClimateCharts: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
   const has = (id: ClimateSensor['id']) => sensors.some((sensor) => sensor.id === id);
-  const apartment = useSensorHistory('apartment', has('apartment'));
-  const bedroom = useSensorHistory('bedroom', has('bedroom'));
-  const balcony = useSensorHistory('balcony', has('balcony'));
+  const [period, setPeriod] = useState<ClimateHistoryPeriod>('day');
+  const apartment = useSensorHistory('apartment', has('apartment'), period);
+  const bedroom = useSensorHistory('bedroom', has('bedroom'), period);
+  const balcony = useSensorHistory('balcony', has('balcony'), period);
   const queries = {apartment, bedroom, balcony};
 
   const histories = SENSOR_IDS.filter(has).map((id) => queries[id]);
@@ -648,7 +685,9 @@ const ClimateCharts: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
       <VerdictBlock verdict={climateVerdict(sensors)} />
 
       <div className="surface-card">
-        <h2 className="section-title text-ink">Температура за сутки, °C</h2>
+        <h2 className="section-title text-ink">Температура {periodWords(period)}, °C</h2>
+        {/* Один выбор на весь экран: все графики ниже показывают тот же период. */}
+        <PeriodSwitch value={period} onChange={setPeriod} />
         <div className="mt-4">
           {loading ? (
             <SkeletonBlock className="h-48 w-full" />
@@ -666,14 +705,14 @@ const ClimateCharts: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
           ) : temperatureSeries.length === 0 ? (
             <p className="text-sm text-mute">Замеры только начались. График появится через несколько минут.</p>
           ) : (
-            <TemperatureChart series={temperatureSeries} />
+            <TemperatureChart series={temperatureSeries} period={period} />
           )}
         </div>
       </div>
 
       {humid.length > 0 && (
         <div className="surface-card">
-          <h2 className="section-title text-ink">Влажность, %</h2>
+          <h2 className="section-title text-ink">Влажность {periodWords(period)}, %</h2>
           <div className="mt-4 grid max-w-2xl grid-cols-3 gap-x-5">
             {humid.map((sensor) => {
               const norm = normFor(sensor, 'humidity');
@@ -691,7 +730,7 @@ const ClimateCharts: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
                       min={0}
                       max={100}
                       height={56}
-                      label={`Влажность за сутки, ${sensor.name}: сейчас ${withUnit(sensor.humidity as number, '%')}${
+                      label={`Влажность ${periodWords(period)}, ${sensor.name}: сейчас ${withUnit(sensor.humidity as number, '%')}${
                         norm ? `, комфортно ${norm.lo}–${norm.hi}` : ''
                       }`}
                     />
@@ -712,7 +751,7 @@ const ClimateCharts: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
 
       {rows.length > 0 && (
         <div className="surface-card">
-          <h2 className="section-title text-ink">Воздух и давление за сутки</h2>
+          <h2 className="section-title text-ink">Воздух и давление {periodWords(period)}</h2>
           <div className="mt-2 max-w-2xl divide-y divide-rule">
             {rows.map(({metric, sensor, value}) => {
               const norm = normFor(sensor, metric.key);
@@ -733,7 +772,7 @@ const ClimateCharts: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
                       norm={norm ?? undefined}
                       width={140}
                       height={30}
-                      label={`${metric.label} за сутки, ${sensor.name}: сейчас ${withUnit(value, metric.unit, metric.digits)}${
+                      label={`${metric.label} ${periodWords(period)}, ${sensor.name}: сейчас ${withUnit(value, metric.unit, metric.digits)}${
                         norm && norm.hi !== null ? `, норма до ${norm.hi}` : ''
                       }`}
                     />
@@ -757,9 +796,11 @@ const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
   const [selectedId, setSelectedId] = useState<ClimateSensor['id']>('apartment');
   const [selectedMetric, setSelectedMetric] = useState<MetricKey>('temperature');
 
+  const [period, setPeriod] = useState<ClimateHistoryPeriod>('day');
+
   const historyQuery = useApiQuery(
-    `climate_history_${selectedId}`,
-    () => api.climate.getHistory(selectedId),
+    historyKey(selectedId, period),
+    () => api.climate.getHistory(selectedId, period),
     {autoRefresh: false}
   );
 
@@ -792,6 +833,10 @@ const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
   const axisColor = chart.axis;
 
   const history = historyQuery.data ?? [];
+  // За неделю на оси — дни: отметка стоит на полуночи и подписана днём недели.
+  // Смотрим на сами данные, а не на выбор: пока неделя грузится, на экране ещё сутки.
+  const weekTicks = history.filter((point) => point.time.endsWith(' 00:00')).map((point) => point.time);
+  const weekAxis = weekTicks.length > 0;
   const hasSelectedSeries =
     activeMetricMeta !== null && history.some((p) => p[activeMetricMeta.key] !== null);
   const missing = missingSentence(activeSensor);
@@ -840,12 +885,13 @@ const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
         {missing && <p className="mt-3 text-sm text-mute">{missing}</p>}
       </div>
 
-      {/* Суточный график: заголовок говорит, что показано, остальные показатели — ссылками под ним */}
+      {/* График за период: заголовок говорит, что показано, остальные показатели — ссылками под ним */}
       {activeMetricMeta && (
         <div className="surface-card">
           <h2 className="section-title text-ink">
-            {activeMetricMeta.label} за сутки, {activeMetricMeta.unit}
+            {activeMetricMeta.label} {periodWords(period)}, {activeMetricMeta.unit}
           </h2>
+          <PeriodSwitch value={period} onChange={setPeriod} />
           {otherMetrics.length > 0 && (
             <p className="mt-1 text-sm text-mute">
               Показать:{' '}
@@ -882,12 +928,12 @@ const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
                 </button>
               </div>
             ) : !hasSelectedSeries ? (
-              <p className="text-sm text-mute">За сутки замеров этого показателя нет.</p>
+              <p className="text-sm text-mute">{period === 'week' ? 'За неделю' : 'За сутки'} замеров этого показателя нет.</p>
             ) : (
               <div
                 className="h-full w-full"
                 role="img"
-                aria-label={`${activeMetricMeta.label} за сутки, ${activeSensor.name}. Сейчас ${withUnit(
+                aria-label={`${activeMetricMeta.label} ${periodWords(period)}, ${activeSensor.name}. Сейчас ${withUnit(
                   activeSensor[activeMetricMeta.key] as number,
                   activeMetricMeta.unit,
                   activeMetricMeta.digits
@@ -904,7 +950,9 @@ const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
                       tick={{fill: axisColor, fontSize: 12}}
                       axisLine={false}
                       tickLine={false}
-                      interval={4}
+                      {...(weekAxis
+                        ? {ticks: weekTicks, interval: 0, tickFormatter: (value: string) => value.split(' ')[0]}
+                        : {interval: 4})}
                     />
                     <YAxis
                       tick={{fill: axisColor, fontSize: 12}}

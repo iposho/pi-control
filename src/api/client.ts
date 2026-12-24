@@ -94,7 +94,11 @@ export interface ClimateSensor {
   updatedAt: string;
 }
 
+/** За какое время история климата: сутки по часу или неделя по три часа. */
+export type ClimateHistoryPeriod = 'day' | 'week';
+
 export interface ClimateHistoryPoint {
+  /** Сутки — «09:00», неделя — «пн 09:00». */
   time: string;
   temperature: number | null;
   humidity: number | null;
@@ -142,6 +146,20 @@ export type ContainerStatus =
   | 'restarting'
   | 'created'
   | 'dead';
+
+export interface DockerImage {
+  id: string;
+  /** null — слой без имени. */
+  repository: string | null;
+  tag: string | null;
+  sizeBytes: number | null;
+  createdAt: string | null;
+  /** Есть ли контейнер из этого образа; null — Docker этого не сообщил. */
+  inUse: boolean | null;
+}
+
+/** Сколько последних строк журнала контейнера можно запросить. */
+export type DockerLogLines = 100 | 500 | 2000;
 
 export interface DockerContainer {
   id: string;
@@ -420,6 +438,55 @@ export interface BackupsInfo {
   remote: BackupFile[] | null;
   quota: {totalBytes: number; usedBytes: number; freeBytes: number} | null;
   canRun: boolean;
+  /** Удалять копии, менять настройки и расписание может только суперпользователь. */
+  canManage: boolean;
+}
+
+/** Настройки скрипта копирования; действуют со следующего запуска. */
+export interface BackupSettings {
+  /** Сколько дней хранить копии на сервере и в облаке: 1–30. */
+  keepDays: number;
+  /** Наибольший размер архива в байтах: 1–100 ГБ. */
+  maxArchiveBytes: number;
+  /** Сколько байт должно остаться свободным в облаке: 0–50 ГБ. */
+  minDriveFreeBytes: number;
+  dockerVolumes: boolean;
+  portainerVolume: boolean;
+  supabaseData: boolean;
+  supabaseVolumes: boolean;
+  /** Останавливать n8n на время копирования. */
+  stopN8n: boolean;
+  /** Папки, которые не попадают в копию сверх встроенных исключений. */
+  exclude: string[];
+}
+
+export interface BackupScheduleChange {
+  enabled: boolean;
+  /** Время сервера, «ЧЧ:ММ». */
+  time: string;
+  /** Каждый день или номера дней недели: 0 — воскресенье … 6 — суббота. */
+  days: 'daily' | number[];
+}
+
+export interface BackupSchedule {
+  /** false — расписание устроено сложнее, чем умеет менять приложение; почему — в reason. */
+  editable: boolean;
+  reason: string | null;
+  enabled: boolean | null;
+  time: string | null;
+  days: 'daily' | number[] | null;
+}
+
+export interface DownloadTool {
+  /** Версия yt-dlp; null — программа не найдена или не ответила. */
+  version: string | null;
+  /** Обновлять может только суперпользователь. */
+  canUpdate: boolean;
+}
+
+export interface DownloadToolUpdate extends ActionResult {
+  from: string | null;
+  to: string;
 }
 
 export interface DownloadItem {
@@ -669,10 +736,13 @@ export const api = {
       return request<ClimateSensor[]>('GET', '/climate/sensors');
     },
 
-    /** GET /api/v1/climate/sensors/:id/history */
-    async getHistory(sensorId: ClimateSensor['id']): Promise<ClimateHistoryPoint[]> {
+    /** GET /api/v1/climate/sensors/:id/history?period=day|week */
+    async getHistory(
+      sensorId: ClimateSensor['id'],
+      period: ClimateHistoryPeriod = 'day'
+    ): Promise<ClimateHistoryPoint[]> {
       throwForcedDebugError();
-      return request<ClimateHistoryPoint[]>('GET', `/climate/sensors/${sensorId}/history`);
+      return request<ClimateHistoryPoint[]>('GET', `/climate/sensors/${sensorId}/history?period=${period}`);
     },
   },
 
@@ -757,10 +827,20 @@ export const api = {
       return request<ActionResult>('POST', `/docker/containers/${encodeURIComponent(id)}/restart`, undefined, {timeoutMs: 60_000});
     },
 
-    /** GET /api/v1/docker/containers/:id/logs */
-    async logs(id: string): Promise<string[]> {
+    /** GET /api/v1/docker/containers/:id/logs?lines=100|500|2000 */
+    async logs(id: string, lines: DockerLogLines = 100): Promise<string[]> {
       throwForcedDebugError();
-      return request<string[]>('GET', `/docker/containers/${encodeURIComponent(id)}/logs`);
+      return request<string[]>('GET', `/docker/containers/${encodeURIComponent(id)}/logs?lines=${lines}`, undefined, {timeoutMs: 30_000});
+    },
+
+    /** Журнал файлом (до 10 000 строк и 5 МБ): открывается обычной ссылкой, вход проверяется по cookie. */
+    logFileUrl(id: string): string {
+      return `/api/v1/docker/containers/${encodeURIComponent(id)}/logs/file`;
+    },
+
+    /** GET /api/v1/docker/images */
+    async images(): Promise<DockerImage[]> {
+      return request<DockerImage[]>('GET', '/docker/images');
     },
   },
 
@@ -825,6 +905,24 @@ export const api = {
     async run(): Promise<{jobId: string}> {
       return request<{jobId: string}>('POST', '/backups/run');
     },
+    /** DELETE /api/v1/backups/local/:name или /remote/:name — только суперпользователь */
+    async remove(place: 'local' | 'remote', name: string): Promise<ActionResult> {
+      return request<ActionResult>('DELETE', `/backups/${place}/${encodeURIComponent(name)}`, undefined, {timeoutMs: 60_000});
+    },
+    async getSettings(): Promise<BackupSettings> {
+      return request<BackupSettings>('GET', '/backups/settings');
+    },
+    /** PUT /api/v1/backups/settings — только суперпользователь */
+    async saveSettings(settings: BackupSettings): Promise<BackupSettings> {
+      return request<BackupSettings>('PUT', '/backups/settings', settings);
+    },
+    async getSchedule(): Promise<BackupSchedule> {
+      return request<BackupSchedule>('GET', '/backups/schedule');
+    },
+    /** PUT /api/v1/backups/schedule — только суперпользователь */
+    async saveSchedule(change: BackupScheduleChange): Promise<BackupSchedule> {
+      return request<BackupSchedule>('PUT', '/backups/schedule', change);
+    },
   },
 
   downloads: {
@@ -840,6 +938,14 @@ export const api = {
     /** Адрес готового файла: открывается обычной ссылкой, вход проверяется по cookie. */
     fileUrl(id: string): string {
       return `/api/v1/downloads/${encodeURIComponent(id)}/file`;
+    },
+    /** GET /api/v1/downloads/tool — версия yt-dlp */
+    async tool(): Promise<DownloadTool> {
+      return request<DownloadTool>('GET', '/downloads/tool');
+    },
+    /** POST /api/v1/downloads/update-tool — только суперпользователь; обновление идёт до пяти минут */
+    async updateTool(): Promise<DownloadToolUpdate> {
+      return request<DownloadToolUpdate>('POST', '/downloads/update-tool', undefined, {timeoutMs: 330_000});
     },
   },
 

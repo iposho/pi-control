@@ -19,6 +19,8 @@ export interface Snapshot {
   updates: number | null;
   /** Вечерняя сводка климата: есть только в час сводки, в остальное время её нет. */
   climateDigest?: {day: string; text: string} | null;
+  /** Свободно на Google Drive, байт. Читается раз в час: в остальные проверки и при сбое — null. */
+  driveFreeBytes?: number | null;
 }
 
 /** Что уже известно и о чём уже сообщено — чтобы не повторяться. */
@@ -32,6 +34,8 @@ export interface RuleState {
   updatesNotified: number;
   /** День (ГГГГ-ММ-ДД по часам сервера), за который вечерняя сводка уже отправлена. */
   digestDay: string | null;
+  /** О нехватке места на Google Drive уже сообщено. */
+  lowDrive: boolean;
 }
 
 export const INITIAL_STATE: RuleState = {
@@ -41,6 +45,7 @@ export const INITIAL_STATE: RuleState = {
   suspects: [],
   updatesNotified: 0,
   digestDay: null,
+  lowDrive: false,
 };
 
 // Порог срабатывания выше порога отбоя: у границы уведомления не мигают.
@@ -48,6 +53,10 @@ export const CPU_ALERT = 75;
 export const CPU_CLEAR = 70;
 export const CO2_ALERT = 1000;
 export const CO2_CLEAR = 900;
+const GIB = 1024 ** 3;
+/** Порог тот же, что в скрипте резервного копирования: 2 ГБ свободного. Отбой — чуть выше. */
+export const DRIVE_ALERT_BYTES = 2 * GIB;
+export const DRIVE_CLEAR_BYTES = 2.5 * GIB;
 /** Час вечерней сводки климата по часам сервера: в 23:00, как у бота. */
 export const DIGEST_HOUR = 23;
 
@@ -55,6 +64,13 @@ export const DIGEST_HOUR = 23;
 export function localDay(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Объём в гигабайтах для текста уведомления: «1,4 ГБ». */
+function gigabytes(bytes: number): string {
+  // Вниз, чтобы 1,99 ГБ не превратились в «2,0 ГБ — меньше 2 ГБ».
+  const value = Math.floor((bytes / GIB) * 10) / 10;
+  return `${value.toFixed(1).replace('.', ',')}\u00a0ГБ`;
 }
 
 const STOPPED = new Set(['exited', 'dead']);
@@ -146,6 +162,22 @@ export function evaluate(prev: RuleState, snap: Snapshot): {state: RuleState; ev
       body: snap.climateDigest.text,
       tag: 'climate-digest',
     });
+  }
+
+  const driveFree = snap.driveFreeBytes ?? null;
+  if (driveFree !== null) {
+    if (!prev.lowDrive && driveFree < DRIVE_ALERT_BYTES) {
+      state.lowDrive = true;
+      events.push({
+        // Отдельного выключателя нет: о месте раньше сообщал скрипт копирования, это тот же вид.
+        kind: 'scripts',
+        title: 'На Google Drive мало места',
+        body: `Свободно ${gigabytes(driveFree)} — меньше ${DRIVE_ALERT_BYTES / GIB}\u00a0ГБ. Резервная копия может не выгрузиться.`,
+        tag: 'drive-space',
+      });
+    } else if (prev.lowDrive && driveFree > DRIVE_CLEAR_BYTES) {
+      state.lowDrive = false;
+    }
   }
 
   return {state, events};

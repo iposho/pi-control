@@ -3,8 +3,20 @@ import type {DockerContainer} from '../../../src/api/client.ts';
 import {getUser} from '../../auth.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
-import {DockerError, isContainerId, listContainers, readLogs, runDocker} from './containers.ts';
-import type {DockerRunner} from './containers.ts';
+import {
+  buildLogFile,
+  DockerError,
+  dumpDockerLogs,
+  isContainerId,
+  listContainers,
+  listImages,
+  LOG_FILE_BYTES,
+  LOG_FILE_LINES,
+  parseLogLimit,
+  readLogs,
+  runDocker,
+} from './containers.ts';
+import type {DockerRunner, LogDumper} from './containers.ts';
 
 // Список запрашивается часто и стоит около двух секунд работы Docker,
 // поэтому одновременные и частые запросы получают один и тот же результат.
@@ -27,7 +39,7 @@ export function isLoginCritical(name: string): boolean {
   return ['supabase-kong', 'supabase-auth', 'supabase-db'].includes(name);
 }
 
-export function createDockerModule(run: DockerRunner = runDocker): ServerModule {
+export function createDockerModule(run: DockerRunner = runDocker, dumpLogs: LogDumper = dumpDockerLogs): ServerModule {
   return {
     id: 'docker',
     title: 'Docker',
@@ -62,11 +74,67 @@ export function createDockerModule(run: DockerRunner = runDocker): ServerModule 
         }
       });
 
-      /** GET /api/v1/docker/containers/:id/logs — последние 100 строк */
+      /** GET /api/v1/docker/images — образы: имя, размер, когда создан, занят ли контейнером. Только чтение. */
+      router.get('/images', async (_req, res) => {
+        try {
+          res.json(await listImages(run));
+        } catch (error) {
+          if (!(error instanceof DockerError)) throw error;
+          dockerFailed(res, error);
+        }
+      });
+
+      /**
+       * GET /api/v1/docker/containers/:id/logs/file — журнал текстовым файлом.
+       * Не больше 10 000 последних строк и 5 МБ: если журнал длиннее, остаётся свежий хвост.
+       */
+      let dumping = false;
+      router.get('/containers/:id/logs/file', async (req, res) => {
+        const id = req.params.id;
+        if (!isContainerId(id)) {
+          sendError(res, 400, 'BAD_REQUEST', 'Некорректный идентификатор контейнера');
+          return;
+        }
+        // Файлы собираются по одному: несколько больших журналов сразу Raspberry Pi ни к чему.
+        if (dumping) {
+          sendError(res, 409, 'BAD_REQUEST', 'Другой журнал ещё собирается, повторите через несколько секунд');
+          return;
+        }
+        dumping = true;
+        try {
+          const container = (await getList()).find((item) => item.id === id);
+          if (!container) {
+            sendError(res, 404, 'NOT_FOUND', 'Контейнер не найден');
+            return;
+          }
+          const raw = await dumpLogs(id, LOG_FILE_LINES, LOG_FILE_BYTES);
+          const file = buildLogFile(raw.stdout, raw.stderr, LOG_FILE_BYTES);
+          const safeName = container.name.replace(/[^A-Za-z0-9._-]+/g, '_') || 'container';
+          res.attachment(`${safeName}-${new Date().toISOString().slice(0, 10)}.log.txt`);
+          res.type('text/plain; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          // Начало не поместилось — об этом сказано в первой строке файла.
+          const note =
+            raw.truncated || file.truncated ? '# Журнал длиннее 5 МБ: в файле только его свежий хвост.\n' : '';
+          res.send(note + file.text);
+        } catch (error) {
+          if (!(error instanceof DockerError)) throw error;
+          dockerFailed(res, error);
+        } finally {
+          dumping = false;
+        }
+      });
+
+      /** GET /api/v1/docker/containers/:id/logs?lines=100|500|2000 — последние строки, по умолчанию 100 */
       router.get('/containers/:id/logs', async (req, res) => {
         const id = req.params.id;
         if (!isContainerId(id)) {
           sendError(res, 400, 'BAD_REQUEST', 'Некорректный идентификатор контейнера');
+          return;
+        }
+        const limit = parseLogLimit(req.query.lines);
+        if (limit === null) {
+          sendError(res, 400, 'BAD_REQUEST', 'Число строк — 100, 500 или 2000');
           return;
         }
         try {
@@ -76,7 +144,7 @@ export function createDockerModule(run: DockerRunner = runDocker): ServerModule 
             sendError(res, 404, 'NOT_FOUND', 'Контейнер не найден');
             return;
           }
-          res.json(await readLogs(run, id));
+          res.json(await readLogs(run, id, limit));
         } catch (error) {
           if (!(error instanceof DockerError)) throw error;
           dockerFailed(res, error);

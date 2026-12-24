@@ -9,8 +9,9 @@ import type {Role} from '../../config.ts';
 import {createNotificationsModule, runCheck} from './index.ts';
 import {parsePrefs, parseSubscription} from './push.ts';
 import type {PushPayload, PushSender} from './push.ts';
-import {evaluate, INITIAL_STATE, localDay, parseUpgradable} from './rules.ts';
-import {createDigestReader} from './snapshot.ts';
+import {DRIVE_ALERT_BYTES, DRIVE_CLEAR_BYTES, evaluate, INITIAL_STATE, localDay, parseUpgradable} from './rules.ts';
+import {createDigestReader, createDriveFreeReader, DRIVE_EVERY_MS} from './snapshot.ts';
+import {readDriveFree} from '../backups/index.ts';
 import type {Snapshot} from './rules.ts';
 import {createPushStore, MAX_SUBSCRIPTIONS_PER_USER} from './store.ts';
 
@@ -327,5 +328,123 @@ describe('вечерняя сводка климата', () => {
 
     clock = new Date(2026, 11, 25, 0, 0);
     assert.equal(await readDigest(), null, 'после полуночи сводка не нужна');
+  });
+});
+
+describe('место на Google Drive', () => {
+  const GIB = 1024 ** 3;
+
+  test('одно уведомление ниже 2 ГБ, повтор — только после отбоя выше 2,5 ГБ', () => {
+    let r = evaluate(INITIAL_STATE, {...empty, driveFreeBytes: 10 * GIB});
+    assert.equal(r.events.length, 0);
+
+    r = evaluate(r.state, {...empty, driveFreeBytes: 1.46 * GIB});
+    assert.equal(r.events.length, 1);
+    assert.equal(r.events[0].kind, 'scripts');
+    assert.equal(r.events[0].title, 'На Google Drive мало места');
+    assert.match(r.events[0].body, /^Свободно 1,4\u00a0ГБ — меньше 2\u00a0ГБ\./);
+    assert.equal(r.events[0].tag, 'drive-space');
+    assert.equal(r.state.lowDrive, true);
+
+    r = evaluate(r.state, {...empty, driveFreeBytes: 1 * GIB});
+    assert.equal(r.events.length, 0);
+    r = evaluate(r.state, {...empty, driveFreeBytes: 2.2 * GIB}); // выше порога, но ещё не отбой
+    assert.equal(r.state.lowDrive, true);
+    r = evaluate(r.state, {...empty, driveFreeBytes: 1.9 * GIB});
+    assert.equal(r.events.length, 0);
+
+    r = evaluate(r.state, {...empty, driveFreeBytes: 3 * GIB});
+    assert.equal(r.state.lowDrive, false);
+    assert.equal(r.events.length, 0);
+    r = evaluate(r.state, {...empty, driveFreeBytes: 1.5 * GIB});
+    assert.equal(r.events.length, 1);
+  });
+
+  test('ровно на границах ничего не меняется, объём округляется вниз', () => {
+    assert.equal(evaluate(INITIAL_STATE, {...empty, driveFreeBytes: DRIVE_ALERT_BYTES}).events.length, 0);
+    const low = {...INITIAL_STATE, lowDrive: true};
+    assert.equal(evaluate(low, {...empty, driveFreeBytes: DRIVE_CLEAR_BYTES}).state.lowDrive, true);
+    assert.match(evaluate(INITIAL_STATE, {...empty, driveFreeBytes: 1.99 * GIB}).events[0].body, /^Свободно 1,9\u00a0ГБ/);
+    assert.match(evaluate(INITIAL_STATE, {...empty, driveFreeBytes: 0}).events[0].body, /^Свободно 0,0\u00a0ГБ/);
+  });
+
+  test('место не прочитано — правило пропускается и состояние не трогает', () => {
+    const low = {...INITIAL_STATE, lowDrive: true};
+    for (const snap of [empty, {...empty, driveFreeBytes: null}]) {
+      assert.equal(evaluate(INITIAL_STATE, snap).events.length, 0);
+      assert.equal(evaluate(INITIAL_STATE, snap).state.lowDrive, false);
+      assert.equal(evaluate(low, snap).state.lowDrive, true);
+    }
+    // Состояние из файла старой версии: поля ещё нет.
+    const {lowDrive: _dropped, ...old} = INITIAL_STATE;
+    const r = evaluate(old as typeof INITIAL_STATE, {...empty, driveFreeBytes: GIB});
+    assert.equal(r.events.length, 1);
+  });
+
+  test('rclone спрашивают не чаще раза в час; в остальные проверки — null', async () => {
+    let clock = 1_000_000;
+    let calls = 0;
+    const read = createDriveFreeReader(
+      async () => {
+        calls++;
+        return 5 * GIB;
+      },
+      () => clock
+    );
+    assert.equal(await read(), 5 * GIB);
+    for (let minute = 1; minute < 60; minute++) {
+      clock += 60_000;
+      assert.equal(await read(), null);
+    }
+    assert.equal(calls, 1);
+    clock += 60_000;
+    assert.equal(await read(), 5 * GIB);
+    assert.equal(calls, 2);
+    assert.equal(DRIVE_EVERY_MS, 60 * 60_000);
+  });
+
+  test('сбой чтения — null, и следующая попытка тоже через час', async () => {
+    let clock = 0;
+    let calls = 0;
+    const read = createDriveFreeReader(
+      async () => {
+        calls++;
+        return null;
+      },
+      () => clock
+    );
+    assert.equal(await read(), null);
+    clock += 30 * 60_000;
+    assert.equal(await read(), null);
+    assert.equal(calls, 1);
+  });
+
+  test('ответ rclone: свободное место в байтах; сбой и мусор — null', async () => {
+    const commands: string[][] = [];
+    const free = await readDriveFree('drive:', async (command, args) => {
+      commands.push([command, ...args]);
+      return JSON.stringify({total: 100, used: 60, free: 40});
+    });
+    assert.equal(free, 40);
+    assert.deepEqual(commands, [['rclone', 'about', 'drive:', '--json']]);
+    assert.equal(await readDriveFree('drive:', async () => null), null);
+    assert.equal(await readDriveFree('drive:', async () => 'не json'), null);
+    assert.equal(await readDriveFree('drive:', async () => JSON.stringify({total: 100})), null);
+  });
+
+  test('уведомление уходит как отчёт скрипта: тем, у кого этот вид включён', async () => {
+    const store = createPushStore(null);
+    store.upsert({...sub('on'), userId: 'a', prefs: allOn, createdAt: ''});
+    store.upsert({...sub('off'), userId: 'b', prefs: {...allOn, scripts: false}, createdAt: ''});
+    const sent: string[] = [];
+    const send: PushSender = async (subscription, payload) => {
+      sent.push(`${subscription.endpoint.split('/').at(-1)}:${payload.title}`);
+      return 'ok';
+    };
+    const readSnapshot = async () => ({...empty, driveFreeBytes: GIB});
+    assert.equal(await runCheck({store, send, readSnapshot}), 1);
+    assert.deepEqual(sent, ['on:На Google Drive мало места']);
+    assert.equal(await runCheck({store, send, readSnapshot}), 0);
+    assert.equal(sent.length, 1);
   });
 });

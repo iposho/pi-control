@@ -6,7 +6,7 @@ import type {JobInfo} from '../src/api/client.ts';
 import {sendError} from './errors.ts';
 import type {ServerModule} from './modules/types.ts';
 
-export type JobKind = 'reboot' | 'update' | 'clean' | 'benchmark' | 'backup' | 'backupIndex' | 'restore';
+export type JobKind = 'reboot' | 'update' | 'clean' | 'benchmark' | 'backup' | 'backupIndex' | 'restore' | 'containerUpdate';
 
 interface StoredJob extends JobInfo {
   kind: JobKind;
@@ -143,6 +143,7 @@ const JOB_TITLES: Record<JobKind, string> = {
   backup: 'резервная копия',
   backupIndex: 'чтение оглавления копии',
   restore: 'извлечение из копии',
+  containerUpdate: 'обновление контейнера',
 };
 
 /**

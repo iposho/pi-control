@@ -1051,6 +1051,46 @@ const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
   );
 };
 
+/** «Скачать показания»: датчик и период; файл отдаёт сервер, приложение только даёт ссылку. */
+const ExportBlock: React.FC<{sensors: {id: string; name: string}[]}> = ({sensors}) => {
+  const [sensor, setSensor] = useState(sensors[0]?.id ?? '');
+  const [period, setPeriod] = useState('week');
+  const field = 'mt-1 block min-h-[44px] rounded-ui border border-rule bg-paper px-2 text-sm text-ink';
+  return (
+    <section className="mt-6">
+      <h2 className="section-title text-ink">Скачать показания</h2>
+      <p className="mt-1 max-w-xl text-sm text-mute">
+        Таблица CSV: открывается в Excel и Google Таблицах. Сутки — по часу, неделя и четыре недели — по три часа.
+      </p>
+      <div className="mt-2 flex flex-wrap items-end gap-3">
+        <label className="text-sm text-mute">
+          Датчик
+          <select value={sensor} onChange={(event) => setSensor(event.target.value)} className={field}>
+            {sensors.map((item) => (
+              <option key={item.id} value={item.id}>{item.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm text-mute">
+          Период
+          <select value={period} onChange={(event) => setPeriod(event.target.value)} className={field}>
+            <option value="day">Сутки</option>
+            <option value="week">Неделя</option>
+            <option value="month">Четыре недели</option>
+          </select>
+        </label>
+        <a
+          href={`/api/v1/climate/sensors/${encodeURIComponent(sensor)}/export?period=${period}`}
+          download
+          className="btn inline-flex min-h-[44px] items-center rounded-ui bg-wash px-4 text-sm font-medium text-ink"
+        >
+          Скачать CSV
+        </a>
+      </div>
+    </section>
+  );
+};
+
 const ClimateScreen: React.FC = () => {
   const {settings, navigateTo} = useApp();
   const sensorsQuery = useApiQuery('climate_sensors', api.climate.getSensors);
@@ -1082,6 +1122,7 @@ const ClimateScreen: React.FC = () => {
         <button type="button" onClick={() => navigateTo('trends')} className="link min-h-[44px]">Тенденции за неделю</button>
         <button type="button" onClick={() => navigateTo('boards')} className="link min-h-[44px]">Состояние датчиков</button>
       </nav>
+      <ExportBlock sensors={sensorsQuery.data} />
     </>
   );
 };

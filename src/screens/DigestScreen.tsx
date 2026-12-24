@@ -132,6 +132,9 @@ const DigestDay: React.FC<{day: string; today: string}> = ({day, today}) => {
           <button type="button" onClick={() => navigateTo('trends')} className="link min-h-[44px]">
             Тенденции
           </button>
+          <button type="button" onClick={() => navigateTo('weekly')} className="link min-h-[44px]">
+            Итоги недели
+          </button>
           <button type="button" onClick={() => navigateTo('climate')} className="link min-h-[44px]">
             Климат сейчас
           </button>

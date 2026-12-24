@@ -79,6 +79,8 @@ export function createSnapshotReader(
   options: {
     /** Свободно на Google Drive, байт. Не задано — место не проверяется (тесты, копии не настроены). */
     readDriveFree?: () => Promise<number | null>;
+    /** Недельный отчёт: возвращает его, когда пришло время и он собран. */
+    readWeekly?: () => Promise<Snapshot['weeklyReport']>;
   } = {}
 ): () => Promise<Snapshot> {
   let updatesCheckedAt = 0;
@@ -87,7 +89,7 @@ export function createSnapshotReader(
   return async () => {
     const checkUpdates = Date.now() - updatesCheckedAt >= UPDATES_EVERY_MS;
     if (checkUpdates) updatesCheckedAt = Date.now();
-    const [cpuTemp, sensors, containers, updates, climateDigest, driveFreeBytes] = await Promise.all([
+    const [cpuTemp, sensors, containers, updates, climateDigest, driveFreeBytes, weeklyReport] = await Promise.all([
       quiet(readCpuTemp),
       quiet(() => readSensors(readRows)),
       quiet(async () =>
@@ -96,6 +98,7 @@ export function createSnapshotReader(
       checkUpdates ? countUpgradable() : Promise.resolve(null),
       quiet(readDigest),
       readDriveFree ? quiet(readDriveFree) : Promise.resolve(null),
+      options.readWeekly ? quiet(options.readWeekly) : Promise.resolve(null),
     ]);
     return {
       cpuTemp,
@@ -104,6 +107,7 @@ export function createSnapshotReader(
       updates,
       climateDigest,
       driveFreeBytes,
+      weeklyReport,
     };
   };
 }

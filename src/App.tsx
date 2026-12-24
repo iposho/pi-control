@@ -2,6 +2,7 @@ import React from 'react';
 import {Logo} from './components/Logo';
 import {HelpScreen} from './screens/HelpScreen';
 import {DigestScreen} from './screens/DigestScreen';
+import {WeeklyScreen} from './screens/WeeklyScreen';
 import {TrendsScreen} from './screens/TrendsScreen';
 import {SearchScreen} from './screens/SearchScreen';
 import {NotificationBell} from './components/NotificationBell';
@@ -43,6 +44,8 @@ const AppShell: React.FC = () => {
           ? 'Итоги дня'
         : currentRoute === 'trends'
           ? 'Тенденции'
+        : currentRoute === 'weekly'
+          ? 'Итоги недели'
         : currentRoute === 'search'
           ? 'Поиск'
         : currentRoute === 'settings'
@@ -63,6 +66,7 @@ const AppShell: React.FC = () => {
     currentRoute === 'help' ||
     currentRoute === 'digest' ||
     currentRoute === 'trends' ||
+    currentRoute === 'weekly' ||
     currentRoute === 'search' ||
     currentRoute === 'settings' ||
     overflowIds.has(currentRoute);
@@ -73,6 +77,7 @@ const AppShell: React.FC = () => {
     if (currentRoute === 'help') return <HelpScreen />;
     if (currentRoute === 'digest') return <DigestScreen />;
     if (currentRoute === 'trends') return <TrendsScreen />;
+    if (currentRoute === 'weekly') return <WeeklyScreen />;
     if (currentRoute === 'search') return <SearchScreen />;
     if (currentRoute === 'settings') return <SettingsScreen />;
     if (currentRoute === 'more') {

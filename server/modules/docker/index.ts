@@ -1,6 +1,10 @@
 import {Router} from 'express';
 import type {DockerContainer} from '../../../src/api/client.ts';
-import {getUser} from '../../auth.ts';
+import path from 'node:path';
+import type {ContainerUpdates} from '../../../src/api/client.ts';
+import {getUser, requireSuperuser} from '../../auth.ts';
+import type {JobStore} from '../../jobs.ts';
+import {checkUpdates, createUpdatesCache, keepKnown, readFacts, updateTask} from './updates.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
 import {
@@ -39,7 +43,20 @@ export function isLoginCritical(name: string): boolean {
   return ['supabase-kong', 'supabase-auth', 'supabase-db'].includes(name);
 }
 
-export function createDockerModule(run: DockerRunner = runDocker, dumpLogs: LogDumper = dumpDockerLogs): ServerModule {
+export interface DockerModuleOptions {
+  /** Долгие задачи; без них обновление контейнеров недоступно. */
+  jobs?: JobStore;
+  dataDir?: string | null;
+}
+
+/** Реестры спрашиваются сами раз в сутки: чаще незачем, а у них есть лимиты на запросы. */
+const AUTO_CHECK_MS = 24 * 3600_000;
+
+export function createDockerModule(
+  run: DockerRunner = runDocker,
+  dumpLogs: LogDumper = dumpDockerLogs,
+  options: DockerModuleOptions = {}
+): ServerModule {
   return {
     id: 'docker',
     title: 'Docker',
@@ -58,6 +75,73 @@ export function createDockerModule(run: DockerRunner = runDocker, dumpLogs: LogD
         }
         return cached.value;
       };
+
+      const updates = createUpdatesCache(options.dataDir ? path.join(options.dataDir, 'container-updates.json') : null);
+      let checking: Promise<unknown> | null = null;
+      const startCheck = () => {
+        checking ??= checkUpdates(run)
+          .then((next) => updates.set(keepKnown(next, updates.get())), (error) => console.error('[docker] проверка обновлений:', error instanceof Error ? error.message : error))
+          .finally(() => (checking = null));
+      };
+      const updatesState = (): ContainerUpdates => ({...(updates.get() ?? {checkedAt: null, items: []}), checking: checking !== null});
+      // Сама проверка — только на настоящем сервере: в тестах данных на диске нет.
+      if (options.dataDir) {
+        const timer = setInterval(() => {
+          const last = updates.get()?.checkedAt;
+          if (!last || Date.now() - Date.parse(last) > AUTO_CHECK_MS) startCheck();
+        }, 30 * 60_000);
+        timer.unref();
+      }
+
+      /** GET /api/v1/docker/updates — у каких контейнеров вышла новая версия образа */
+      router.get('/updates', (_req, res) => {
+        res.json(updatesState());
+      });
+
+      /** POST /api/v1/docker/updates/check — спросить реестры сейчас */
+      router.post('/updates/check', (_req, res) => {
+        startCheck();
+        res.status(202).json(updatesState());
+      });
+
+      /** POST /api/v1/docker/updates/:container — обновить контейнер; не поднялся — вернуть прежний образ */
+      router.post('/updates/:container', requireSuperuser, async (req, res) => {
+        const name = String(req.params.container);
+        const known = updates.get()?.items.find((item) => item.container === name);
+        if (!options.jobs || !known) {
+          sendError(res, 404, 'NOT_FOUND', 'Такого контейнера в последней проверке нет. Проверьте обновления ещё раз.');
+          return;
+        }
+        if (!known.canUpdate) {
+          sendError(res, 400, 'BAD_REQUEST', known.note);
+          return;
+        }
+        try {
+          // Сведения берём свежие: с проверки контейнер могли пересоздать руками.
+          const facts = (await readFacts(run)).find((item) => item.name === name);
+          if (!facts?.compose) {
+            sendError(res, 404, 'NOT_FOUND', 'Контейнер не найден или запущен не через compose');
+            return;
+          }
+          const task = updateTask(run, facts);
+          const job = options.jobs.start('containerUpdate', `${name}: готовлюсь к обновлению...`, async (progress) => {
+            try {
+              return await task(progress);
+            } finally {
+              cached = null;
+              startCheck();
+            }
+          });
+          if (!job) {
+            sendError(res, 409, 'BAD_REQUEST', 'Уже выполняется другая задача. Дождитесь её завершения.');
+            return;
+          }
+          res.status(202).json({jobId: job.id});
+        } catch (error) {
+          if (!(error instanceof DockerError)) throw error;
+          dockerFailed(res, error);
+        }
+      });
 
       const dockerFailed = (res: Parameters<typeof sendError>[0], error: unknown) => {
         console.error('[docker]', error instanceof Error ? error.message : error);

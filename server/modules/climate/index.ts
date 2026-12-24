@@ -6,6 +6,7 @@ import {ClimateSourceError, isHistoryPeriod, isSensorId, readHistory, readSensor
 import type {RowReader} from './sensors.ts';
 import {isDay, localDayOf, readDigestReport} from './digest.ts';
 import {readTrends} from './trends.ts';
+import {exportFileName, isExportPeriod, readExport, toCsv} from './export.ts';
 
 const SENSORS_TTL_MS = 15_000;
 const HISTORY_TTL_MS = 5 * 60_000;
@@ -88,6 +89,31 @@ export function createClimateModule(read: RowReader): ServerModule {
         }
         try {
           res.json(await historyCaches[period](id, () => readHistory(read, id, new Date(), period)));
+        } catch (error) {
+          if (!(error instanceof ClimateSourceError)) throw error;
+          sourceFailed(res, error);
+        }
+      });
+
+      /** GET /api/v1/climate/sensors/:id/export?period=day|week|month — показания файлом CSV */
+      router.get('/sensors/:id/export', async (req, res) => {
+        const id = req.params.id;
+        const period = req.query.period ?? 'week';
+        if (!isSensorId(id)) {
+          sendError(res, 404, 'NOT_FOUND', 'Датчик не найден');
+          return;
+        }
+        if (!isExportPeriod(period)) {
+          sendError(res, 400, 'BAD_REQUEST', 'Период выгрузки — day, week или month');
+          return;
+        }
+        try {
+          const now = new Date();
+          const csv = toCsv(await readExport(read, id, now, period));
+          res.setHeader('content-type', 'text/csv; charset=utf-8');
+          res.setHeader('content-disposition', `attachment; filename="${exportFileName(id, period, now)}"`);
+          res.setHeader('cache-control', 'no-store');
+          res.send(csv);
         } catch (error) {
           if (!(error instanceof ClimateSourceError)) throw error;
           sourceFailed(res, error);

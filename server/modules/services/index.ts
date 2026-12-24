@@ -77,6 +77,26 @@ export function createKumaReader(dbPath: string, now: () => Date = () => new Dat
   };
 }
 
+/** Проверки каждого сервиса за неделю: сколько удачных и неудачных и как часто он проверяется. */
+export function createKumaWeekReader(dbPath: string, now: () => Date = () => new Date()) {
+  return async (): Promise<{name: string; up: number; down: number; intervalSeconds: number}[]> => {
+    const {DatabaseSync} = await import('node:sqlite');
+    const db = new DatabaseSync(dbPath, {readOnly: true});
+    try {
+      const since = new Date(now().getTime() - 7 * 24 * 60 * 60_000).toISOString().replace('T', ' ').replace('Z', '');
+      return db
+        .prepare(
+          `select m.name as name, m.interval as intervalSeconds, sum(h.status = 1) as up, sum(h.status = 0) as down
+           from heartbeat h join monitor m on m.id = h.monitor_id
+           where h.time >= ? and m.type != 'group' and m.active = 1 group by m.id`
+        )
+        .all(since) as {name: string; up: number; down: number; intervalSeconds: number}[];
+    } finally {
+      db.close();
+    }
+  };
+}
+
 // Kuma проверяет сервисы раз в минуту: чаще читать базу незачем.
 const STATE_TTL_MS = 15_000;
 

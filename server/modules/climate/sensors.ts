@@ -253,6 +253,12 @@ function bucketsFor(period: HistoryPeriod, now: Date): Buckets {
   return {since: current.getTime() - (WEEK_BUCKETS - 1) * sizeMs, sizeMs, count: WEEK_BUCKETS, label: weekLabel};
 }
 
+/** Начала отрезков истории, от раннего к позднему: у точек истории есть только подписи, а выгрузке нужно время. */
+export function bucketStarts(period: HistoryPeriod, now: Date): Date[] {
+  const buckets = bucketsFor(period, now);
+  return Array.from({length: buckets.count}, (_, index) => new Date(buckets.since + index * buckets.sizeMs));
+}
+
 /** Усредняет показания по отрезкам; отрезок без показаний остаётся пустым. */
 function bucketReadings(readings: Reading[], buckets: Buckets): ClimateHistoryPoint[] {
   const groups: Reading[][] = Array.from({length: buckets.count}, () => []);

@@ -17,16 +17,20 @@ import {createExternalModule} from './external/index.ts';
 import {createExternalStore} from './external/settings.ts';
 import {createDownloadsModule} from './downloads/index.ts';
 import {createEnergyModule} from './energy/index.ts';
-import {dockerModule} from './docker/index.ts';
+import {createDockerModule} from './docker/index.ts';
 import {createAssistantModule} from './assistant/index.ts';
 import {createRealMediaModule} from './media/index.ts';
-import {createJournalModule, createJournalStore} from './journal/index.ts';
+import {createWeekly, createWeeklyModule, readRootDisk} from './weekly/index.ts';
+import {readTrends} from './climate/trends.ts';
+import {readWeekDrops} from './boards/index.ts';
+import type {EnergySummary} from '../../src/api/client.ts';
+import {createJournalModule, createJournalStore, createNoteStore} from './journal/index.ts';
 import {createNotificationsModule} from './notifications/index.ts';
 import {createWebPushSender, generateVapidKeys} from './notifications/push.ts';
 import {createSnapshotReader} from './notifications/snapshot.ts';
 import {createPushStore} from './notifications/store.ts';
 import {createTelegramSender} from './notifications/telegram.ts';
-import {createKumaReader, createServicesModule} from './services/index.ts';
+import {createKumaReader, createKumaWeekReader, createServicesModule} from './services/index.ts';
 import {createSystemModule} from './system/index.ts';
 import type {ServerModule} from './types.ts';
 
@@ -47,6 +51,18 @@ export function createServerModules(
     anonKey: config.supabaseAnonKey,
   });
 
+  let energySummary: (() => EnergySummary) | null = null;
+  const weekly = createWeekly({
+    dataDir: config.dataDir,
+    sources: {
+      trends: () => readTrends(readRows),
+      energy: () => energySummary?.() ?? null,
+      services: config.uptimeKumaDb ? createKumaWeekReader(config.uptimeKumaDb) : null,
+      boards: readWeekDrops,
+      disk: readRootDisk,
+    },
+  });
+
   // Push включается, только когда известен адрес сайта и есть где хранить ключи.
   const pushStore = createPushStore(config.dataDir ? path.join(config.dataDir, 'push.json') : null);
   const vapid = config.dataDir && config.publicUrl ? pushStore.vapid(generateVapidKeys) : null;
@@ -57,7 +73,7 @@ export function createServerModules(
       historyFile: config.dataDir ? path.join(config.dataDir, 'system-history.json') : null,
       dataDir: config.dataDir,
     }),
-    dockerModule,
+    createDockerModule(undefined, undefined, {jobs, dataDir: config.dataDir}),
     createServicesModule(config.uptimeKumaDb ? createKumaReader(config.uptimeKumaDb) : null),
     createClimateModule(readRows),
     createBoardsModule(),
@@ -79,6 +95,7 @@ export function createServerModules(
     createEnergyModule({
       ...config.energy,
       filePath: config.dataDir ? path.join(config.dataDir, 'energy.json') : null,
+      expose: (summary) => (energySummary = summary),
       settingsFile: config.dataDir ? path.join(config.dataDir, 'energy-settings.json') : null,
     }),
     ...(config.birdfeeder ? [createBirdfeederModule(config.birdfeeder)] : []),
@@ -115,8 +132,10 @@ export function createServerModules(
       : []),
     // Копию по расписанию запускает cron: приложение о ней не знает, поэтому ищем сам процесс.
     createJobsModule(jobs, config.backups ? () => findScheduledBackup(config.backups!.command) : undefined),
+    createWeeklyModule(weekly),
     createJournalModule({
       store: createJournalStore(config.dataDir ? path.join(config.dataDir, 'journal.json') : null),
+      notes: createNoteStore(config.dataDir ? path.join(config.dataDir, 'journal-notes.json') : null),
     }),
     createNotificationsModule({
       store: pushStore,
@@ -128,6 +147,15 @@ export function createServerModules(
               throw new Error('уведомления не настроены');
             },
       readSnapshot: createSnapshotReader(readRows, {
+        // Без папки данных (тесты) отчёт не собирается и не рассылается.
+        ...(config.dataDir
+          ? {
+              readWeekly: async () => {
+                const report = await weekly.tick();
+                return report ? {day: report.day, text: report.headline} : null;
+              },
+            }
+          : {}),
         // Место на Google Drive спрашивает rclone: без папки данных (тесты) и без настроенных копий его не зовём.
         ...(config.dataDir && config.backups?.quotaRemote
           ? {readDriveFree: () => readDriveFree(config.backups?.quotaRemote ?? '')}

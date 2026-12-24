@@ -75,6 +75,7 @@ const PREF_KEYS: (keyof NotificationSettings)[] = [
   'serverLifecycle',
   'climateDigest',
   'scripts',
+  'weeklyReport',
 ];
 
 // Появились позже остальных: старая версия приложения их не присылает, и за неё решает значение отсюда.
@@ -83,6 +84,7 @@ const LATE_DEFAULTS: Partial<Record<keyof NotificationSettings, boolean>> = {
   serverLifecycle: true,
   climateDigest: false,
   scripts: true,
+  weeklyReport: true,
 };
 
 /** Хочет ли подписка получать события этого вида. */

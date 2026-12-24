@@ -1,7 +1,7 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import express, {Router} from 'express';
-import type {JournalEntry} from '../../../src/api/client.ts';
+import type {JournalEntry, JournalNote} from '../../../src/api/client.ts';
 import {getUser, requireSuperuser} from '../../auth.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
@@ -13,6 +13,56 @@ const ID = /^[A-Za-z0-9_-]{6,60}$/;
 const STATUSES = new Set(['running', 'success', 'error']);
 const text = (value: unknown, max: number): string | null =>
   typeof value === 'string' && value.trim().length > 0 && value.length <= max ? value.trim() : null;
+
+/** Сколько заметок хранить; старые уходят первыми. */
+export const NOTES_SIZE = 500;
+/** Заметка привязана к записи журнала (j:) или к уведомлению (n:). */
+const NOTE_KEY = /^[jn]:[A-Za-z0-9_-]{1,60}$/;
+
+export interface NoteStore {
+  all(): Record<string, JournalNote>;
+  /** Пустой текст убирает заметку. */
+  set(key: string, note: JournalNote | null): void;
+  /** Убирает заметки к записям журнала: журнал очищен, привязывать их не к чему. */
+  dropJournalNotes(): void;
+}
+
+export function createNoteStore(filePath: string | null): NoteStore {
+  let notes: Record<string, JournalNote> = {};
+  if (filePath) {
+    try {
+      const stored = JSON.parse(readFileSync(filePath, 'utf8')) as Record<string, JournalNote>;
+      if (stored && typeof stored === 'object' && !Array.isArray(stored)) notes = stored;
+    } catch {
+      // Заметок ещё нет.
+    }
+  }
+  const save = () => {
+    if (!filePath) return;
+    try {
+      mkdirSync(path.dirname(filePath), {recursive: true});
+      writeFileSync(filePath, JSON.stringify(notes));
+    } catch (error) {
+      console.error('[journal] не удалось сохранить заметки:', error instanceof Error ? error.message : error);
+    }
+  };
+  return {
+    all: () => ({...notes}),
+    set(key, note) {
+      delete notes[key];
+      if (note) {
+        notes[key] = note;
+        const keys = Object.keys(notes);
+        for (const old of keys.slice(0, Math.max(0, keys.length - NOTES_SIZE))) delete notes[old];
+      }
+      save();
+    },
+    dropJournalNotes() {
+      for (const key of Object.keys(notes)) if (key.startsWith('j:')) delete notes[key];
+      save();
+    },
+  };
+}
 
 export interface JournalStore {
   list(): JournalEntry[];
@@ -63,8 +113,9 @@ export function createJournalStore(filePath: string | null): JournalStore {
 }
 
 /** Общий журнал действий: что и кто делал с сервером, с любого устройства. */
-export function createJournalModule(options: {store: JournalStore; now?: () => Date}): ServerModule {
+export function createJournalModule(options: {store: JournalStore; notes?: NoteStore; now?: () => Date}): ServerModule {
   const now = options.now ?? (() => new Date());
+  const notes = options.notes ?? createNoteStore(null);
   return {
     id: 'journal',
     title: 'Журнал',
@@ -105,9 +156,27 @@ export function createJournalModule(options: {store: JournalStore; now?: () => D
         res.json({ok: true});
       });
 
+      /** GET /api/v1/journal/notes — заметки к записям журнала и уведомлениям */
+      router.get('/notes', (_req, res) => {
+        res.json(notes.all());
+      });
+
+      /** PUT /api/v1/journal/notes {key, text} — оставить заметку; пустой текст её убирает */
+      router.put('/notes', (req, res) => {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        if (typeof body.key !== 'string' || !NOTE_KEY.test(body.key) || typeof body.text !== 'string' || body.text.length > 300) {
+          sendError(res, 400, 'BAD_REQUEST', 'Некорректная заметка');
+          return;
+        }
+        const noteText = body.text.trim();
+        notes.set(body.key, noteText ? {text: noteText, user: getUser(res).email, at: now().toISOString()} : null);
+        res.json({ok: true});
+      });
+
       /** DELETE /api/v1/journal — очистить журнал */
       router.delete('/', requireSuperuser, (_req, res) => {
         options.store.clear();
+        notes.dropJournalNotes();
         res.json({ok: true, message: 'Журнал очищен'});
       });
 

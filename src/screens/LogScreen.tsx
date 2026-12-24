@@ -13,6 +13,64 @@ import {CHANGELOG_ROUTE, markReleasesSeen, unseenReleases, type Release} from '.
 
 type Tab = 'actions' | 'notifications';
 
+/** Запись журнала, которая сама — заметка человека, а не команда серверу. */
+const NOTE_MODULE = 'Заметка';
+
+type Notes = ReturnType<typeof useNotes>;
+
+/** Заметки к записям и уведомлениям: общие для всех, кто входит в приложение. */
+function useNotes() {
+  const {showToast} = useApp();
+  const query = useApiQuery('journal_notes', api.journal.notes);
+  const save = async (key: string, text: string) => {
+    try {
+      await api.journal.setNote(key, text);
+      await query.refetch();
+    } catch (err) {
+      showToast({title: 'Заметка не сохранена', description: err instanceof Error ? err.message : undefined, variant: 'error'});
+    }
+  };
+  return {all: query.data ?? {}, save};
+}
+
+/** Заметка под записью: текст и правка на месте. */
+const NoteLine: React.FC<{noteKey: string; notes: Notes}> = ({noteKey, notes}) => {
+  const note = notes.all[noteKey];
+  const [draft, setDraft] = useState<string | null>(null);
+  if (draft !== null) {
+    return (
+      <form
+        className="mt-1.5 flex flex-wrap items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void notes.save(noteKey, draft).then(() => setDraft(null));
+        }}
+      >
+        <input
+          autoFocus
+          value={draft}
+          maxLength={300}
+          onChange={(event) => setDraft(event.target.value)}
+          aria-label="Текст заметки"
+          placeholder="Например: менял датчик"
+          className="min-h-[40px] min-w-0 flex-1 rounded-ui border border-rule bg-paper px-2 text-sm text-ink outline-none focus:border-ink"
+        />
+        <button type="submit" className="link-action min-h-[40px] text-sm">Сохранить</button>
+        <button type="button" onClick={() => setDraft(null)} className="link-action min-h-[40px] text-sm text-mute">Отмена</button>
+      </form>
+    );
+  }
+  return note ? (
+    <p className="mt-1.5 border-l-2 border-ink pl-2 text-sm text-ink">
+      {note.text}{' '}
+      <span className="text-xs text-mute">— {note.user.split('@')[0]}</span>{' '}
+      <button type="button" onClick={() => setDraft(note.text)} className="link-action min-h-[32px] text-xs">изменить</button>
+    </p>
+  ) : (
+    <button type="button" onClick={() => setDraft('')} className="link-action mt-0.5 min-h-[32px] text-xs">добавить заметку</button>
+  );
+};
+
 const TABS: [Tab, string][] = [
   ['actions', 'Действия'],
   ['notifications', 'Уведомления'],
@@ -30,12 +88,28 @@ const Actions: React.FC = () => {
   const user = state.status === 'signedIn' ? state.user : null;
   const journal = useApiQuery('journal', api.journal.list);
   const [confirmClear, setConfirmClear] = useState(false);
+  const notes = useNotes();
+  const [newNote, setNewNote] = useState('');
 
   if (journal.loading && actionLog.length === 0) return <ScreenSkeleton />;
 
+  const addNote = async () => {
+    const noteText = newNote.trim();
+    if (!noteText) return;
+    try {
+      await api.journal.put({id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, action: noteText, module: NOTE_MODULE, status: 'success', result: ''});
+      setNewNote('');
+      await journal.refetch();
+    } catch (error) {
+      showToast({title: 'Заметка не сохранена', description: handleApiError(error), variant: 'error'});
+    }
+  };
+
   // Общий журнал с сервера; записи, которые не дошли до него, добавляются с устройства.
   const entries = mergeJournal(journal.data ?? [], actionLog);
-  const failed = entries.filter((entry) => entry.status === 'error').length;
+  // Заметки — не действия: в счёт «получилось / не получилось» они не идут.
+  const actions = entries.filter((entry) => entry.module !== NOTE_MODULE);
+  const failed = actions.filter((entry) => entry.status === 'error').length;
   const actionsWord = (count: number) => plural(count, 'действие', 'действия', 'действий');
 
   const handleClear = async () => {
@@ -58,6 +132,28 @@ const Actions: React.FC = () => {
         </p>
       )}
 
+      <form
+        className="flex max-w-xl flex-wrap items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void addNote();
+        }}
+      >
+        <label className="min-w-0 flex-1 text-sm text-mute">
+          Заметка в журнал
+          <input
+            value={newNote}
+            maxLength={200}
+            onChange={(event) => setNewNote(event.target.value)}
+            placeholder="Например: менял датчик в спальне"
+            className="mt-1 block min-h-[44px] w-full rounded-ui border border-rule bg-paper px-3 text-base text-ink outline-none focus:border-ink"
+          />
+        </label>
+        <button type="submit" disabled={!newNote.trim()} className="btn min-h-[44px] rounded-ui bg-wash px-4 text-sm font-medium text-ink disabled:opacity-50">
+          Записать
+        </button>
+      </form>
+
       {entries.length === 0 ? (
         <p className="max-w-xl text-base text-mute">
           Пока ничего не делали. Здесь появятся команды серверу, контейнерам, камере и звуку — с любого
@@ -69,13 +165,15 @@ const Actions: React.FC = () => {
         <p className="text-base text-ink">
           {failed === 0 ? (
             <span className="text-mute">
-              {entries.length === 1
-                ? 'В журнале одно действие, оно получилось.'
-                : `В журнале ${num(entries.length)} ${actionsWord(entries.length)}, все получились.`}
+              {actions.length === 0
+                ? 'В журнале только заметки.'
+                : actions.length === 1
+                  ? 'В журнале одно действие, оно получилось.'
+                  : `В журнале ${num(actions.length)} ${actionsWord(actions.length)}, все получились.`}
             </span>
           ) : (
             <>
-              В журнале {num(entries.length)} {actionsWord(entries.length)},{' '}
+              В журнале {num(actions.length)} {actionsWord(actions.length)},{' '}
               <b className="text-danger">
                 не {plural(failed, 'получилось', 'получились', 'получились')} {num(failed)}
               </b>
@@ -102,6 +200,7 @@ const Actions: React.FC = () => {
                 <p className="mt-0.5 text-xs text-mute">
                   {entry.module} · {who(entry, user?.email ?? null)}
                 </p>
+                {entry.user && entry.module !== NOTE_MODULE && <NoteLine noteKey={`j:${entry.id}`} notes={notes} />}
               </li>
             );
           })}
@@ -139,6 +238,7 @@ const KIND_ROUTES: Record<string, [route: string, label: string]> = {
   scripts: ['system', 'Система'],
   highCo2: ['climate', 'Климат'],
   climateDigest: ['digest', 'Итоги дня'],
+  weeklyReport: ['weekly', 'Итоги недели'],
   containerStopped: ['docker', 'Docker'],
 };
 
@@ -148,6 +248,7 @@ const Notifications: React.FC = () => {
   const [release, setRelease] = useState<Release | null>(() => unseenReleases()[0] ?? null);
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const notes = useNotes();
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -263,6 +364,7 @@ const Notifications: React.FC = () => {
               </div>
               <p className={`mt-0.5 text-sm ${item.read ? 'text-mute' : 'text-ink'}`}>{item.body}</p>
               {item.sent === 0 && <p className="mt-0.5 text-xs text-mute">На телефон не отправлено: подписанных устройств не было.</p>}
+              <NoteLine noteKey={`n:${item.id}`} notes={notes} />
               <div className="mt-1 flex flex-wrap gap-x-5 text-sm">
                 {target && (
                   <button
@@ -270,7 +372,13 @@ const Notifications: React.FC = () => {
                     onClick={() => {
                       if (!item.read) void api.journal.markNotificationsRead([item.id]).then(notifyNotificationsChanged, () => {});
                       // Сводка ведёт на отчёт за тот день, когда она пришла.
-                      navigateTo(item.kind === 'climateDigest' ? digestRoute(dayOf(new Date(item.at))) : target[0]);
+                      navigateTo(
+                        item.kind === 'climateDigest'
+                          ? digestRoute(dayOf(new Date(item.at)))
+                          : item.kind === 'weeklyReport'
+                            ? `weekly?day=${dayOf(new Date(item.at))}`
+                            : target[0]
+                      );
                     }}
                     className="link min-h-[44px]"
                   >

@@ -10,6 +10,7 @@ import {CHANGELOG_ROUTE, markReleasesSeen, unseenReleases, type Release} from '.
 import {notifyNotificationsChanged} from '../components/NotificationBell';
 import {collectAttention, DRY_HUMIDITY, ROOM_WHERE, type AttentionItem} from './attention';
 import {buildTiles, weatherLine, type Tile} from './digest';
+import {arrangeTiles, DEFAULT_HOME_TILES, FIXED_TILES, moveTile, orderTiles, toggleTile} from './home-tiles';
 import {summarizeContainers} from './containers';
 import {Reading} from '../components/Reading';
 
@@ -73,7 +74,8 @@ function useHomeData() {
 
   const containers = dockerQuery.data;
   const services = servicesQuery.data;
-  const tiles = buildTiles({
+  const {settings} = useApp();
+  const allTiles = buildTiles({
     containers,
     services,
     rates: ratesQuery.data,
@@ -86,6 +88,7 @@ function useHomeData() {
     downloads: downloadsQuery.data,
     assistant: assistantQuery.data,
   });
+  const tiles = arrangeTiles(allTiles, settings.homeTiles);
   const attention = collectAttention({
     status: statusQuery.data,
     containers,
@@ -102,6 +105,7 @@ function useHomeData() {
     containers,
     services,
     tiles,
+    allTiles,
     attention,
   };
 }
@@ -599,6 +603,58 @@ const HomeCharts: React.FC<{data: HomeData}> = ({data}) => {
   );
 };
 
+/** «Настроить блоки»: порядок строк главной и что из них скрыть. Действует на этом устройстве. */
+const TilesEditor: React.FC<{tiles: Tile[]}> = ({tiles}) => {
+  const {settings, updateSettings} = useApp();
+  const [open, setOpen] = useState(false);
+  const setup = settings.homeTiles;
+  const movable = orderTiles(tiles, setup).filter((tile) => !FIXED_TILES.includes(tile.id));
+  const ids = movable.map((tile) => tile.id);
+  const save = (next: typeof setup) => updateSettings({homeTiles: next});
+  const changed = setup.order.length > 0 || setup.hidden.length > 0;
+  const step = 'link-action min-h-[44px] min-w-[36px] text-center disabled:opacity-30';
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="link-action min-h-[32px] text-sm">
+        Настроить блоки{setup.hidden.length > 0 ? ` (скрыто ${setup.hidden.length})` : ''}
+      </button>
+    );
+  }
+  return (
+    <section aria-label="Настройка блоков главной" className="max-w-2xl">
+      <h2 className="section-title text-ink">Блоки главной</h2>
+      <p className="mt-1 text-sm text-mute">
+        Порядок и видимость строк — на этом устройстве. Скрытый раздел остаётся в меню; тревоги показываются всегда.
+      </p>
+      <ul className="mt-2 border-t border-ink">
+        {movable.map((tile, index) => {
+          const hidden = setup.hidden.includes(tile.id);
+          return (
+            <li key={tile.id} className="flex items-center justify-between gap-2 border-b border-rule">
+              <span className={`min-w-0 truncate text-base ${hidden ? 'text-mute line-through' : 'text-ink'}`}>{tile.label}</span>
+              <span className="flex shrink-0 items-center gap-1 text-sm">
+                <button type="button" aria-label={`${tile.label}: наверх`} disabled={index === 0} onClick={() => save(moveTile(setup, ids, tile.id, 'top'))} className={step}>⤒</button>
+                <button type="button" aria-label={`${tile.label}: выше`} disabled={index === 0} onClick={() => save(moveTile(setup, ids, tile.id, -1))} className={step}>↑</button>
+                <button type="button" aria-label={`${tile.label}: ниже`} disabled={index === movable.length - 1} onClick={() => save(moveTile(setup, ids, tile.id, 1))} className={step}>↓</button>
+                <button type="button" aria-pressed={hidden} onClick={() => save(toggleTile(setup, tile.id))} className="link-action min-h-[44px] w-[5.5rem] text-right">
+                  {hidden ? 'показать' : 'скрыть'}
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-2 flex flex-wrap gap-x-5 text-sm">
+        <button type="button" onClick={() => setOpen(false)} className="link-action min-h-[44px] font-bold">Готово</button>
+        {changed && (
+          <button type="button" onClick={() => save(DEFAULT_HOME_TILES)} className="link-action min-h-[44px]">Вернуть как было</button>
+        )}
+      </div>
+    </section>
+  );
+};
+
 export const HomeScreen: React.FC = () => {
   const {isOnline, lastUpdatedAt, settings, triggerGlobalRefresh} = useApp();
   const data = useHomeData();
@@ -632,6 +688,7 @@ export const HomeScreen: React.FC = () => {
           </button>
         </p>
         <WhatsNew />
+        <TilesEditor tiles={data.allTiles} />
       </div>
     </div>
   );

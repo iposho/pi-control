@@ -1,3 +1,4 @@
+import {cleanSetup, DEFAULT_HOME_TILES, type HomeTilesSetup} from '../screens/home-tiles';
 import React, {
   createContext,
   useCallback,
@@ -29,6 +30,8 @@ export interface NotificationSettings {
   climateDigest: boolean;
   /** Отчёты системных скриптов: резервная копия, проверка здоровья и другие. */
   scripts: boolean;
+  /** Отчёт за неделю, по воскресеньям утром. */
+  weeklyReport: boolean;
 }
 
 export interface AppSettings {
@@ -36,6 +39,8 @@ export interface AppSettings {
   layout: LayoutMode;
   refreshIntervalMs: number; // 0 = выключено
   notifications: NotificationSettings;
+  /** Порядок блоков главной и что из них скрыто — на этом устройстве. */
+  homeTiles: HomeTilesSetup;
 }
 
 export type ActionLogStatus = 'running' | 'success' | 'error';
@@ -78,7 +83,9 @@ const DEFAULT_SETTINGS: AppSettings = {
     serverLifecycle: true,
     climateDigest: false,
     scripts: true,
+    weeklyReport: true,
   },
+  homeTiles: DEFAULT_HOME_TILES,
 };
 
 // Выдуманных записей в журнале нет: пока ничего не делали, он пуст.
@@ -107,6 +114,7 @@ function loadSettings(): AppSettings {
         ...DEFAULT_SETTINGS.notifications,
         ...(parsed.notifications ?? {}),
       },
+      homeTiles: cleanSetup(parsed.homeTiles),
     };
   } catch {
     return DEFAULT_SETTINGS;

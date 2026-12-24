@@ -60,6 +60,13 @@ export interface JournalEntry {
   user: string;
 }
 
+/** Заметка человека к записи журнала или уведомлению. */
+export interface JournalNote {
+  text: string;
+  user: string;
+  at: string;
+}
+
 /** Уведомление, которое сервер рассылал. */
 export interface SentNotification {
   id: string;
@@ -117,6 +124,30 @@ export interface Board {
   dropsDay: number;
   /** Что устройство само сообщает о сбоях; пусто — всё в порядке. */
   problems: string[];
+}
+
+/** Отчёт за неделю: климат, электричество, простои служб, обрывы плат, место на диске. */
+export interface WeeklyReport {
+  /** Последний день недели и первый, ГГГГ-ММ-ДД. */
+  day: string;
+  from: string;
+  generatedAt: string;
+  /** Главное за неделю одной фразой. */
+  headline: string;
+  /** null в любом разделе — источник не ответил или не подключён. */
+  climate: {name: string; summary: string; stuffyHours: number | null; metrics: ClimateTrendMetric[]}[] | null;
+  energy: {kwh: number; cost: number; days: number; beforeKwh: number | null; currency: string} | null;
+  services: {name: string; downMinutes: number; upPercent: number | null}[] | null;
+  boards: {name: string; drops: number}[] | null;
+  disk: {
+    usedBytes: number;
+    totalBytes: number;
+    freeBytes: number;
+    /** Сколько прибавляется в день; null — замеров пока мало. */
+    growthPerDayBytes: number | null;
+    daysLeft: number | null;
+    note: string;
+  } | null;
 }
 
 /** Файл или папка внутри резервной копии. */
@@ -254,6 +285,29 @@ export interface DockerContainer {
   cpuPercent: number | null;
   memoryMb: number | null;
   ports: string;
+}
+
+/** Есть ли у контейнера новая версия образа. */
+export interface ContainerUpdate {
+  container: string;
+  image: string;
+  /** available — вышла новая сборка; current — свежий; local — собран на сервере; unknown — реестр не ответил. */
+  state: 'available' | 'current' | 'local' | 'unknown';
+  note: string;
+  currentCreated: string | null;
+  currentVersion: string | null;
+  newCreated: string | null;
+  newVersion: string | null;
+  /** Где прочитать, что изменилось: страница релизов проекта. */
+  changesUrl: string | null;
+  canUpdate: boolean;
+}
+
+export interface ContainerUpdates {
+  /** Когда реестры спрашивали в последний раз; null — ещё ни разу. */
+  checkedAt: string | null;
+  checking: boolean;
+  items: ContainerUpdate[];
 }
 
 export interface MediaTrack {
@@ -797,7 +851,7 @@ export const api = {
   jobs: {
     /** GET /api/v1/jobs/:id */
     /** GET /api/v1/jobs/active — задача, которая идёт сейчас, или null */
-    async getActive(): Promise<(JobInfo & {kind: 'reboot' | 'update' | 'clean' | 'benchmark' | 'backup' | 'backupIndex' | 'restore'}) | null> {
+    async getActive(): Promise<(JobInfo & {kind: 'reboot' | 'update' | 'clean' | 'benchmark' | 'backup' | 'backupIndex' | 'restore' | 'containerUpdate'}) | null> {
       return request('GET', '/jobs/active');
     },
 
@@ -1062,6 +1116,19 @@ export const api = {
     },
 
     /** GET /api/v1/docker/images */
+    /** GET /api/v1/docker/updates — последняя проверка новых версий */
+    async updates(): Promise<ContainerUpdates> {
+      return request<ContainerUpdates>('GET', '/docker/updates');
+    },
+    /** POST /api/v1/docker/updates/check — спросить реестры сейчас (около минуты) */
+    async checkUpdates(): Promise<ContainerUpdates> {
+      return request<ContainerUpdates>('POST', '/docker/updates/check');
+    },
+    /** POST /api/v1/docker/updates/:container — обновить один контейнер; долгое действие */
+    async update(container: string): Promise<{jobId: string}> {
+      return request<{jobId: string}>('POST', `/docker/updates/${encodeURIComponent(container)}`);
+    },
+
     async images(): Promise<DockerImage[]> {
       return request<DockerImage[]>('GET', '/docker/images');
     },
@@ -1126,6 +1193,17 @@ export const api = {
     },
   },
 
+  weekly: {
+    /** GET /api/v1/weekly — за какие воскресенья есть отчёты */
+    async days(): Promise<{days: string[]}> {
+      return request<{days: string[]}>('GET', '/weekly');
+    },
+    /** GET /api/v1/weekly/report — без дня: за последние семь дней, на сейчас */
+    async report(day?: string): Promise<WeeklyReport> {
+      return request<WeeklyReport>('GET', `/weekly/report${day ? `?day=${day}` : ''}`, undefined, {timeoutMs: 120_000});
+    },
+  },
+
   journal: {
     /** GET /api/v1/journal — общий журнал действий, новые сверху */
     async list(): Promise<JournalEntry[]> {
@@ -1136,6 +1214,14 @@ export const api = {
     },
     async clear(): Promise<ActionResult> {
       return request<ActionResult>('DELETE', '/journal');
+    },
+    /** GET /api/v1/journal/notes — ключ: `j:<id записи>` или `n:<id уведомления>` */
+    async notes(): Promise<Record<string, JournalNote>> {
+      return request<Record<string, JournalNote>>('GET', '/journal/notes');
+    },
+    /** PUT /api/v1/journal/notes — пустой текст убирает заметку */
+    async setNote(key: string, text: string): Promise<void> {
+      await request('PUT', '/journal/notes', {key, text});
     },
     /** GET /api/v1/notifications/history — что сервер сообщал */
     async notifications(): Promise<SentNotification[]> {

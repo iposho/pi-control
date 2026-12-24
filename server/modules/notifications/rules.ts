@@ -21,6 +21,8 @@ export interface Snapshot {
   updates: number | null;
   /** Вечерняя сводка климата: есть только в час сводки, в остальное время её нет. */
   climateDigest?: {day: string; text: string} | null;
+  /** Отчёт за неделю: есть только в срезе сразу после того, как он собран (воскресенье, утро). */
+  weeklyReport?: {day: string; text: string} | null;
   /** Свободно на Google Drive, байт. Читается раз в час: в остальные проверки и при сбое — null. */
   driveFreeBytes?: number | null;
 }
@@ -36,6 +38,8 @@ export interface RuleState {
   updatesNotified: number;
   /** День (ГГГГ-ММ-ДД по часам сервера), за который вечерняя сводка уже отправлена. */
   digestDay: string | null;
+  /** Воскресенье, отчёт за неделю до которого уже отправлен. */
+  weeklyDay?: string | null;
   /** О нехватке места на Google Drive уже сообщено. */
   lowDrive: boolean;
 }
@@ -164,6 +168,17 @@ export function evaluate(prev: RuleState, snap: Snapshot): {state: RuleState; ev
       body: snap.climateDigest.text,
       tag: 'climate-digest',
       url: `/#/digest?day=${snap.climateDigest.day}`,
+    });
+  }
+
+  if (snap.weeklyReport && snap.weeklyReport.day !== prev.weeklyDay) {
+    state.weeklyDay = snap.weeklyReport.day;
+    events.push({
+      kind: 'weeklyReport',
+      title: 'Итоги недели',
+      body: snap.weeklyReport.text,
+      tag: 'weekly-report',
+      url: `/#/weekly?day=${snap.weeklyReport.day}`,
     });
   }
 

@@ -2,6 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import express, {Router} from 'express';
+import type {EnergySummary} from '../../../src/api/client.ts';
 import {getUser, requireSuperuser} from '../../auth.ts';
 import {sendError} from '../../errors.ts';
 import {cpuUsageBetween, parseProcStat} from '../system/status.ts';
@@ -65,6 +66,8 @@ export function createEnergyModule(options: {
   /** Настройки, заданные в приложении; перекрывают значения из .env. */
   settingsFile?: string | null;
   meter?: EnergyMeter;
+  /** Получает способ прочитать сводку: она нужна недельному отчёту. */
+  expose?: (summary: () => EnergySummary) => void;
 }): ServerModule {
   // Счётчик читает эти объекты при каждом замере, поэтому правка действует сразу.
   const {model, tariff} = pick(options);
@@ -93,6 +96,7 @@ export function createEnergyModule(options: {
           filePath: options.filePath,
         });
       meter.start();
+      options.expose?.(() => meter.summary());
 
       /** GET /api/v1/energy/summary */
       router.get('/summary', (_req, res) => {

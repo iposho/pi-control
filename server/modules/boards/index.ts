@@ -150,6 +150,30 @@ export const databaseSource: BoardSource = () =>
     );
   });
 
+/** Обрывы связи каждой платы за неделю — для недельного отчёта. */
+export const WEEK_DROPS_SQL = `
+select coalesce(json_agg(row_to_json(x)), '[]') from (
+  select device_id, count(*) as drops from public.mqtt_events
+  where event_type = 'status' and payload->>'status' = 'offline' and created_at > now() - interval '7 days'
+  group by device_id
+) x`;
+
+export function readWeekDrops(): Promise<{name: string; drops: number}[]> {
+  return new Promise((resolve, reject) => {
+    execFile('docker', ['exec', 'supabase-db', 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-At', '-c', WEEK_DROPS_SQL], {timeout: 30_000}, (error, out) => {
+      if (error) return reject(new ClimateSourceError('база не ответила на запрос об обрывах'));
+      try {
+        const rows = JSON.parse(out) as {device_id: string; drops: number}[];
+        const known = Object.keys(KNOWN_BOARDS).map((id) => ({name: KNOWN_BOARDS[id], drops: Number(rows.find((row) => row.device_id === id)?.drops ?? 0)}));
+        const extra = rows.filter((row) => !(row.device_id in KNOWN_BOARDS)).map((row) => ({name: row.device_id, drops: Number(row.drops)}));
+        resolve([...known, ...extra]);
+      } catch {
+        reject(new ClimateSourceError('база вернула непонятный ответ об обрывах'));
+      }
+    });
+  });
+}
+
 export async function readBoards(source: BoardSource, now: Date = new Date()): Promise<Board[]> {
   const rows = (await source()).filter((row) => typeof row.device_id === 'string' && /^[\w-]{1,64}$/.test(row.device_id));
   // Известные платы есть в списке всегда, даже если база о них ничего не знает.

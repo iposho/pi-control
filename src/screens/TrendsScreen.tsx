@@ -139,6 +139,7 @@ export const TrendsScreen: React.FC = () => {
         </p>
         <nav aria-label="Соседние экраны" className="mt-2 flex flex-wrap gap-x-6 text-sm">
           <button type="button" onClick={() => navigateTo('digest')} className="link min-h-[44px]">Итоги дня</button>
+          <button type="button" onClick={() => navigateTo('weekly')} className="link min-h-[44px]">Итоги недели</button>
           <button type="button" onClick={() => navigateTo('climate')} className="link min-h-[44px]">Климат сейчас</button>
         </nav>
       </header>

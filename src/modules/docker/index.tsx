@@ -1,3 +1,4 @@
+import {UpdatesSection} from './Updates';
 import React, {useEffect, useRef, useState} from 'react';
 import {Box, RefreshCw, X} from 'lucide-react';
 import {
@@ -776,6 +777,8 @@ const DockerScreen: React.FC = () => {
           </ul>
         </div>
       )}
+
+      <UpdatesSection onChanged={() => void dockerQuery.refetch()} />
 
       <DockerImages />
 

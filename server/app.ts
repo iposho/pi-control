@@ -5,6 +5,7 @@ import type {Express, NextFunction, Request, Response} from 'express';
 import {createAuthMiddleware, getUser} from './auth.ts';
 import type {TokenVerifier} from './auth.ts';
 import type {Role} from './config.ts';
+import {createMachineGuard} from './machine.ts';
 import {sendError} from './errors.ts';
 import type {ServerModule} from './modules/types.ts';
 import {createSessionRouter} from './session.ts';
@@ -17,6 +18,8 @@ export interface AppOptions {
   modules: ServerModule[];
   /** Папка с собранным фронтендом; null — только API. */
   staticDir: string | null;
+  /** Ключ для программ на этом же сервере; не задан — адресов для них нет. */
+  machineKey?: string | null;
 }
 
 export function createApp(options: AppOptions): Express {
@@ -34,6 +37,17 @@ export function createApp(options: AppOptions): Express {
 
   // Вход, обновление сессии и выход доступны без входа.
   api.use('/auth', createSessionRouter({gateway: options.gateway, roles: options.roles}));
+
+  // Адреса для cron-скриптов: без входа, по машинному ключу и только с самого сервера.
+  const machine = express.Router();
+  machine.use(createMachineGuard(options.machineKey ?? null));
+  for (const module of options.modules) {
+    if (module.createMachineRouter) machine.use(`/${module.id}`, module.createMachineRouter());
+  }
+  machine.use((_req, res) => {
+    sendError(res, 404, 'NOT_FOUND', 'Такого адреса в API нет');
+  });
+  api.use('/hooks', machine);
 
   api.use(createAuthMiddleware(options.verifier, options.roles));
 

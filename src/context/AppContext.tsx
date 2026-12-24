@@ -27,6 +27,8 @@ export interface NotificationSettings {
   serverLifecycle: boolean;
   /** Вечерняя сводка климата. Выключена по умолчанию: такую же шлёт в Telegram бот. */
   climateDigest: boolean;
+  /** Отчёты системных скриптов: резервная копия, проверка здоровья и другие. */
+  scripts: boolean;
 }
 
 export interface AppSettings {
@@ -75,6 +77,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     systemUpdates: false,
     serverLifecycle: true,
     climateDigest: false,
+    scripts: true,
   },
 };
 

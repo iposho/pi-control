@@ -34,6 +34,45 @@ export function startupEvent(uptimeSeconds: number): PushEvent {
     : {kind: 'serverLifecycle', title: 'Pi Control запущен', body: 'Приложение перезапустилось и снова работает.', tag: 'server-lifecycle'};
 }
 
+const STATUS_WORDS: Record<string, string> = {
+  completed: 'выполнено',
+  success: 'выполнено',
+  ok: 'выполнено',
+  failed: 'ошибка',
+  error: 'ошибка',
+  warning: 'предупреждение',
+  started: 'запущено',
+};
+
+/** Разметка Telegram в уведомлении не работает — остаётся голый текст. */
+function plain(text: string, limit: number): string {
+  const clean = text
+    .replace(/<[^>]{1,40}>/g, '')
+    .replace(/[*_`]/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return clean.length > limit ? `${clean.slice(0, limit)}…` : clean;
+}
+
+/** Отчёт скрипта в том же виде, в каком его принимал бот: job_name, status, message. */
+export function scriptEvent(raw: unknown): PushEvent | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const body = raw as Record<string, unknown>;
+  const job = typeof body.job_name === 'string' ? plain(body.job_name, 60) : '';
+  const status = typeof body.status === 'string' ? body.status.trim().toLowerCase() : '';
+  const message = typeof body.message === 'string' ? plain(body.message, 600) : '';
+  if (job === '' || (status === '' && message === '')) return null;
+  const word = STATUS_WORDS[status] ?? plain(status, 30);
+  return {
+    kind: 'scripts',
+    title: word ? `${job}: ${word}` : job,
+    body: message || `Задача ${job}: ${word}.`,
+    // У каждой задачи своя метка: новый отчёт заменяет старый отчёт той же задачи.
+    tag: `script-${job.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '-')}`,
+  };
+}
+
 /** Одна проверка: читает состояние, сравнивает с прошлым, рассылает новые события. */
 export async function runCheck(
   options: Pick<NotificationsOptions, 'store' | 'send' | 'readSnapshot'>
@@ -67,6 +106,21 @@ export function createNotificationsModule(options: NotificationsOptions): Server
         body: 'Сервер получил команду на остановку или перезапуск.',
         tag: 'server-lifecycle',
       });
+    },
+    createMachineRouter() {
+      const router = Router();
+      router.use(express.json({limit: '32kb'}));
+      /** POST /api/v1/hooks/notifications/script — отчёт cron-скрипта */
+      router.post('/script', async (req, res) => {
+        const event = scriptEvent(req.body);
+        if (!event) {
+          sendError(res, 400, 'BAD_REQUEST', 'Нужны job_name и status или message');
+          return;
+        }
+        const sent = await deliverEvent(options.store, options.send, event);
+        res.json({ok: true, sent});
+      });
+      return router;
     },
     createRouter() {
       const router = Router();

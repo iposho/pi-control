@@ -2,7 +2,9 @@ import {createApp} from './app.ts';
 import {createSupabaseVerifier} from './auth.ts';
 import {ConfigError, loadConfig} from './config.ts';
 import {createServerModules} from './modules/index.ts';
+import {loadMachineKey} from './machine.ts';
 import {createSupabaseGateway} from './session.ts';
+import path from 'node:path';
 
 function main(): void {
   let config;
@@ -29,6 +31,7 @@ function main(): void {
     roles: config.roles,
     modules: serverModules,
     staticDir: config.staticDir,
+    machineKey: config.dataDir ? loadMachineKey(path.join(config.dataDir, 'machine-key')) : null,
   });
 
   const server = app.listen(config.port, config.host, () => {

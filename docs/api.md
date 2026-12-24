@@ -70,6 +70,19 @@
 
 Точные поля запросов и ответов описаны типами в `src/api/client.ts`.
 
+## Адреса для скриптов
+
+Программам на самом сервере (cron-скриптам) вход не нужен. Они обращаются к `/api/v1/hooks/…` с заголовком `X-Machine-Key`. Ключ сервер создаёт сам при первом запуске и кладёт в `data/machine-key`; прочитать файл может только владелец. Через туннель эти адреса недоступны и отвечают 404.
+
+| Адрес | Что делает |
+|---|---|
+| `POST /hooks/notifications/script` | Отчёт скрипта: `job_name`, `status`, `message`. Уходит уведомлением «Отчёты системных скриптов» и остаётся в истории |
+| `GET /hooks/climate/air` | Последние показания балконного датчика, в том числе `pm25` и `pm10` |
+
+```bash
+curl -s -X POST http://127.0.0.1:5060/api/v1/hooks/notifications/script -H "X-Machine-Key: $(cat data/machine-key)" -H 'Content-Type: application/json' -d '{"job_name":"backup","status":"completed","message":"Готово"}'
+```
+
 ## Пример
 
 ```bash

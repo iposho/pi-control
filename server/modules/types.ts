@@ -10,6 +10,11 @@ export interface ServerModule {
   /** Служебный модуль: в списке `/api/v1/modules` не показывается. */
   internal?: boolean;
   createRouter: () => Router;
+  /**
+   * Адреса для программ на этом же сервере: `/api/v1/hooks/<id>/…`.
+   * Вход не нужен, нужен машинный ключ; снаружи они недоступны.
+   */
+  createMachineRouter?: () => Router;
   /** Вызывается перед остановкой сервера; на работу есть около секунды. */
   onShutdown?: () => Promise<void>;
 }

@@ -27,6 +27,26 @@ export function createClimateModule(read: RowReader): ServerModule {
   return {
     id: 'climate',
     title: 'Климат',
+    createMachineRouter() {
+      const router = Router();
+      const cache = createCache<Awaited<ReturnType<typeof readSensors>>>(SENSORS_TTL_MS);
+      /** GET /api/v1/hooks/climate/air — пыль на балконе для скрипта sensor.community */
+      router.get('/air', async (_req, res) => {
+        try {
+          const balcony = (await cache('all', () => readSensors(read))).find((sensor) => sensor.id === 'balcony');
+          if (!balcony) {
+            sendError(res, 404, 'NOT_FOUND', 'Датчик не найден');
+            return;
+          }
+          res.json(balcony);
+        } catch (error) {
+          if (!(error instanceof ClimateSourceError)) throw error;
+          console.error('[climate]', error.message);
+          sendError(res, 502, 'SERVER', 'База показаний не ответила');
+        }
+      });
+      return router;
+    },
     createRouter() {
       const router = Router();
       const sensorsCache = createCache<Awaited<ReturnType<typeof readSensors>>>(SENSORS_TTL_MS);

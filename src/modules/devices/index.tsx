@@ -4,14 +4,15 @@ import {api, type DevicesSettings, type PhoneStatus, type TvStatus} from '../../
 import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/States';
 import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
+import {xboxSummary} from '../../screens/digest';
 import type {AppModule} from '../../types/module';
 
 const NBSP = '\u00a0';
-const card = 'surface-card animate-card-enter rounded-[22px] p-5 sm:p-6';
-const heading = 'text-base font-semibold text-slate-900 dark:text-[#EEF2F6]';
-const muted = 'text-slate-500 dark:text-slate-400';
+const card = 'surface-card ';
+const heading = 'section-title text-ink ';
+const muted = 'text-mute ';
 const field =
-  'mt-1 min-h-[44px] w-full rounded-[12px] border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0D9488] dark:border-white/[0.1] dark:bg-[#151B26] dark:text-[#EEF2F6]';
+  'mt-1 min-h-[44px] w-full rounded-ui border border-rule bg-paper px-3 text-sm text-ink outline-none focus:border-ink ';
 
 const BATTERY: Record<string, string> = {
   CHARGING: 'заряжается',
@@ -45,11 +46,11 @@ function phoneSummary(phone: PhoneStatus): string {
 }
 
 const Rows: React.FC<{rows: (readonly [string, string] | null)[]}> = ({rows}) => (
-  <dl className="mt-3 divide-y divide-slate-100 text-sm dark:divide-white/[0.06]">
+  <dl className="mt-3 divide-y divide-rule text-sm">
     {rows.filter((row) => row !== null).map(([label, value]) => (
       <div key={label} className="flex items-baseline justify-between gap-4 py-2.5">
         <dt className={muted}>{label}</dt>
-        <dd className="text-right font-medium tabular-nums text-slate-900 dark:text-[#EEF2F6]">{value}</dd>
+        <dd className="text-right font-medium tabular-nums text-ink">{value}</dd>
       </div>
     ))}
   </dl>
@@ -64,16 +65,19 @@ const DevicesWidget: React.FC = () => {
     return <ErrorState compact message={tv.error ?? 'Нет данных'} onRetry={() => void tv.refetch()} />;
   }
   return (
-    <div className="surface-card animate-card-enter flex h-full flex-col justify-between gap-3.5 rounded-[22px] p-5 transition-transform active:scale-[0.99]">
+    <div className="surface-card flex h-full flex-col justify-between gap-3.5">
       <div className="flex items-center gap-2.5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[#0D9488]/10 text-[#0D9488] dark:bg-[#14B8A6]/12 dark:text-[#2DD4BF]">
+        <div className="flex items-center text-ink">
           <Tv className="h-[18px] w-[18px]" />
         </div>
-        <span className="text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">Устройства</span>
+        <span className="text-base font-bold text-ink">Устройства</span>
       </div>
       <div>
-        <p className="text-2xl font-semibold text-slate-900 dark:text-[#EEF2F6]">Телевизор {tvSummary(tv.data)}</p>
-        {phone.data && <p className={`mt-0.5 text-xs ${muted}`}>телефон: {phoneSummary(phone.data)}</p>}
+        <p className="text-2xl font-bold text-ink">Телевизор {tvSummary(tv.data)}</p>
+        <p className={`mt-0.5 text-xs ${muted}`}>
+          Xbox {xboxSummary(tv.data)}
+          {phone.data && ` · телефон: ${phoneSummary(phone.data)}`}
+        </p>
       </div>
     </div>
   );
@@ -119,7 +123,7 @@ const AddressForm: React.FC<{settings: DevicesSettings; onSaved: () => void}> = 
       <p className={`mt-1 text-xs ${muted}`}>
         Адрес телефона в домашней сети и порт приложения, которое отдаёт его состояние.
       </p>
-      <button type="submit" disabled={busy} className="mt-4 min-h-[44px] rounded-[12px] bg-[#0D9488] px-4 text-sm font-medium text-white disabled:opacity-50 dark:bg-[#14B8A6] dark:text-[#071513]">
+      <button type="submit" disabled={busy} className="mt-4 min-h-[44px] rounded-ui bg-accent px-4 text-sm font-medium text-black disabled:opacity-50">
         Сохранить
       </button>
     </form>
@@ -142,10 +146,10 @@ const DevicesScreen: React.FC = () => {
   const active = t.inputs.filter((input) => input.state !== 'disconnected');
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-x-10 gap-y-10 lg:grid-cols-3">
       <div className={card}>
-        <p className={`text-xs tracking-wide uppercase ${muted}`}>Телевизор{t.model ? ` · ${t.model}` : ''}</p>
-        <p className="mt-1 text-[40px] leading-none font-semibold tracking-tight text-slate-900 dark:text-[#EEF2F6]">
+        <p className={`text-sm ${muted}`}>Телевизор{t.model ? ` · ${t.model}` : ''}</p>
+        <p className="mt-1 text-[40px] leading-none font-bold tracking-tight text-ink">
           {t.reachable ? (t.on ? 'Включён' : 'Выключен') : 'Не отвечает'}
         </p>
         {!t.reachable ? (
@@ -159,7 +163,6 @@ const DevicesScreen: React.FC = () => {
               rows={[
                 t.on ? (['Экран', t.homeScreen ? 'главный экран' : 'приложение или вход'] as const) : null,
                 t.volume ? (['Звук', t.volume.muted ? 'выключен' : `${t.volume.level} из ${t.volume.max}`] as const) : null,
-                t.xbox ? (['Xbox', t.xbox.connected ? 'подключён' : t.xbox.present ? 'виден, не подключён' : 'не виден'] as const) : null,
                 t.memory ? (['Память свободна', `${t.memory.availableMb} из ${t.memory.totalMb}${NBSP}МБ`] as const) : null,
                 t.storageFreeMb !== null ? (['Накопитель свободен', `${t.storageFreeMb}${NBSP}МБ`] as const) : null,
                 t.wifiRssi !== null ? (['Сигнал Wi-Fi', `${t.wifiRssi}${NBSP}дБм`] as const) : null,
@@ -177,22 +180,45 @@ const DevicesScreen: React.FC = () => {
       </div>
 
       <div className={card}>
-        <p className={`text-xs tracking-wide uppercase ${muted}`}>Телефон</p>
+        <p className={`text-sm ${muted}`}>Xbox</p>
+        <p className="mt-1 text-[40px] leading-none font-bold tracking-tight text-ink">
+          {!t.reachable || !t.xbox
+            ? 'Неизвестно'
+            : t.xbox.connected
+              ? 'Подключён'
+              : t.xbox.present
+                ? 'Виден'
+                : 'Не виден'}
+        </p>
+        <p className={`mt-3 text-sm ${muted}`}>
+          {!t.reachable || !t.xbox
+            ? 'О приставке сообщает телевизор, а он сейчас не отвечает.'
+            : t.xbox.connected
+              ? 'Телевизор видит приставку и подключён к ней.'
+              : t.xbox.present
+                ? 'Телевизор видит приставку, но сейчас к ней не подключён.'
+                : 'Телевизор приставку не видит: скорее всего, она выключена.'}{' '}
+          Своей связи с сервером у Xbox нет — состояние известно со слов телевизора.
+        </p>
+      </div>
+
+      <div className={card}>
+        <p className={`text-sm ${muted}`}>Телефон</p>
         {!p ? (
           <p className={`mt-3 text-sm ${muted}`}>Загружаю…</p>
         ) : !p.configured ? (
           <>
-            <p className="mt-1 text-[40px] leading-none font-semibold tracking-tight text-slate-900 dark:text-[#EEF2F6]">Не настроен</p>
+            <p className="mt-1 text-[40px] leading-none font-bold tracking-tight text-ink">Не настроен</p>
             <p className={`mt-3 text-sm ${muted}`}>Адрес телефона задаёт суперпользователь в форме ниже.</p>
           </>
         ) : !p.reachable ? (
           <>
-            <p className="mt-1 text-[40px] leading-none font-semibold tracking-tight text-slate-900 dark:text-[#EEF2F6]">Не отвечает</p>
+            <p className="mt-1 text-[40px] leading-none font-bold tracking-tight text-ink">Не отвечает</p>
             <p className={`mt-3 text-sm ${muted}`}>По адресу {p.address} никто не ответил: телефон вне дома или приложение на нём закрыто.</p>
           </>
         ) : (
           <>
-            <p className="mt-1 text-[40px] leading-none font-semibold tracking-tight tabular-nums text-slate-900 dark:text-[#EEF2F6]">
+            <p className="mt-1 text-[40px] leading-none font-bold tracking-tight tabular-nums text-ink">
               {p.battery?.level != null ? `${Math.round(p.battery.level)}${NBSP}%` : 'На связи'}
             </p>
             <Rows

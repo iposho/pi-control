@@ -9,6 +9,7 @@ import {
   type AssistantSessionSummary,
   type AssistantUsage,
 } from '../../api/client';
+import {WidgetSkeleton} from '../../components/States';
 import {useApp} from '../../context/AppContext';
 import type {AppModule} from '../../types/module';
 
@@ -55,23 +56,27 @@ const AssistantWidget: React.FC = () => {
       alive = false;
     };
   }, []);
-  if (!usage) return <p className="text-sm text-slate-500 dark:text-slate-400">Загружаю расход…</p>;
+  if (!usage) return <WidgetSkeleton />;
   const month = usage.month;
   return (
-    <div>
-      <p className="text-xs text-slate-500 dark:text-slate-400">Потрачено за месяц</p>
-      <p className="mt-0.5 text-3xl font-semibold tabular-nums text-slate-900 dark:text-[#EEF2F6]">
+    <div className="surface-card">
+      <div className="flex items-center gap-2.5">
+        <Bot className="h-[18px] w-[18px]" />
+        <span className="text-base font-bold text-ink">Помощник</span>
+      </div>
+      <p className="mt-3 text-xs text-mute">Потрачено за месяц</p>
+      <p className="mt-0.5 text-3xl font-bold tabular-nums text-ink">
         {usd(month.costUsd)}
       </p>
       {usage.remainingUsd !== null && (
         <>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/[0.08]">
+          <div className="mt-3 h-1.5 overflow-hidden bg-wash-2">
             <div
-              className="h-full rounded-full bg-[#0D9488] dark:bg-[#14B8A6]"
+              className="h-full bg-ink"
               style={{width: `${Math.round((usage.remainingUsd / usage.creditUsd) * 100)}%`}}
             />
           </div>
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+          <p className="mt-1.5 text-xs text-mute tabular-nums">
             Осталось {usd(usage.remainingUsd)} из {usd(usage.creditUsd)}
           </p>
         </>
@@ -85,8 +90,8 @@ const AssistantWidget: React.FC = () => {
           ] as const
         ).map(([label, value]) => (
           <div key={label}>
-            <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
-            <dd className="mt-0.5 text-sm font-medium tabular-nums text-slate-900 dark:text-[#EEF2F6]">{value}</dd>
+            <dt className="text-mute">{label}</dt>
+            <dd className="mt-0.5 text-sm font-medium tabular-nums text-ink">{value}</dd>
           </div>
         ))}
       </dl>
@@ -268,9 +273,9 @@ const AssistantScreen: React.FC = () => {
     }
   };
 
-  const button = 'min-h-[44px] rounded-[12px] px-4 text-sm font-medium transition-colors disabled:opacity-50';
+  const button = 'min-h-[44px] rounded-ui px-4 text-sm font-medium transition-colors disabled:opacity-50';
   const select =
-    'min-h-[44px] min-w-0 rounded-[12px] border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0D9488] disabled:opacity-60 dark:border-white/[0.1] dark:bg-[#151B26] dark:text-[#EEF2F6]';
+    'min-h-[44px] min-w-0 rounded-ui border border-rule bg-paper px-3 text-sm text-ink outline-none focus:border-ink disabled:opacity-60 ';
   const defaultModel = models?.models[0]?.id ?? '';
   const currentProvider = models?.models.find((model) => model.id === (state?.model ?? defaultModel))?.provider;
 
@@ -297,11 +302,11 @@ const AssistantScreen: React.FC = () => {
             </option>
           ))}
         </select>
-        <button type="button" onClick={startNew} aria-label="Новый разговор" title="Новый разговор" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-slate-100 text-slate-800 dark:bg-white/[0.06] dark:text-slate-100">
+        <button type="button" onClick={startNew} aria-label="Новый разговор" title="Новый разговор" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-ui bg-wash text-ink">
           <Plus className="h-5 w-5" />
         </button>
         {state && (
-          <button type="button" onClick={() => void remove()} disabled={working} aria-label="Удалить разговор" title="Удалить разговор" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] text-red-600 disabled:opacity-50 dark:text-red-400">
+          <button type="button" onClick={() => void remove()} disabled={working} aria-label="Удалить разговор" title="Удалить разговор" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-ui text-danger disabled:opacity-50">
             <Trash2 className="h-5 w-5" />
           </button>
         )}
@@ -334,21 +339,21 @@ const AssistantScreen: React.FC = () => {
       )}
 
       {usage && (
-        <p className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
+        <p className="text-xs text-mute tabular-nums">
           Сегодня {usd(usage.today.costUsd)} · за месяц {usd(usage.month.costUsd)} · {usage.month.requests} обращений
           {usage.remainingUsd !== null && ` · остаток ${usd(usage.remainingUsd)}`}
         </p>
       )}
 
       {!configured && (
-        <div className="surface-card rounded-[22px] p-5 text-sm text-slate-600 dark:text-slate-300">
+        <div className="surface-card text-sm text-mute">
           У выбранной модели нет ключа провайдера. Суперпользователь задаёт ключи в настройках, в разделе «Помощник»; можно выбрать модель подключённого провайдера.
         </div>
       )}
 
       {items.length === 0 && (
-        <div className="surface-card rounded-[22px] p-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          <p className="font-medium text-slate-900 dark:text-[#EEF2F6]">Что умеет помощник</p>
+        <div className="surface-card text-sm leading-relaxed text-mute">
+          <p className="font-medium text-ink">Что умеет помощник</p>
           <p className="mt-2">
             Сам смотрит состояние сервера, контейнеры, службы, пакеты и журналы. Установку, удаление,
             перезапуск, очистку, обновление и перезагрузку только предлагает — каждое такое действие
@@ -366,11 +371,11 @@ const AssistantScreen: React.FC = () => {
           </p>
           {models && (
             <details className="mt-3">
-              <summary className="min-h-[44px] cursor-pointer py-3 font-medium text-[#0D9488] dark:text-[#2DD4BF]">
+              <summary className="min-h-[44px] cursor-pointer py-3 font-medium text-link">
                 Модели и тарифы
               </summary>
               <table className="w-full text-left text-xs tabular-nums">
-                <thead className="text-slate-500 dark:text-slate-400">
+                <thead className="text-mute">
                   <tr>
                     <th className="py-1.5 font-normal">Модель</th>
                     <th className="py-1.5 text-right font-normal">Вход</th>
@@ -379,7 +384,7 @@ const AssistantScreen: React.FC = () => {
                 </thead>
                 <tbody>
                   {models.models.map((model) => (
-                    <tr key={model.id} className="border-t border-slate-100 dark:border-white/[0.06]">
+                    <tr key={model.id} className="border-t border-rule">
                       <td className="py-1.5">{model.title}</td>
                       <td className="py-1.5 text-right">{usd(model.input)}</td>
                       <td className="py-1.5 text-right">{usd(model.output)}</td>
@@ -387,7 +392,7 @@ const AssistantScreen: React.FC = () => {
                   ))}
                 </tbody>
               </table>
-              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-2 text-xs text-mute">
                 Цены за миллион токенов.{' '}
                 {models.updatedAt
                   ? `Обновлены ${new Date(models.updatedAt).toLocaleDateString('ru-RU')}, обновляются раз в сутки.`
@@ -401,7 +406,7 @@ const AssistantScreen: React.FC = () => {
       {items.map((item) => {
         if (item.kind === 'user') {
           return (
-            <div key={item.id} className="ml-auto max-w-[85%] rounded-[18px] bg-[#0D9488] px-4 py-2.5 text-sm text-white dark:bg-[#14B8A6] dark:text-[#071513]">
+            <div key={item.id} className="ml-auto max-w-[85%] bg-wash px-4 py-2.5 text-sm text-ink">
               {item.attachments && item.attachments.length > 0 && (
                 <p className="mb-1 text-xs opacity-80">📎 {item.attachments.join(', ')}</p>
               )}
@@ -411,16 +416,16 @@ const AssistantScreen: React.FC = () => {
         }
         if (item.kind === 'assistant') {
           return (
-            <div key={item.id} className="surface-card max-w-[92%] whitespace-pre-wrap break-words rounded-[18px] px-4 py-3 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
+            <div key={item.id} className="surface-card max-w-[92%] whitespace-pre-wrap break-words py-3 text-sm leading-relaxed text-ink">
               {item.text}
             </div>
           );
         }
         if (item.kind === 'thinking') {
           return (
-            <details key={item.id} className="px-1 text-xs text-slate-500 dark:text-slate-400">
+            <details key={item.id} className="px-1 text-xs text-mute">
               <summary className="cursor-pointer py-1">Ход рассуждений</summary>
-              <p className="mt-1 whitespace-pre-wrap border-l-2 border-slate-200 pl-3 leading-relaxed dark:border-white/[0.1]">
+              <p className="mt-1 whitespace-pre-wrap border-l-2 border-rule pl-3 leading-relaxed">
                 {item.text}
               </p>
             </details>
@@ -428,7 +433,7 @@ const AssistantScreen: React.FC = () => {
         }
         if (item.kind === 'tool' || item.kind === 'note') {
           return (
-            <p key={item.id} className="px-1 text-xs text-slate-500 dark:text-slate-400">
+            <p key={item.id} className="px-1 text-xs text-mute">
               {item.kind === 'tool' ? `Посмотрел: ${item.text.toLowerCase()}` : item.text}
             </p>
           );
@@ -436,8 +441,8 @@ const AssistantScreen: React.FC = () => {
         const forbidden = item.superuserOnly === true && !isSuperuser;
         const chosen = choices[item.id];
         return (
-          <div key={item.id} className="surface-card rounded-[18px] border border-amber-500/40 p-4">
-            <p className="text-xs font-medium text-amber-600 dark:text-amber-400">
+          <div key={item.id} className="surface-card border border-warn">
+            <p className="text-xs font-medium text-warn">
               {item.state === 'pending'
                 ? 'Помощник предлагает действие'
                 : item.state === 'done'
@@ -446,11 +451,11 @@ const AssistantScreen: React.FC = () => {
                     ? 'Отклонено'
                     : 'Завершилось ошибкой'}
             </p>
-            <p className="mt-1 text-[15px] font-medium text-slate-900 dark:text-[#EEF2F6]">{item.text}</p>
+            <p className="mt-1 text-[15px] font-medium text-ink">{item.text}</p>
             {item.state === 'pending' && (
               <>
                 {forbidden && (
-                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-2 text-xs text-mute">
                     Выполнить это может только суперпользователь.
                   </p>
                 )}
@@ -459,7 +464,7 @@ const AssistantScreen: React.FC = () => {
                     type="button"
                     disabled={busy || forbidden}
                     onClick={() => void decide({...choices, [item.id]: true})}
-                    className={`${button} inline-flex items-center gap-1.5 ${chosen === true ? 'bg-[#0B7A70] text-white' : 'bg-[#0D9488] text-white dark:bg-[#14B8A6] dark:text-[#071513]'}`}
+                    className={`${button} inline-flex items-center gap-1.5 ${chosen === true ? 'bg-accent text-black' : 'bg-accent text-black '}`}
                   >
                     <Check className="h-4 w-4" /> Выполнить
                   </button>
@@ -467,13 +472,13 @@ const AssistantScreen: React.FC = () => {
                     type="button"
                     disabled={busy}
                     onClick={() => void decide({...choices, [item.id]: false})}
-                    className={`${button} inline-flex items-center gap-1.5 bg-slate-100 text-slate-800 dark:bg-white/[0.06] dark:text-slate-100 ${chosen === false ? 'ring-2 ring-slate-400' : ''}`}
+                    className={`${button} inline-flex items-center gap-1.5 bg-wash text-ink ${chosen === false ? 'ring-2 ring-mute' : ''}`}
                   >
                     <X className="h-4 w-4" /> Отклонить
                   </button>
                 </div>
                 {pending.length > 1 && chosen !== undefined && (
-                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-2 text-xs text-mute">
                     Решите по остальным действиям — и помощник продолжит.
                   </p>
                 )}
@@ -483,18 +488,18 @@ const AssistantScreen: React.FC = () => {
         );
       })}
 
-      {working && <p className="px-1 text-sm text-slate-500 dark:text-slate-400">Помощник работает…</p>}
+      {working && <p className="px-1 text-sm text-mute">Помощник работает…</p>}
       {state?.status === 'error' && state.error && (
-        <p className="px-1 text-sm text-red-600 dark:text-red-400">{state.error}</p>
+        <p className="px-1 text-sm text-danger">{state.error}</p>
       )}
 
       <form onSubmit={send} className="sticky bottom-2 pb-2">
         {files.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5">
             {files.map((file, index) => (
-              <span key={`${file.name}-${index}`} className="surface-card inline-flex max-w-full items-center gap-1 rounded-full py-1 pl-3 pr-1 text-xs text-slate-700 dark:text-slate-200">
+              <span key={`${file.name}-${index}`} className="surface-card inline-flex max-w-full items-center gap-1 rounded-full py-1 pl-3 pr-1 text-xs text-ink">
                 <span className="truncate">{file.name}</span>
-                <button type="button" aria-label={`Убрать ${file.name}`} onClick={() => setFiles((prev) => prev.filter((_, i) => i !== index))} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-white/10">
+                <button type="button" aria-label={`Убрать ${file.name}`} onClick={() => setFiles((prev) => prev.filter((_, i) => i !== index))} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-wash">
                   <X className="h-3.5 w-3.5" />
                 </button>
               </span>
@@ -513,7 +518,7 @@ const AssistantScreen: React.FC = () => {
               event.target.value = '';
             }}
           />
-          <button type="button" aria-label="Приложить файл" title="Приложить файл" disabled={!configured || locked} onClick={() => fileRef.current?.click()} className="surface-card flex h-12 w-12 shrink-0 items-center justify-center rounded-[16px] text-slate-600 disabled:opacity-50 dark:text-slate-300">
+          <button type="button" aria-label="Приложить файл" title="Приложить файл" disabled={!configured || locked} onClick={() => fileRef.current?.click()} className="surface-card flex h-12 w-12 shrink-0 items-center justify-center rounded-ui text-mute disabled:opacity-50">
             <Paperclip className="h-5 w-5" />
           </button>
           <textarea
@@ -534,13 +539,13 @@ const AssistantScreen: React.FC = () => {
             maxLength={8000}
             placeholder={state?.status === 'waiting' ? 'Сначала решите по действиям выше' : 'Сообщение помощнику'}
             disabled={!configured || locked}
-            className="surface-card min-h-[48px] flex-1 resize-none rounded-[16px] px-4 py-3 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-[#0D9488] disabled:opacity-60 dark:text-[#EEF2F6]"
+            className="surface-card min-h-[48px] flex-1 resize-none rounded-ui py-3 text-sm text-ink outline-none focus:ring-2 focus:ring-ink disabled:opacity-60"
           />
           <button
             type="submit"
             aria-label="Отправить"
             disabled={!configured || locked || busy || (text.trim() === '' && files.length === 0)}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[16px] bg-[#0D9488] text-white disabled:opacity-50 dark:bg-[#14B8A6] dark:text-[#071513]"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-ui bg-accent text-black disabled:opacity-50"
           >
             <Send className="h-5 w-5" />
           </button>

@@ -5,8 +5,17 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+const appVersion = (
+  JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')) as {version: string}
+).version;
+
 export default defineConfig(() => {
   return {
+    // Версия из package.json и день сборки попадают в приложение: см. src/version.ts.
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __BUILD_DATE__: JSON.stringify(new Date().toISOString()),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -27,8 +36,8 @@ export default defineConfig(() => {
           description:
             'Мобильный PWA-пульт управления домашним сервером на Raspberry Pi 4',
           lang: 'ru',
-          theme_color: '#0B0F14',
-          background_color: '#0B0F14',
+          theme_color: '#ffffff',
+          background_color: '#ffffff',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',
@@ -60,36 +69,6 @@ export default defineConfig(() => {
           // Адреса API никогда не подменяются страницей приложения из кэша.
           navigateFallbackDenylist: [/^\/api\//],
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-          ],
         },
         devOptions: {
           enabled: true,
@@ -126,7 +105,7 @@ export default defineConfig(() => {
     },
     server: {
       // В режиме разработки запросы к API уходят на локальный сервер (npm run server).
-      proxy: {'/api': 'http://127.0.0.1:5060'},
+      proxy: {'/api': process.env.API_URL ?? 'http://127.0.0.1:5060'},
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },

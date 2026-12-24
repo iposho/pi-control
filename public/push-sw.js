@@ -11,7 +11,8 @@ self.addEventListener('push', (event) => {
       body: data.body || '',
       tag: data.tag,
       icon: '/pwa-192x192.png',
-      badge: '/pwa-192x192.png',
+      // Значок в строке состояния Android берёт только прозрачность: нужен силуэт, иначе выходит белый квадрат.
+      badge: '/badge-96.png',
     })
   );
 });

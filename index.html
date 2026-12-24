@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" class="dark">
+<html lang="ru">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -18,24 +18,18 @@
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0B0F14" />
+    <meta name="theme-color" content="#ffffff" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Pi Control" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
     <script>
       (function () {
         try {
           var raw = localStorage.getItem('pi_control_settings_v1');
-          var theme = raw ? JSON.parse(raw).theme : 'dark';
+          var theme = (raw && JSON.parse(raw).theme) || 'system';
           var isDark =
             theme === 'dark' ||
             (theme === 'system' &&
@@ -43,12 +37,12 @@
           var root = document.documentElement;
           root.classList.toggle('dark', isDark);
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', isDark ? '#0B0F14' : '#F2F5F8');
+          if (meta) meta.setAttribute('content', isDark ? '#141414' : '#ffffff');
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="bg-[#F2F5F8] text-[#0F172A] dark:bg-[#0B0F14] dark:text-[#EEF2F6] antialiased selection:bg-[#14B8A6]/25">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

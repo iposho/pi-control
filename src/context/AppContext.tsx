@@ -46,8 +46,15 @@ export interface ToastItem {
 const SETTINGS_KEY = 'pi_control_settings_v1';
 const LOG_KEY = 'pi_control_action_log_v1';
 
+/** Экран из адреса: `#/system` → `system`, пустой адрес → главная. */
+function readRouteFromHash(): string {
+  if (typeof window === 'undefined') return 'home';
+  const route = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
+  return route || 'home';
+}
+
 const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'dark',
+  theme: 'system',
   refreshIntervalMs: 15000,
   notifications: {
     highCpuTemp: true,
@@ -161,7 +168,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const [sessionExpired, setSessionExpired] = useState<boolean>(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const [refreshTick, setRefreshTick] = useState<number>(0);
-  const [currentRoute, setCurrentRoute] = useState<string>('home');
+  const [currentRoute, setCurrentRoute] = useState<string>(readRouteFromHash);
 
   const lastForbiddenToastRef = useRef<number>(0);
 
@@ -180,7 +187,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     document.documentElement.classList.toggle('dark', isDark);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', isDark ? '#0B0F14' : '#F2F5F8');
+      meta.setAttribute('content', isDark ? '#141414' : '#ffffff');
     }
   }, [resolvedTheme]);
 
@@ -294,9 +301,24 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     setRefreshTick((t) => t + 1);
   }, []);
 
+  // У каждого экрана свой адрес: системная кнопка «Назад» возвращает на прошлый экран,
+  // а не закрывает приложение.
+  useEffect(() => {
+    const onHashChange = () => {
+      setCurrentRoute(readRouteFromHash());
+      window.scrollTo({top: 0});
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   const navigateTo = useCallback((route: string) => {
-    setCurrentRoute(route);
-    window.scrollTo({top: 0, behavior: 'smooth'});
+    const hash = route === 'home' ? '#/' : `#/${route}`;
+    if (window.location.hash === hash) {
+      window.scrollTo({top: 0});
+      return;
+    }
+    window.location.hash = hash;
   }, []);
 
   const value = useMemo<AppContextValue>(

@@ -57,7 +57,10 @@ export function createServerModules(
       sessionsDir: config.dataDir ? path.join(config.dataDir, 'assistant-sessions') : null,
       pricesFile: config.dataDir ? path.join(config.dataDir, 'assistant-prices.json') : null,
     }),
-    createRealMediaModule(config.dataDir ? path.join(config.dataDir, 'spotify.json') : null),
+    createRealMediaModule(
+      config.dataDir ? path.join(config.dataDir, 'spotify.json') : null,
+      config.dataDir ? path.join(config.dataDir, 'media-last-track.json') : null
+    ),
     createEnergyModule({
       ...config.energy,
       filePath: config.dataDir ? path.join(config.dataDir, 'energy.json') : null,

@@ -41,9 +41,9 @@ const FeederImage: React.FC<{src: string; alt: string; refreshMs?: number}> = ({
   }, [refreshMs]);
 
   return (
-    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[16px] bg-slate-900">
+    <div className="relative aspect-[4/3] w-full overflow-hidden bg-black">
       {failed ? (
-        <div className="flex h-full w-full flex-col items-center justify-center text-slate-400">
+        <div className="flex h-full w-full flex-col items-center justify-center text-faint">
           <ImageOff className="h-7 w-7 opacity-60" />
           <span className="mt-2 text-xs">Кадр недоступен</span>
         </div>
@@ -70,19 +70,19 @@ const BirdfeederWidget: React.FC = () => {
   }
 
   return (
-    <div className="surface-card animate-card-enter flex h-full flex-col justify-between gap-3.5 rounded-[22px] p-5 transition-transform active:scale-[0.99]">
+    <div className="surface-card flex h-full flex-col justify-between gap-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[#0D9488]/10 text-[#0D9488] dark:bg-[#14B8A6]/12 dark:text-[#2DD4BF]">
+          <div className="flex items-center text-ink">
             <Bird className="h-[18px] w-[18px]" />
           </div>
-          <span className="text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">Кормушка</span>
+          <span className="text-base font-bold text-ink">Кормушка</span>
         </div>
         <span
           className={`text-xs font-medium ${
             data.online
-              ? 'text-emerald-600 dark:text-emerald-400'
-              : 'text-slate-500 dark:text-slate-400'
+              ? 'text-mute'
+              : 'text-mute '
           }`}
         >
           {statusText(data)}
@@ -90,10 +90,10 @@ const BirdfeederWidget: React.FC = () => {
       </div>
 
       <div>
-        <p className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-[#EEF2F6]">
+        <p className="text-2xl font-bold tabular-nums text-ink">
           {data.visitsToday}
         </p>
-        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-0.5 text-xs text-mute">
           {data.lastVisitAt
             ? `птиц сегодня · последняя ${formatDateTime(data.lastVisitAt)}`
             : 'птиц сегодня'}
@@ -112,42 +112,42 @@ const BirdfeederScreen: React.FC = () => {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-10">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="surface-card animate-card-enter rounded-[22px] p-5">
+        <div className="surface-card">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">Сейчас</h2>
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            <h2 className="section-title text-ink">Сейчас</h2>
+            <span className="text-xs font-medium text-mute">
               {statusText(data)}
             </span>
           </div>
           {data.online ? (
             <FeederImage src={data.frameUrl} alt="Живой кадр кормушки" refreshMs={2000} />
           ) : (
-            <div className="surface-elevated flex aspect-[4/3] w-full items-center justify-center rounded-[16px] text-sm text-slate-500 dark:text-slate-400">
+            <div className="surface-elevated flex aspect-[4/3] w-full items-center justify-center rounded-ui text-sm text-mute">
               Камера не на связи
             </div>
           )}
         </div>
 
-        <div className="surface-card animate-card-enter rounded-[22px] p-5">
+        <div className="surface-card">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">
+            <h2 className="section-title text-ink">
               Последняя птица
             </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs text-mute">
               {data.lastVisitAt ? formatDateTime(data.lastVisitAt) : 'ещё не было'}
             </span>
           </div>
           {data.lastShotUrl ? (
             <FeederImage src={data.lastShotUrl} alt={data.lastSpecies ?? 'Последний снимок с птицей'} />
           ) : (
-            <div className="surface-elevated flex aspect-[4/3] w-full items-center justify-center rounded-[16px] text-sm text-slate-500 dark:text-slate-400">
+            <div className="surface-elevated flex aspect-[4/3] w-full items-center justify-center rounded-ui text-sm text-mute">
               Снимков пока нет
             </div>
           )}
           {data.lastSpecies && (
-            <p className="mt-3 text-sm font-medium text-slate-900 dark:text-[#EEF2F6]">
+            <p className="mt-3 text-sm font-medium text-ink">
               {data.lastSpecies}
             </p>
           )}
@@ -159,9 +159,9 @@ const BirdfeederScreen: React.FC = () => {
           {label: 'Сегодня', value: visitsLabel(data.visitsToday)},
           {label: 'За всё время', value: visitsLabel(data.totalVisits)},
         ].map((tile) => (
-          <div key={tile.label} className="surface-card animate-card-enter rounded-[22px] p-5">
-            <p className="text-xs text-slate-500 dark:text-slate-400">{tile.label}</p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900 dark:text-[#EEF2F6]">
+          <div key={tile.label} className="surface-card">
+            <p className="text-xs text-mute">{tile.label}</p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-ink">
               {tile.value}
             </p>
           </div>
@@ -169,8 +169,8 @@ const BirdfeederScreen: React.FC = () => {
       </div>
 
       {data.shots.length > 0 && (
-        <div className="surface-card animate-card-enter rounded-[22px] p-5">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">
+        <div className="surface-card">
+          <h2 className="section-title text-ink">
             Недавние снимки
           </h2>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -178,10 +178,10 @@ const BirdfeederScreen: React.FC = () => {
               <figure key={shot.id}>
                 <FeederImage src={shot.url} alt={shot.species ?? 'Снимок с птицей'} />
                 <figcaption className="mt-1.5 flex items-baseline justify-between gap-2 text-xs">
-                  <span className="truncate font-medium text-slate-800 dark:text-slate-200">
+                  <span className="truncate font-medium text-ink">
                     {shot.species ?? 'Движение'}
                   </span>
-                  <span className="shrink-0 text-slate-500 tabular-nums dark:text-slate-400">
+                  <span className="shrink-0 text-mute tabular-nums">
                     {shot.at ? formatTimeShort(shot.at) : ''}
                   </span>
                 </figcaption>
@@ -192,22 +192,22 @@ const BirdfeederScreen: React.FC = () => {
       )}
 
       {data.species.length > 0 && (
-        <div className="surface-card animate-card-enter rounded-[22px] p-5">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">Кто прилетал</h2>
-          <dl className="mt-2 divide-y divide-slate-100 text-sm dark:divide-white/[0.06]">
+        <div className="surface-card">
+          <h2 className="section-title text-ink">Кто прилетал</h2>
+          <dl className="mt-2 divide-y divide-rule text-sm">
             {data.species.map((row) => (
               <div key={row.name} className="flex items-center justify-between gap-4 py-3">
                 <dt className="min-w-0">
-                  <span className="block truncate font-medium text-slate-900 dark:text-[#EEF2F6]">
+                  <span className="block truncate font-medium text-ink">
                     {row.name}
                   </span>
                   {row.lastSeenAt && (
-                    <span className="block text-xs text-slate-500 dark:text-slate-400">
+                    <span className="block text-xs text-mute">
                       последний раз {formatDateTime(row.lastSeenAt)}
                     </span>
                   )}
                 </dt>
-                <dd className="shrink-0 text-slate-600 tabular-nums dark:text-slate-300">
+                <dd className="shrink-0 text-mute tabular-nums">
                   {visitsLabel(row.visits)}
                 </dd>
               </div>

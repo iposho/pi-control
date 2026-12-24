@@ -1,74 +1,55 @@
 import React from 'react';
-import {AlertCircle, RefreshCw, Inbox, CheckCircle2, Info, X} from 'lucide-react';
+import {RefreshCw, X} from 'lucide-react';
 import {useApp} from '../context/AppContext';
 
 export const SkeletonBlock: React.FC<{className?: string}> = ({className = ''}) => (
-  <div
-    className={`animate-pulse rounded-xl bg-slate-200/80 dark:bg-white/[0.07] ${className}`}
-    aria-hidden="true"
-  />
+  <div className={`animate-pulse bg-wash ${className}`} aria-hidden="true" />
 );
 
 export const WidgetSkeleton: React.FC = () => (
-  <div className="surface-card rounded-[22px] p-5">
-    <div className="flex items-center justify-between">
-      <SkeletonBlock className="h-4 w-24" />
-      <SkeletonBlock className="h-6 w-6 rounded-lg" />
-    </div>
-    <SkeletonBlock className="mt-4 h-9 w-28" />
-    <div className="mt-4 grid grid-cols-2 gap-3">
-      <SkeletonBlock className="h-10 w-full" />
-      <SkeletonBlock className="h-10 w-full" />
-    </div>
+  <div className="surface-card">
+    <SkeletonBlock className="h-4 w-24" />
+    <SkeletonBlock className="mt-3 h-10 w-32" />
+    <SkeletonBlock className="mt-3 h-4 w-48" />
   </div>
 );
 
 export const ScreenSkeleton: React.FC = () => (
-  <div className="space-y-4">
-    <div className="surface-card rounded-[22px] p-5">
-      <SkeletonBlock className="h-4 w-32" />
-      <SkeletonBlock className="mt-4 h-10 w-40" />
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        <SkeletonBlock className="h-16 w-full" />
-        <SkeletonBlock className="h-16 w-full" />
-      </div>
+  <div className="space-y-10">
+    <div>
+      <SkeletonBlock className="h-4 w-40" />
+      <SkeletonBlock className="mt-3 h-16 w-48" />
+      <SkeletonBlock className="mt-4 h-4 w-full max-w-md" />
+      <SkeletonBlock className="mt-2 h-4 w-2/3 max-w-sm" />
     </div>
-    <div className="surface-card rounded-[22px] p-5">
-      <SkeletonBlock className="h-4 w-44" />
-      <SkeletonBlock className="mt-4 h-44 w-full" />
+    <div className="surface-card">
+      <SkeletonBlock className="h-5 w-44" />
+      <SkeletonBlock className="mt-4 h-40 w-full" />
     </div>
   </div>
 );
 
+/** Ошибка — это текст: что случилось и что с этим сделать. Без значков и рамок. */
 export const ErrorState: React.FC<{
   message: string;
   onRetry: () => void;
   compact?: boolean;
 }> = ({message, onRetry, compact = false}) => (
-  <div
-    className={`surface-card flex flex-col items-center justify-center rounded-[22px] text-center ${
-      compact ? 'p-4' : 'px-6 py-10'
-    }`}
-  >
-    <div className="flex h-11 w-11 items-center justify-center rounded-[14px] bg-red-500/12 text-red-600 dark:text-red-400">
-      <AlertCircle className="h-5 w-5" />
-    </div>
-    <p className="mt-3 text-sm font-medium text-slate-900 dark:text-[#EEF2F6]">
-      Ошибка загрузки
+  <div role="alert" className={compact ? 'surface-card' : 'max-w-xl py-2'}>
+    <p className={`font-bold text-danger ${compact ? 'text-sm' : 'section-title'}`}>
+      Не загрузилось
     </p>
-    <p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-      {message}
-    </p>
+    <p className={`mt-1 text-ink ${compact ? 'text-sm' : 'text-base'}`}>{message}</p>
     <button
       type="button"
       onClick={(e) => {
         e.stopPropagation();
         onRetry();
       }}
-      className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-[12px] bg-[#0D9488] px-4 py-2 text-sm font-medium text-white transition-transform active:scale-[0.98] dark:bg-[#14B8A6] dark:text-[#071513]"
+      className={`link-action mt-2 inline-flex min-h-[44px] items-center gap-1.5 ${compact ? 'text-sm' : 'text-base'}`}
     >
       <RefreshCw className="h-4 w-4" />
-      Повторить
+      Попробовать ещё раз
     </button>
   </div>
 );
@@ -78,17 +59,10 @@ export const EmptyState: React.FC<{
   description: string;
   action?: React.ReactNode;
 }> = ({title, description, action}) => (
-  <div className="surface-card flex flex-col items-center justify-center rounded-[22px] px-6 py-10 text-center">
-    <div className="flex h-12 w-12 items-center justify-center rounded-[16px] bg-slate-100 text-slate-500 dark:bg-white/[0.06] dark:text-slate-400">
-      <Inbox className="h-6 w-6" />
-    </div>
-    <h3 className="mt-3.5 text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">
-      {title}
-    </h3>
-    <p className="mt-1 max-w-xs text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-      {description}
-    </p>
-    {action && <div className="mt-5">{action}</div>}
+  <div className="max-w-xl py-2">
+    <h3 className="section-title text-ink">{title}</h3>
+    <p className="mt-1.5 text-base text-mute">{description}</p>
+    {action && <div className="mt-4">{action}</div>}
   </div>
 );
 
@@ -102,40 +76,23 @@ export const ToastContainer: React.FC = () => {
       aria-live="polite"
     >
       {toasts.map((toast) => {
-        const Icon =
-          toast.variant === 'success'
-            ? CheckCircle2
-            : toast.variant === 'error'
-              ? AlertCircle
-              : Info;
-        const iconColor =
-          toast.variant === 'success'
-            ? 'text-emerald-600 dark:text-emerald-400'
-            : toast.variant === 'error'
-              ? 'text-red-600 dark:text-red-400'
-              : 'text-[#0D9488] dark:text-[#2DD4BF]';
-
         return (
           <div
             key={toast.id}
-            className="animate-toast surface-card pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-[18px] px-4 py-3.5 ring-1 ring-slate-900/5 dark:ring-white/[0.06]"
+            role={toast.variant === 'error' ? 'alert' : 'status'}
+            className={`animate-toast pointer-events-auto flex w-full max-w-md items-start gap-3 px-4 py-3 shadow-[0_6px_24px_rgba(0,0,0,0.25)] ${
+              toast.variant === 'error' ? 'bg-danger text-white dark:text-black' : 'bg-ink text-paper'
+            }`}
           >
-            <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${iconColor}`} />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">
-                {toast.title}
-              </p>
-              {toast.description && (
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  {toast.description}
-                </p>
-              )}
+              <p className="text-sm font-bold">{toast.title}</p>
+              {toast.description && <p className="mt-0.5 text-sm opacity-80">{toast.description}</p>}
             </div>
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Скрыть уведомление"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              className="-mt-1 -mr-2 flex h-9 w-9 shrink-0 items-center justify-center opacity-70 hover:opacity-100"
             >
               <X className="h-4 w-4" />
             </button>

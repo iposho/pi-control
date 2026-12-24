@@ -12,8 +12,8 @@ import {EFFORT_LABEL} from '../modules/assistant';
 import {useApp} from '../context/AppContext';
 
 const field =
-  'mt-1 min-h-[44px] w-full rounded-[12px] border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0D9488] dark:border-white/[0.1] dark:bg-[#151B26] dark:text-[#EEF2F6]';
-const button = 'min-h-[44px] rounded-[12px] px-4 text-sm font-medium transition-colors disabled:opacity-50';
+  'mt-1 min-h-[44px] w-full rounded-ui border border-rule bg-paper px-3 text-sm text-ink outline-none focus:border-ink ';
+const button = 'min-h-[44px] rounded-ui px-4 text-sm font-medium transition-colors disabled:opacity-50';
 const usd = (value: number) =>
   `${value.toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: value < 1 ? 3 : 2})} $`;
 const tokens = (value: number) => value.toLocaleString('ru-RU');
@@ -38,15 +38,15 @@ const ProviderKey: React.FC<{
         });
       }}
     >
-      <p className="text-sm font-medium text-slate-900 dark:text-[#EEF2F6]">
+      <p className="text-sm font-medium text-ink">
         {provider.title}
-        <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+        <span className="ml-2 text-xs font-normal text-mute">
           {provider.configured ? `подключён, ключ ${provider.keyHint}` : 'не подключён'}
         </span>
       </p>
-      <label className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
+      <label className="mt-1 block text-xs text-mute">
         {provider.configured ? 'Новый ключ' : 'Ключ'} ({provider.keyExample}) — создаётся на{' '}
-        <a href={provider.keyUrl} target="_blank" rel="noreferrer" className="font-medium text-[#0D9488] underline dark:text-[#2DD4BF]">
+        <a href={provider.keyUrl} target="_blank" rel="noreferrer" className="font-medium text-link underline">
           {host}
         </a>
         <input
@@ -61,7 +61,7 @@ const ProviderKey: React.FC<{
         <button
           type="submit"
           disabled={busy || value.trim() === ''}
-          className={`${button} bg-[#0D9488] text-white dark:bg-[#14B8A6] dark:text-[#071513]`}
+          className={`${button} bg-accent text-black `}
         >
           Проверить и сохранить
         </button>
@@ -71,7 +71,7 @@ const ProviderKey: React.FC<{
               type="button"
               disabled={busy}
               onClick={() => void run(() => api.assistant.testKey(provider.id))}
-              className={`${button} bg-slate-100 text-slate-900 dark:bg-white/[0.06] dark:text-[#EEF2F6]`}
+              className={`${button} bg-wash text-ink `}
             >
               Проверить связь
             </button>
@@ -79,7 +79,7 @@ const ProviderKey: React.FC<{
               type="button"
               disabled={busy}
               onClick={() => void run(() => api.assistant.saveSettings({apiKey: null, provider: provider.id}))}
-              className={`${button} text-red-600 dark:text-red-400`}
+              className={`${button} text-danger `}
             >
               Удалить ключ
             </button>
@@ -140,12 +140,11 @@ export const AssistantSettings: React.FC = () => {
   const providerTitle = (id: string) => settings.providers.find((provider) => provider.id === id)?.title ?? id;
 
   return (
-    <section className="surface-card animate-card-enter rounded-[22px] p-5">
+    <section className="surface-card">
       <div className="flex items-center gap-2">
-        <Bot className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
-        <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">Помощник</h2>
+        <h2 className="section-title text-ink">Помощник</h2>
       </div>
-      <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+      <p className="mt-2 text-sm text-mute">
         {connected.length > 0
           ? `Подключены: ${connected.map((provider) => provider.title).join(', ')}. Модель для новых разговоров: ${model?.title ?? settings.model}.`
           : 'Не подключён: нужен ключ хотя бы одного провайдера.'}
@@ -154,20 +153,20 @@ export const AssistantSettings: React.FC = () => {
       {usage && (
         <div className="mt-4 space-y-4">
           <div>
-            <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Остаток</h3>
+            <h3 className="text-sm font-bold text-ink">Остаток</h3>
             {usage.remainingUsd === null ? (
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Кредиты на месяц не заданы.</p>
+              <p className="mt-1 text-sm text-mute">Кредиты на месяц не заданы.</p>
             ) : (
               <>
-                <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900 dark:text-[#EEF2F6]">
+                <p className="mt-1 text-2xl font-bold tabular-nums text-ink">
                   {usd(usage.remainingUsd)}
-                  <span className="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">
+                  <span className="ml-2 text-sm font-normal text-mute">
                     из {usd(usage.creditUsd)} на этот месяц
                   </span>
                 </p>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/[0.08]">
+                <div className="mt-2 h-1.5 overflow-hidden bg-wash-2">
                   <div
-                    className="h-full rounded-full bg-[#0D9488] dark:bg-[#14B8A6]"
+                    className="h-full bg-ink"
                     style={{width: `${Math.round((usage.remainingUsd / usage.creditUsd) * 100)}%`}}
                   />
                 </div>
@@ -181,7 +180,7 @@ export const AssistantSettings: React.FC = () => {
             ] as const
           ).map(([title, main]) => (
             <div key={title}>
-              <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{title}</h3>
+              <h3 className="text-sm font-bold text-ink">{title}</h3>
               <dl className="mt-1 grid grid-cols-3 gap-3 text-sm">
                 {(
                   [
@@ -191,10 +190,10 @@ export const AssistantSettings: React.FC = () => {
                   ] as const
                 ).map(([label, day]) => (
                   <div key={label}>
-                    <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
-                    <dd className="mt-0.5 font-semibold tabular-nums text-slate-900 dark:text-[#EEF2F6]">{main(day)}</dd>
+                    <dt className="text-xs text-mute">{label}</dt>
+                    <dd className="mt-0.5 font-bold tabular-nums text-ink">{main(day)}</dd>
                     {title === 'Использование' && (
-                      <dd className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                      <dd className="text-xs text-mute tabular-nums">
                         {tokens(day.input + day.cacheRead + day.cacheWrite)} токенов на вход
                         <br />
                         {tokens(day.output)} на выход
@@ -207,7 +206,7 @@ export const AssistantSettings: React.FC = () => {
           ))}
         </div>
       )}
-      <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+      <p className="mt-3 text-xs text-mute">
 {usage?.providers.some((provider) => provider.id !== 'anthropic' && provider.monthCostUsd > 0) &&
           `За месяц по провайдерам: ${usage.providers.filter((provider) => provider.monthCostUsd > 0).map((provider) => `${provider.title} — ${usd(provider.monthCostUsd)}`).join(', ')}. Остаток кредитов считается только по Anthropic. `}
                 Расходы и остаток — расчёт по обращениям из этого приложения и опубликованным ценам. Если тем же
@@ -215,13 +214,13 @@ export const AssistantSettings: React.FC = () => {
       </p>
 
       {!settings.canEdit ? (
-        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-3 text-xs text-mute">
           Менять настройки помощника может только суперпользователь.
         </p>
       ) : (
         <>
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="block text-xs text-slate-500 dark:text-slate-400">
+            <label className="block text-xs text-mute">
               Модель для новых разговоров
               <select
                 value={settings.model}
@@ -242,7 +241,7 @@ export const AssistantSettings: React.FC = () => {
                 ))}
               </select>
             </label>
-            <label className="block text-xs text-slate-500 dark:text-slate-400">
+            <label className="block text-xs text-mute">
               Глубина рассуждений для новых разговоров
               <select
                 value={settings.effort}
@@ -259,25 +258,25 @@ export const AssistantSettings: React.FC = () => {
                 ))}
               </select>
             </label>
-            <label className="flex min-h-[44px] items-center gap-3 text-sm text-slate-700 sm:col-span-2 dark:text-slate-200">
+            <label className="flex min-h-[44px] items-center gap-3 text-sm text-ink sm:col-span-2">
               <input
                 type="checkbox"
                 checked={settings.showThinking}
                 disabled={busy}
                 onChange={(event) => void run(() => api.assistant.saveSettings({showThinking: event.target.checked}))}
-                className="h-5 w-5 accent-[#0D9488]"
+                className="h-5 w-5 accent-ink"
               />
               Показывать краткий ход рассуждений модели
             </label>
-            <label className="block text-xs text-slate-500 dark:text-slate-400">
+            <label className="block text-xs text-mute">
               Потолок расхода за месяц, $ (0 — без потолка)
               <input inputMode="decimal" value={limit} onChange={(event) => setLimit(event.target.value)} className={field} />
             </label>
-            <label className="block text-xs text-slate-500 dark:text-slate-400">
+            <label className="block text-xs text-mute">
               Кредиты на API в месяц, $ (0 — не считать остаток)
               <input inputMode="decimal" value={credit} onChange={(event) => setCredit(event.target.value)} className={field} />
             </label>
-            <label className="block text-xs text-slate-500 dark:text-slate-400">
+            <label className="block text-xs text-mute">
               Шагов на один вопрос (1–30)
               <input inputMode="numeric" value={steps} onChange={(event) => setSteps(event.target.value)} className={field} />
             </label>
@@ -295,17 +294,17 @@ export const AssistantSettings: React.FC = () => {
                   })
                 )
               }
-              className={`${button} bg-slate-100 text-slate-900 dark:bg-white/[0.06] dark:text-[#EEF2F6]`}
+              className={`${button} bg-wash text-ink `}
             >
               Сохранить пределы
             </button>
           </div>
 
           {models && (
-            <div className="mt-5 border-t border-slate-100 pt-4 dark:border-white/[0.06]">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">Тарифы</h3>
-              <table className="mt-2 w-full text-left text-xs tabular-nums text-slate-700 dark:text-slate-200">
-                <thead className="text-slate-500 dark:text-slate-400">
+            <div className="mt-5 border-t border-rule pt-4">
+              <h3 className="text-base font-bold text-ink">Тарифы</h3>
+              <table className="mt-2 w-full text-left text-xs tabular-nums text-ink">
+                <thead className="text-mute">
                   <tr>
                     <th className="py-1.5 font-normal">Модель</th>
                     <th className="py-1.5 text-right font-normal">Вход</th>
@@ -315,10 +314,10 @@ export const AssistantSettings: React.FC = () => {
                 </thead>
                 <tbody>
                   {models.models.map((item) => (
-                    <tr key={item.id} className="border-t border-slate-100 dark:border-white/[0.06]">
+                    <tr key={item.id} className="border-t border-rule">
                       <td className="py-1.5">
                         {item.title}
-                        <span className="ml-1.5 text-slate-500 dark:text-slate-400">{providerTitle(item.provider)}</span>
+                        <span className="ml-1.5 text-mute">{providerTitle(item.provider)}</span>
                       </td>
                       <td className="py-1.5 text-right">{usd(item.input)}</td>
                       <td className="py-1.5 text-right">{usd(item.output)}</td>
@@ -327,7 +326,7 @@ export const AssistantSettings: React.FC = () => {
                   ))}
                 </tbody>
               </table>
-              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-2 text-xs text-mute">
                 Доллары за миллион токенов.{' '}
                 {models.updatedAt
                   ? `Обновлены ${new Date(models.updatedAt).toLocaleString('ru-RU')} из открытого справочника цен; обновляются раз в сутки.`
@@ -337,16 +336,16 @@ export const AssistantSettings: React.FC = () => {
                 type="button"
                 disabled={busy}
                 onClick={() => void run(api.assistant.refreshPrices)}
-                className={`${button} mt-2 bg-slate-100 text-slate-900 dark:bg-white/[0.06] dark:text-[#EEF2F6]`}
+                className={`${button} mt-2 bg-wash text-ink `}
               >
                 Обновить тарифы сейчас
               </button>
             </div>
           )}
 
-          <div className="mt-5 border-t border-slate-100 pt-4 dark:border-white/[0.06]">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">Провайдеры и ключи</h3>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+          <div className="mt-5 border-t border-rule pt-4">
+            <h3 className="text-base font-bold text-ink">Провайдеры и ключи</h3>
+            <p className="mt-1 text-xs leading-relaxed text-mute">
               Ключ создаётся на сайте провайдера и вставляется сюда; сервер проверит его и только потом
               сохранит. Ключи хранятся только на Raspberry Pi и обратно в приложение не передаются.
               Вопросы и вывод команд отправляются тому провайдеру, чья модель выбрана в разговоре. Счёт

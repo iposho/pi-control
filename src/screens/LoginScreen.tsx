@@ -4,10 +4,7 @@ import {ApiError} from '../api/errors';
 import {useAuth} from '../context/AuthContext';
 
 const inputClass =
-  'mt-1.5 block min-h-[50px] w-full rounded-[14px] bg-slate-100 px-4 text-[16px] text-slate-900 ' +
-  'outline-none ring-0 transition-shadow placeholder:text-slate-400 ' +
-  'focus-visible:shadow-[0_0_0_2px_#0D9488] dark:bg-white/[0.06] dark:text-[#EEF2F6] ' +
-  'dark:focus-visible:shadow-[0_0_0_2px_#2DD4BF]';
+  'mt-1.5 block min-h-[50px] w-full px-3.5 text-[17px] text-ink outline-none';
 
 export const LoginScreen: React.FC = () => {
   const {state, signIn, retry} = useAuth();
@@ -45,33 +42,24 @@ export const LoginScreen: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-[#F2F5F8] px-6 text-[#0F172A] pt-safe pb-safe dark:bg-[#0B0F14] dark:text-[#EEF2F6]">
-      <div className="surface-card animate-card-enter w-full max-w-sm rounded-[24px] p-6">
-        <img src="/icon.svg" alt="" aria-hidden="true" className="h-12 w-12 rounded-[14px]" />
-        <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-900 dark:text-[#EEF2F6]">
-          Вход в Pi Control
-        </h1>
+    <div className="flex min-h-dvh flex-col justify-center bg-paper px-6 text-ink pt-safe pb-safe">
+      <div className="mx-auto w-full max-w-sm">
+        <h1 className="screen-title">Pi Control</h1>
+        <p className="mt-2 text-base text-mute">Пульт домашнего сервера. Войдите, чтобы продолжить.</p>
 
         {notice && (
-          <div
-            role="status"
-            className="mt-4 flex items-center justify-between gap-3 rounded-[14px] bg-amber-500/12 px-4 py-3 text-sm text-amber-800 dark:text-amber-300"
-          >
-            <span>{notice}</span>
+          <p role="status" className="mt-5 bg-accent px-3.5 py-2.5 text-sm text-black">
+            {notice}{' '}
             {reason === 'unreachable' && (
-              <button
-                type="button"
-                onClick={retry}
-                className="shrink-0 font-semibold underline underline-offset-2"
-              >
+              <button type="button" onClick={retry} className="underline decoration-dashed underline-offset-4">
                 Повторить
               </button>
             )}
-          </div>
+          </p>
         )}
 
-        <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+        <form onSubmit={submit} className="mt-7 space-y-5" noValidate>
+          <label className="block text-sm text-ink">
             Почта
             <input
               type="email"
@@ -87,7 +75,7 @@ export const LoginScreen: React.FC = () => {
             />
           </label>
 
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="block text-sm text-ink">
             Пароль
             <input
               type="password"
@@ -101,7 +89,7 @@ export const LoginScreen: React.FC = () => {
           </label>
 
           {error && (
-            <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">
+            <p role="alert" className="text-sm text-danger">
               {error}
             </p>
           )}
@@ -109,7 +97,7 @@ export const LoginScreen: React.FC = () => {
           <button
             type="submit"
             disabled={pending || !email.trim() || !password}
-            className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#0D9488] px-5 text-[15px] font-semibold text-white transition-transform active:scale-[0.98] disabled:opacity-50 dark:bg-[#14B8A6] dark:text-[#071513]"
+            className="flex min-h-[50px] items-center justify-center gap-2 bg-accent px-8 text-[17px] font-medium text-black disabled:opacity-45"
           >
             {pending && <Loader2 className="h-4 w-4 animate-spin" />}
             Войти

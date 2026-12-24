@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type {AddressInfo} from 'node:net';
 import {describe, test} from 'node:test';
 import {createApp} from '../../app.ts';
-import {createMediaModule} from './index.ts';
+import {createLastTrackStore, createMediaModule} from './index.ts';
 import {MediaError, parseMixer, parsePlayback} from './player.ts';
 import type {CommandRunner} from './player.ts';
 
@@ -26,6 +26,34 @@ describe('разбор состояния плеера', () => {
     assert.deepEqual(parseMixer('  Front Left: Playback 45875 [70%] [on]\n'), {volume: 70, muted: false});
     assert.deepEqual(parseMixer('  Mono: Playback 0 [0%] [-99.00dB] [off]'), {volume: 0, muted: true});
     assert.equal(parseMixer('amixer: Unable to find simple control'), null);
+  });
+});
+
+describe('последний игравший трек', () => {
+  const track = {title: 'Masters of the Universe', artist: 'Juno Reactor', album: null, coverUrl: null};
+
+  test('запоминается вместе со временем и переживает перезапуск', async () => {
+    const {mkdtempSync, rmSync} = await import('node:fs');
+    const os = await import('node:os');
+    const nodePath = await import('node:path');
+    const dir = mkdtempSync(nodePath.join(os.tmpdir(), 'pi-control-media-'));
+    try {
+      const file = nodePath.join(dir, 'nested', 'last.json');
+      const store = createLastTrackStore(file);
+      assert.equal(store.get(), null);
+      store.remember(track, new Date('2026-12-24T10:00:00Z'));
+      assert.deepEqual(store.get(), {...track, playedAt: '2026-12-24T10:00:00.000Z'});
+      assert.deepEqual(createLastTrackStore(file).get(), {...track, playedAt: '2026-12-24T10:00:00.000Z'});
+    } finally {
+      rmSync(dir, {recursive: true, force: true});
+    }
+  });
+
+  test('без файла помнит до перезапуска; испорченный файл не мешает', () => {
+    const store = createLastTrackStore(null);
+    store.remember(track, new Date('2026-12-24T10:00:00Z'));
+    assert.equal(store.get()?.title, track.title);
+    assert.equal(createLastTrackStore('/nonexistent/last.json').get(), null);
   });
 });
 
@@ -83,6 +111,8 @@ describe('API «Медиа»', () => {
         track: {title: 'Masters of the Universe', artist: 'Juno Reactor', album: null, coverUrl: null},
         volume: 70,
         muted: false,
+        // Пока трек играет, «последний игравший» не нужен.
+        lastTrack: null,
       });
 
       const volume = await api.call('POST', '/volume', {volume: 35});

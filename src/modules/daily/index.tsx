@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {CloudSun} from 'lucide-react';
+import {Banknote, CloudSun} from 'lucide-react';
 import {api, type WeatherPlace} from '../../api/client';
 import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/States';
 import {useApp} from '../../context/AppContext';
@@ -16,43 +16,95 @@ const WEEKDAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 const dayName = (date: string, index: number) =>
   index === 0 ? 'сегодня' : index === 1 ? 'завтра' : WEEKDAYS[new Date(`${date}T12:00:00`).getDay()];
 
-const card = 'surface-card animate-card-enter rounded-[22px] p-5 sm:p-6';
-const heading = 'text-base font-semibold text-slate-900 dark:text-[#EEF2F6]';
-const muted = 'text-slate-500 dark:text-slate-400';
+const card = 'surface-card ';
+const heading = 'section-title text-ink ';
+const muted = 'text-mute ';
 const field =
-  'min-h-[44px] w-full rounded-[12px] border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0D9488] dark:border-white/[0.1] dark:bg-[#151B26] dark:text-[#EEF2F6]';
+  'min-h-[44px] w-full rounded-ui border border-rule bg-paper px-3 text-sm text-ink outline-none focus:border-ink ';
 const button =
-  'min-h-[44px] rounded-[12px] bg-slate-100 px-4 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-200/80 disabled:opacity-50 dark:bg-white/[0.06] dark:text-[#EEF2F6] dark:hover:bg-white/[0.1]';
+  'min-h-[44px] rounded-ui bg-wash px-4 text-sm font-medium text-ink transition-colors hover:bg-wash-2 disabled:opacity-50 ';
 
-const DailyWidget: React.FC = () => {
+/** Плитка на главной: погода сейчас. */
+const WeatherWidget: React.FC = () => {
   const weather = useApiQuery('daily_weather', api.daily.getWeather);
-  const rates = useApiQuery('daily_rates', api.daily.getRates);
 
   if (weather.loading) return <WidgetSkeleton />;
   if (weather.error || !weather.data) {
     return <ErrorState compact message={weather.error ?? 'Нет данных'} onRetry={() => void weather.refetch()} />;
   }
-  const usd = rates.data?.currencies.find((currency) => currency.code === 'USD');
+  const {current, days, place} = weather.data;
+  const today = days[0];
+  const details = [
+    current.feelsLike !== null && `ощущается как ${degrees(current.feelsLike)}`,
+    current.wind !== null && `ветер ${amount(current.wind)}${NBSP}м/с`,
+    current.humidity !== null && `влажность ${Math.round(current.humidity)}${NBSP}%`,
+  ].filter(Boolean);
 
   return (
-    <div className="surface-card animate-card-enter flex h-full flex-col justify-between gap-3.5 rounded-[22px] p-5 transition-transform active:scale-[0.99]">
+    <div className="surface-card">
       <div className="flex items-center gap-2.5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[#0D9488]/10 text-[#0D9488] dark:bg-[#14B8A6]/12 dark:text-[#2DD4BF]">
-          <CloudSun className="h-[18px] w-[18px]" />
-        </div>
-        <span className="text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">{weather.data.place.name}</span>
+        <CloudSun className="h-[18px] w-[18px]" />
+        <span className="text-base font-bold text-ink">Погода · {place.name}</span>
       </div>
-      <div>
-        <p className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-[#EEF2F6]">
-          {degrees(weather.data.current.temperature)}
-          <span className={`ml-2 text-sm font-normal ${muted}`}>{weather.data.current.text.toLowerCase()}</span>
+      <p className="mt-3 text-[28px] leading-none font-bold tracking-tight tabular-nums text-ink">
+        {degrees(current.temperature)}
+        <span className={`ml-2 text-sm font-normal tracking-normal ${muted}`}>{current.text.toLowerCase()}</span>
+      </p>
+      {details.length > 0 && <p className={`mt-2 text-xs tabular-nums ${muted}`}>{details.join(' · ')}</p>}
+      {today && (
+        <p className={`mt-0.5 text-xs tabular-nums ${muted}`}>
+          сегодня {degrees(today.min)} … {degrees(today.max)}
+          {today.precipitation !== null && today.precipitation >= 30
+            ? `, осадки ${Math.round(today.precipitation)}${NBSP}%`
+            : ''}
         </p>
-        {usd && (
-          <p className={`mt-0.5 text-xs tabular-nums ${muted}`}>
-            доллар {amount(usd.buy)} / {amount(usd.sell)} ֏
-          </p>
-        )}
+      )}
+    </div>
+  );
+};
+
+/** Плитка на главной: курсы всех валют. */
+const RatesWidget: React.FC = () => {
+  const rates = useApiQuery('daily_rates', api.daily.getRates);
+
+  if (rates.loading) return <WidgetSkeleton />;
+  if (rates.error || !rates.data) {
+    return <ErrorState compact message={rates.error ?? 'Нет данных о курсах'} onRetry={() => void rates.refetch()} />;
+  }
+
+  return (
+    <div className="surface-card">
+      <div className="flex items-center gap-2.5">
+        <Banknote className="h-[18px] w-[18px]" />
+        <span className="text-base font-bold text-ink">Курсы валют</span>
       </div>
+      {rates.data.currencies.length === 0 ? (
+        <p className={`mt-3 text-sm ${muted}`}>Курсов в базе пока нет.</p>
+      ) : (
+        <table className="mt-2 w-full text-sm tabular-nums">
+          <thead className={`text-xs ${muted}`}>
+            <tr>
+              <th className="py-1 text-left font-normal">За 1</th>
+              <th className="py-1 text-right font-normal">покупка</th>
+              <th className="py-1 text-right font-normal">продажа</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rates.data.currencies.map((currency) => (
+              <tr key={currency.code} className="border-t border-rule text-ink">
+                <td className="py-1.5">{currency.code}</td>
+                <td className="py-1.5 text-right font-medium">{amount(currency.buy)} ֏</td>
+                <td className="py-1.5 text-right font-medium">{amount(currency.sell)} ֏</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {rates.data.cross.length > 0 && (
+        <p className={`mt-2 text-xs tabular-nums ${muted}`}>
+          {rates.data.cross.map((pair) => `${pair.pair} — ${amount(pair.value)}`).join(' · ')}
+        </p>
+      )}
     </div>
   );
 };
@@ -99,7 +151,7 @@ const PlacePicker: React.FC<{onChosen: () => void}> = ({onChosen}) => {
       </form>
       {found && found.length === 0 && <p className={`mt-2 text-sm ${muted}`}>Такого города не нашлось.</p>}
       {found && found.length > 0 && (
-        <ul className="mt-2 divide-y divide-slate-100 dark:divide-white/[0.06]">
+        <ul className="mt-2 divide-y divide-rule">
           {found.map((place) => (
             <li key={`${place.latitude},${place.longitude}`}>
               <button
@@ -111,7 +163,7 @@ const PlacePicker: React.FC<{onChosen: () => void}> = ({onChosen}) => {
                     onChosen();
                   })
                 }
-                className="flex min-h-[44px] w-full items-baseline gap-2 py-2 text-left text-sm text-slate-900 dark:text-[#EEF2F6]"
+                className="flex min-h-[44px] w-full items-baseline gap-2 py-2 text-left text-sm text-ink"
               >
                 {place.name}
                 {place.country && <span className={`text-xs ${muted}`}>{place.country}</span>}
@@ -167,9 +219,9 @@ const SleepCard: React.FC = () => {
             <th className="py-1.5 text-right font-normal">Встать, если лечь сейчас</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+        <tbody className="divide-y divide-rule">
           {rows.map((row) => (
-            <tr key={row.cycles} className="text-slate-900 dark:text-[#EEF2F6]">
+            <tr key={row.cycles} className="text-ink">
               <td className="py-2.5">
                 {hours(row.cycles)}
                 <span className={`ml-2 text-xs ${muted}`}>{row.cycles} циклов</span>
@@ -196,20 +248,20 @@ const DailyScreen: React.FC = () => {
   if (weather.loading && rates.loading) return <ScreenSkeleton />;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-x-10 gap-y-10 lg:grid-cols-2">
       <div className={`${card} lg:row-span-2`}>
         {weather.error || !weather.data ? (
           <ErrorState compact message={weather.error ?? 'Нет данных о погоде'} onRetry={() => void weather.refetch()} />
         ) : (
           <>
-            <p className={`text-xs tracking-wide uppercase ${muted}`}>
+            <p className={`text-sm ${muted}`}>
               {weather.data.place.name}
               {weather.data.place.country ? `, ${weather.data.place.country}` : ''}
             </p>
-            <p className="mt-1 text-[64px] leading-none font-semibold tracking-tight tabular-nums text-slate-900 dark:text-[#EEF2F6]">
+            <p className="mt-1 text-[64px] leading-none font-bold tracking-tight tabular-nums text-ink">
               {degrees(weather.data.current.temperature)}
             </p>
-            <p className="mt-3 text-[15px] text-slate-800 dark:text-slate-200">
+            <p className="mt-3 text-[15px] text-ink">
               {weather.data.current.text}
               {weather.data.current.feelsLike !== null && `, ощущается как ${degrees(weather.data.current.feelsLike)}`}
             </p>
@@ -222,17 +274,17 @@ const DailyScreen: React.FC = () => {
                 .join(' · ')}
             </p>
             <table className="mt-5 w-full text-sm tabular-nums">
-              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+              <tbody className="divide-y divide-rule">
                 {weather.data.days.map((day, index) => (
                   <tr key={day.date}>
                     <td className={`w-20 py-2.5 ${muted}`}>{dayName(day.date, index)}</td>
-                    <td className="py-2.5 text-slate-800 dark:text-slate-200">
+                    <td className="py-2.5 text-ink">
                       {day.text}
                       {day.precipitation !== null && day.precipitation >= 30 && (
                         <span className={`ml-2 text-xs ${muted}`}>осадки {Math.round(day.precipitation)}{NBSP}%</span>
                       )}
                     </td>
-                    <td className="py-2.5 text-right whitespace-nowrap text-slate-900 dark:text-[#EEF2F6]">
+                    <td className="py-2.5 text-right whitespace-nowrap text-ink">
                       <span className={muted}>{degrees(day.min)}</span> … <span className="font-medium">{degrees(day.max)}</span>
                     </td>
                   </tr>
@@ -273,9 +325,9 @@ const DailyScreen: React.FC = () => {
                   <th className="py-1.5 text-right font-normal">Банк продаёт</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+              <tbody className="divide-y divide-rule">
                 {rates.data.currencies.map((currency) => (
-                  <tr key={currency.code} className="text-slate-900 dark:text-[#EEF2F6]">
+                  <tr key={currency.code} className="text-ink">
                     <td className="py-2.5">{currency.code}</td>
                     <td className="py-2.5 text-right font-medium">{amount(currency.buy)} ֏</td>
                     <td className="py-2.5 text-right font-medium">{amount(currency.sell)} ֏</td>
@@ -284,7 +336,7 @@ const DailyScreen: React.FC = () => {
               </tbody>
             </table>
             {rates.data.cross.length > 0 && (
-              <p className="mt-3 text-sm tabular-nums text-slate-800 dark:text-slate-200">
+              <p className="mt-3 text-sm tabular-nums text-ink">
                 {rates.data.cross.map((pair) => `${pair.pair} — ${amount(pair.value)}`).join(' · ')}
               </p>
             )}
@@ -305,6 +357,7 @@ export const dailyModule: AppModule = {
   id: 'daily',
   title: 'Сводка',
   icon: CloudSun,
-  Widget: DailyWidget,
+  Widget: WeatherWidget,
+  extraWidgets: [RatesWidget],
   Screen: DailyScreen,
 };

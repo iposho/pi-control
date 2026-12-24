@@ -5,23 +5,24 @@ import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/State
 import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import type {AppModule} from '../../types/module';
+import {formatWhen} from '../../utils/format';
 
 function getMediaStatusMeta(state: MediaState): {label: string; textClass: string} {
   if (!state.isRunning) {
     return {
       label: 'Плеер не запущен',
-      textClass: 'text-slate-500 dark:text-slate-400',
+      textClass: 'text-mute ',
     };
   }
   if (state.isPlaying) {
     return {
       label: 'Играет',
-      textClass: 'text-[#0D9488] dark:text-[#2DD4BF]',
+      textClass: 'text-link ',
     };
   }
   return {
     label: 'Тишина',
-    textClass: 'text-slate-500 dark:text-slate-400',
+    textClass: 'text-mute ',
   };
 }
 
@@ -39,7 +40,7 @@ const AlbumCover: React.FC<{src: string | null; alt: string; className?: string}
   if (!src || failed) {
     return (
       <div
-        className={`surface-elevated flex items-center justify-center text-slate-400 dark:text-slate-500 ${className}`}
+        className={`surface-elevated flex items-center justify-center text-faint ${className}`}
       >
         <Music className="h-8 w-8" />
       </div>
@@ -77,14 +78,14 @@ const MediaWidget: React.FC = () => {
   const statusMeta = getMediaStatusMeta(data);
 
   return (
-    <div className="surface-card animate-card-enter flex h-full flex-col justify-between gap-4 rounded-[22px] p-5 transition-transform active:scale-[0.99]">
+    <div className="surface-card flex h-full flex-col justify-between gap-4">
       <div>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[#0D9488]/10 text-[#0D9488] dark:bg-[#14B8A6]/12 dark:text-[#2DD4BF]">
+            <div className="flex items-center text-ink">
               <Music className="h-[18px] w-[18px]" />
             </div>
-            <span className="text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">
+            <span className="text-base font-bold text-ink">
               Медиа
             </span>
           </div>
@@ -93,47 +94,47 @@ const MediaWidget: React.FC = () => {
           </span>
         </div>
 
-        <div className="mt-4 flex items-center gap-3.5">
-          <AlbumCover
-            src={data.track?.coverUrl ?? null}
-            alt={data.track ? `Обложка ${data.track.title}` : 'Обложка отсутствует'}
-            className="h-14 w-14 shrink-0 rounded-[14px]"
-          />
-          <div className="min-w-0 flex-1">
-            {data.track ? (
-              <>
-                <p className="truncate text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">
-                  {data.track.title}
-                </p>
-                <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-                  {data.track.artist ?? '—'}
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="truncate text-sm font-medium text-slate-500 dark:text-slate-400">
-                  {data.isRunning ? 'Трек не определён' : 'Нет воспроизведения'}
-                </p>
-                <p className="mt-0.5 truncate text-xs text-slate-400 dark:text-slate-500">
-                  —
-                </p>
-              </>
-            )}
-          </div>
-        </div>
+        {(() => {
+          // Когда тихо, показываем то, что играло последним.
+          const shown = data.track ?? data.lastTrack ?? null;
+          return (
+            <div className="mt-4 flex items-center gap-3.5">
+              <AlbumCover
+                src={shown?.coverUrl ?? null}
+                alt={shown ? `Обложка ${shown.title}` : 'Обложка отсутствует'}
+                className="h-14 w-14 shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                {shown ? (
+                  <>
+                    <p className="truncate text-sm font-bold text-ink">{shown.title}</p>
+                    <p className="mt-0.5 truncate text-xs text-mute">
+                      {data.track ? '' : 'играл последним · '}
+                      {shown.artist ?? '—'}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-mute">
+                    {data.isRunning ? 'Ничего не играет' : 'Плеер не запущен'}
+                  </p>
+                )}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 tabular-nums dark:border-white/[0.06] dark:text-slate-400">
+      <div className="flex items-center justify-between gap-2 border-t border-rule pt-3 text-xs text-mute tabular-nums">
         <span className="inline-flex items-center gap-1.5">
           {data.muted ? (
-            <VolumeX className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+            <VolumeX className="h-3.5 w-3.5 text-warn" />
           ) : (
             <Volume2 className="h-3.5 w-3.5" />
           )}
           {data.muted ? 'Без звука' : `Громкость ${data.volume}%`}
         </span>
         {isStale && updatedAt && (
-          <span className="text-amber-600 dark:text-amber-400">
+          <span className="text-warn">
             кэш {formatTimeShort(updatedAt)}
           </span>
         )}
@@ -239,58 +240,63 @@ const MediaScreen: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
-      <div className="surface-card animate-card-enter rounded-[24px] p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            Состояние плеера
-          </span>
-          <span className={`text-xs font-semibold ${statusMeta.textClass}`}>
-            {statusMeta.label}
-          </span>
-        </div>
-
-        {/* Обложка или нейтральная заглушка */}
-        <div className="mx-auto mt-5 aspect-square w-full max-w-[260px] overflow-hidden rounded-[20px]">
-          <AlbumCover
-            src={m.track?.coverUrl ?? null}
-            alt={m.track ? `Обложка ${m.track.title}` : 'Нет обложки'}
-            className="h-full w-full"
-          />
-        </div>
-
-        <div className="mt-6 text-center">
-          {m.track ? (
-            <>
-              <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-[#EEF2F6]">
-                {m.track.title}
-              </h2>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                {[m.track.artist, m.track.album].filter(Boolean).join(' · ') || '—'}
-              </p>
-            </>
-          ) : (
-            <>
-              <h2 className="text-lg font-semibold text-slate-700 dark:text-slate-300">
-                {m.isRunning ? 'Нет данных о треке' : 'Плеер не запущен'}
-              </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {m.isRunning
-                  ? 'Сервер не передал название текущего трека'
-                  : 'Запустите воспроизведение на сервере Raspberry Pi'}
-              </p>
-            </>
-          )}
-        </div>
+    <div className="max-w-xl space-y-10">
+      <div>
+        {m.track ? (
+          <>
+            {/* Обложка есть только у играющего трека: пустую заглушку не показываем. */}
+            <div className="aspect-square w-full max-w-[260px] overflow-hidden">
+              <AlbumCover
+                src={m.track.coverUrl ?? null}
+                alt={`Обложка ${m.track.title}`}
+                className="h-full w-full"
+              />
+            </div>
+            <p className="mt-4 text-sm text-mute">{statusMeta.label}</p>
+            <h2 className="figure mt-1 text-ink">{m.track.title}</h2>
+            <p className="mt-2 text-base text-mute">
+              {[m.track.artist, m.track.album].filter(Boolean).join(' · ') || '—'}
+            </p>
+          </>
+        ) : m.lastTrack ? (
+          <>
+            <h2 className="figure text-ink">{m.isRunning ? 'Тишина' : 'Плеер не запущен'}</h2>
+            <p className="mt-4 text-sm text-mute">
+              Последним играл, {formatWhen(m.lastTrack.playedAt)}
+            </p>
+            <div className="mt-2 flex items-center gap-4">
+              <AlbumCover
+                src={m.lastTrack.coverUrl}
+                alt={`Обложка ${m.lastTrack.title}`}
+                className="h-20 w-20 shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="section-title text-ink">{m.lastTrack.title}</p>
+                <p className="mt-1 text-base text-mute">
+                  {[m.lastTrack.artist, m.lastTrack.album].filter(Boolean).join(' · ') || '—'}
+                </p>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <h2 className="figure text-ink">{m.isRunning ? 'Тишина' : 'Плеер не запущен'}</h2>
+            <p className="mt-2 max-w-md text-base text-mute">
+              {m.isRunning
+                ? 'Сейчас ничего не играет. Когда что-нибудь включите, здесь останется последний трек.'
+                : 'Включите музыку на Raspberry Pi — здесь появятся название и обложка.'}
+            </p>
+          </>
+        )}
       </div>
 
       {/* Громкость и кнопка «Без звука» */}
-      <div className="surface-card animate-card-enter rounded-[22px] p-5">
+      <div className="surface-card">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium text-slate-900 dark:text-[#EEF2F6]">
+          <span className="text-sm font-medium text-ink">
             Громкость
           </span>
-          <span className="text-sm font-semibold text-slate-900 tabular-nums dark:text-[#EEF2F6]">
+          <span className="text-sm font-bold text-ink tabular-nums">
             {m.muted ? 'Без звука' : `${displayVolume}%`}
           </span>
         </div>
@@ -299,8 +305,8 @@ const MediaScreen: React.FC = () => {
           <Volume2
             className={`h-5 w-5 shrink-0 ${
               m.muted
-                ? 'text-slate-400 dark:text-slate-600'
-                : 'text-slate-600 dark:text-slate-300'
+                ? 'text-faint '
+                : 'text-mute '
             }`}
           />
           <input
@@ -311,9 +317,9 @@ const MediaScreen: React.FC = () => {
             value={displayVolume}
             aria-label="Громкость воспроизведения"
             onChange={(e) => commitVolume(Number(e.target.value))}
-            className="pi-slider w-full bg-slate-200 disabled:opacity-40 dark:bg-white/[0.1]"
+            className="pi-slider w-full bg-wash-2 disabled:opacity-40"
             style={{
-              background: `linear-gradient(to right, #14B8A6 0%, #14B8A6 ${displayVolume}%, rgba(148,163,184,0.25) ${displayVolume}%, rgba(148,163,184,0.25) 100%)`,
+              background: `linear-gradient(to right, var(--ink) 0%, var(--ink) ${displayVolume}%, var(--wash-2) ${displayVolume}%, rgba(148,163,184,0.25) 100%)`,
             }}
           />
         </div>
@@ -322,10 +328,10 @@ const MediaScreen: React.FC = () => {
           type="button"
           disabled={!m.isRunning || muteBusy}
           onClick={() => void handleToggleMute()}
-          className={`mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[14px] px-4 text-sm font-medium transition-colors active:scale-[0.99] disabled:opacity-50 ${
+          className={`mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-ui px-4 text-sm font-medium transition-colors  disabled:opacity-50 ${
             m.muted
-              ? 'bg-[#0D9488] font-semibold text-white dark:bg-[#14B8A6] dark:text-[#071513]'
-              : 'bg-slate-100 text-slate-800 hover:bg-slate-200/80 dark:bg-white/[0.07] dark:text-slate-100 dark:hover:bg-white/[0.11]'
+              ? 'bg-accent font-bold text-black  '
+              : 'bg-wash text-ink hover:bg-wash-2   '
           }`}
         >
           {m.muted ? (

@@ -9,6 +9,8 @@ interface CachedPayload<T> {
 
 const CACHE_PREFIX = 'pi_control_cache_v2_';
 const memoryCache = new Map<string, CachedPayload<unknown>>();
+// Один и тот же запрос от нескольких блоков экрана уходит на сервер один раз.
+const inFlight = new Map<string, Promise<unknown>>();
 
 function readPersistentCache<T>(key: string): CachedPayload<T> | null {
   const inMem = memoryCache.get(key) as CachedPayload<T> | undefined;
@@ -109,7 +111,12 @@ export function useApiQuery<T>(
       }
 
       try {
-        const result = await fetcherRef.current();
+        let pending = inFlight.get(cacheKey) as Promise<T> | undefined;
+        if (!pending) {
+          pending = fetcherRef.current().finally(() => inFlight.delete(cacheKey));
+          inFlight.set(cacheKey, pending);
+        }
+        const result = await pending;
         if (!mountedRef.current) return;
         const now = Date.now();
         setDataState(result);

@@ -34,18 +34,18 @@ const EnergyWidget: React.FC = () => {
   }
 
   return (
-    <div className="surface-card animate-card-enter flex h-full flex-col justify-between gap-3.5 rounded-[22px] p-5 transition-transform active:scale-[0.99]">
+    <div className="surface-card flex h-full flex-col justify-between gap-3.5">
       <div className="flex items-center gap-2.5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[#0D9488]/10 text-[#0D9488] dark:bg-[#14B8A6]/12 dark:text-[#2DD4BF]">
+        <div className="flex items-center text-ink">
           <Zap className="h-[18px] w-[18px]" />
         </div>
-        <span className="text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">Энергия</span>
+        <span className="text-base font-bold text-ink">Энергия</span>
       </div>
       <div>
-        <p className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-[#EEF2F6]">
+        <p className="text-2xl font-bold tabular-nums text-ink">
           {data.nowWatts !== null ? `${num(data.nowWatts, 1)}${NBSP}Вт` : '—'}
         </p>
-        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-0.5 text-xs text-mute">
           за месяц {kwh(data.month.kwh)} · {money(data.month.cost, data.tariff.currency)}
         </p>
       </div>
@@ -59,7 +59,7 @@ const DaysChart: React.FC<{days: EnergySummary['days']; currency: string}> = ({d
   const max = Math.max(0, ...known.map((day) => day.kwh ?? 0));
   if (known.length === 0 || max === 0) {
     return (
-      <p className="py-6 text-sm text-slate-500 dark:text-slate-400">
+      <p className="py-6 text-sm text-mute">
         Замеры только начались — график появится через день.
       </p>
     );
@@ -79,16 +79,16 @@ const DaysChart: React.FC<{days: EnergySummary['days']; currency: string}> = ({d
             }
             className={`min-w-0 flex-1 rounded-[2px] ${
               day.kwh === null
-                ? 'bg-slate-200/70 dark:bg-white/[0.05]'
+                ? 'bg-wash-2 '
                 : day.date === peak.date
-                  ? 'bg-slate-900 dark:bg-[#EEF2F6]'
-                  : 'bg-slate-400 dark:bg-slate-500'
+                  ? 'bg-ink '
+                  : 'bg-mute '
             }`}
             style={{height: day.kwh === null ? '2px' : `${Math.max(3, (day.kwh / max) * 100)}%`}}
           />
         ))}
       </div>
-      <div className="mt-2 flex justify-between text-xs text-slate-500 tabular-nums dark:text-slate-400">
+      <div className="mt-2 flex justify-between text-xs text-mute tabular-nums">
         <span>{dayLabel(days[0].date)}</span>
         <span>
           максимум {kwh(peak.kwh ?? 0)} — {dayLabel(peak.date)}
@@ -100,12 +100,12 @@ const DaysChart: React.FC<{days: EnergySummary['days']; currency: string}> = ({d
 };
 
 const Figure: React.FC<{label: string; value: string; note?: string}> = ({label, value, note}) => (
-  <div className="border-t border-slate-900/80 pt-2 dark:border-white/60">
-    <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
-    <p className="mt-1 text-[26px] leading-none font-semibold tracking-tight tabular-nums text-slate-900 dark:text-[#EEF2F6]">
+  <div className="border-t border-ink pt-2">
+    <p className="text-xs text-mute">{label}</p>
+    <p className="mt-1 text-[26px] leading-none font-bold tracking-tight tabular-nums text-ink">
       {value}
     </p>
-    {note && <p className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">{note}</p>}
+    {note && <p className="mt-1.5 text-xs text-mute tabular-nums">{note}</p>}
   </div>
 );
 
@@ -121,16 +121,16 @@ const EnergyScreen: React.FC = () => {
   const monthName = MONTHS[new Date().getMonth()];
 
   return (
-    <div className="surface-card animate-card-enter rounded-[22px] p-6 sm:p-8">
-      <p className="text-xs tracking-wide text-slate-500 uppercase dark:text-slate-400">
+    <div className="surface-card">
+      <p className="text-sm text-mute">
         Сервер потребляет сейчас
       </p>
-      <p className="mt-1 text-[64px] leading-none font-semibold tracking-tight tabular-nums text-slate-900 sm:text-[80px] dark:text-[#EEF2F6]">
+      <p className="mt-1 text-[64px] leading-none font-bold tracking-tight tabular-nums text-ink sm:text-[80px]">
         {data.nowWatts !== null ? num(data.nowWatts, 1) : '—'}
-        <span className="ml-2 text-2xl font-medium text-slate-500 dark:text-slate-400">Вт</span>
+        <span className="ml-2 text-2xl font-medium text-mute">Вт</span>
       </p>
 
-      <p className="mt-5 max-w-[38rem] text-[15px] leading-relaxed text-slate-800 dark:text-slate-200">
+      <p className="mt-5 max-w-[38rem] text-[15px] leading-relaxed text-ink">
         За {monthName} набежало {kwh(data.month.kwh)} — это {money(data.month.cost, currency)}.
         {data.monthForecast && data.yearForecast && (
           <>
@@ -164,27 +164,27 @@ const EnergyScreen: React.FC = () => {
         />
       </div>
 
-      <h2 className="mt-10 text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">
+      <h2 className="mt-10 text-base font-bold text-ink">
         Расход по дням
       </h2>
       <div className="mt-3">
         <DaysChart days={data.days} currency={currency} />
       </div>
 
-      <h2 className="mt-10 text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">Тариф</h2>
+      <h2 className="mt-10 text-base font-bold text-ink">Тариф</h2>
       <table className="mt-2 w-full max-w-sm text-sm tabular-nums">
-        <tbody className="divide-y divide-slate-200 dark:divide-white/[0.08]">
+        <tbody className="divide-y divide-rule">
           <tr>
-            <td className="py-2 text-slate-600 dark:text-slate-300">Днём</td>
-            <td className="py-2 text-right text-slate-900 dark:text-[#EEF2F6]">
+            <td className="py-2 text-mute">Днём</td>
+            <td className="py-2 text-right text-ink">
               {num(data.tariff.day, 2)}
               {NBSP}
               {currency} за кВт·ч
             </td>
           </tr>
           <tr>
-            <td className="py-2 text-slate-600 dark:text-slate-300">Ночью</td>
-            <td className="py-2 text-right text-slate-900 dark:text-[#EEF2F6]">
+            <td className="py-2 text-mute">Ночью</td>
+            <td className="py-2 text-right text-ink">
               {num(data.tariff.night, 2)}
               {NBSP}
               {currency} за кВт·ч
@@ -193,7 +193,7 @@ const EnergyScreen: React.FC = () => {
         </tbody>
       </table>
 
-      <p className="mt-8 max-w-[38rem] text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+      <p className="mt-8 max-w-[38rem] text-xs leading-relaxed text-mute">
         Это оценка, а не показания счётчика: у Raspberry Pi 4 нет датчика мощности. Расход
         считается раз в минуту по загрузке процессора — от {num(data.model.idleWatts, 1)}
         {NBSP}Вт в простое до {num(data.model.fullWatts, 1)}

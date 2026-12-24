@@ -1,6 +1,8 @@
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
 import express, {Router} from 'express';
 import type {Response} from 'express';
-import type {MediaState} from '../../../src/api/client.ts';
+import type {MediaState, MediaTrack} from '../../../src/api/client.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
 import {
@@ -20,10 +22,63 @@ import type {CommandRunner} from './player.ts';
 // Состояние запрашивается часто, а каждый запрос — это три системные команды.
 const STATE_TTL_MS = 5_000;
 
+export type LastTrack = MediaTrack & {playedAt: string};
+
+export interface LastTrackStore {
+  get(): LastTrack | null;
+  remember(track: MediaTrack, now?: Date): void;
+}
+
+/** Помнит, что играло последним; с `filePath` память переживает перезапуск сервера. */
+export function createLastTrackStore(filePath: string | null): LastTrackStore {
+  let last: LastTrack | null = null;
+  if (filePath) {
+    try {
+      const stored = JSON.parse(readFileSync(filePath, 'utf8')) as Partial<LastTrack>;
+      if (typeof stored.title === 'string' && typeof stored.playedAt === 'string') {
+        last = {
+          title: stored.title,
+          artist: typeof stored.artist === 'string' ? stored.artist : null,
+          album: typeof stored.album === 'string' ? stored.album : null,
+          coverUrl: typeof stored.coverUrl === 'string' ? stored.coverUrl : null,
+          playedAt: stored.playedAt,
+        };
+      }
+    } catch {
+      // Ещё ничего не играло.
+    }
+  }
+  return {
+    get: () => last,
+    remember(track, now = new Date()) {
+      const same =
+        last !== null &&
+        last.title === track.title &&
+        last.artist === track.artist &&
+        last.album === track.album &&
+        last.coverUrl === track.coverUrl;
+      last = {...track, playedAt: now.toISOString()};
+      // Пока играет тот же трек, файл не переписывается: время в нём отстаёт не больше чем на трек.
+      if (!filePath || same) return;
+      try {
+        mkdirSync(path.dirname(filePath), {recursive: true});
+        writeFileSync(filePath, JSON.stringify(last));
+      } catch (error) {
+        console.error('[media] не удалось запомнить трек:', error instanceof Error ? error.message : error);
+      }
+    },
+  };
+}
+
 export function createMediaModule(
   run: CommandRunner = runCommand,
   findCover?: CoverFinder,
-  spotifyOptions?: {store: SpotifyKeyStore; client?: SpotifyClient}
+  spotifyOptions?: {store: SpotifyKeyStore; client?: SpotifyClient},
+  lastTrackOptions?: {
+    store: LastTrackStore;
+    /** Как часто заглядывать в плеер, когда приложение никто не открывал; без этого трек запоминается только при запросах. */
+    watchMs?: number;
+  }
 ): ServerModule {
   return {
     id: 'media',
@@ -33,11 +88,17 @@ export function createMediaModule(
       router.use(express.json({limit: '1kb'}));
       const keyStore = spotifyOptions?.store ?? null;
       const spotify = keyStore ? (spotifyOptions?.client ?? createSpotifyClient(keyStore)) : null;
+      const lastTrack = lastTrackOptions?.store ?? createLastTrackStore(null);
       let cached: {at: number; value: Promise<MediaState>} | null = null;
 
       const getState = (): Promise<MediaState> => {
         if (!cached || Date.now() - cached.at > STATE_TTL_MS) {
-          const value = readMediaState(run, findCover, spotify ? (id) => spotify.track(id) : undefined);
+          const value = readMediaState(run, findCover, spotify ? (id) => spotify.track(id) : undefined).then(
+            (state): MediaState => {
+              if (state.track) lastTrack.remember(state.track);
+              return {...state, lastTrack: state.track ? null : lastTrack.get()};
+            }
+          );
           cached = {at: Date.now(), value};
           value.catch(() => {
             if (cached?.value === value) cached = null;
@@ -45,6 +106,10 @@ export function createMediaModule(
         }
         return cached.value;
       };
+
+      if (lastTrackOptions?.watchMs) {
+        setInterval(() => void getState().catch(() => {}), lastTrackOptions.watchMs).unref();
+      }
 
       const failed = (res: Response, error: unknown) => {
         if (!(error instanceof MediaError)) throw error;
@@ -156,9 +221,15 @@ export function createMediaModule(
   };
 }
 
-/** Модуль «Медиа» с настоящими командами; ключи Spotify — в `spotifyFile`. */
-export function createRealMediaModule(spotifyFile: string | null): ServerModule {
-  return createMediaModule(runCommand, createSpotifyCoverFinder(), {
-    store: createSpotifyKeyStore(spotifyFile),
-  });
+/** Модуль «Медиа» с настоящими командами; ключи Spotify — в `spotifyFile`, последний трек — в `lastTrackFile`. */
+export function createRealMediaModule(
+  spotifyFile: string | null,
+  lastTrackFile: string | null = null
+): ServerModule {
+  return createMediaModule(
+    runCommand,
+    createSpotifyCoverFinder(),
+    {store: createSpotifyKeyStore(spotifyFile)},
+    {store: createLastTrackStore(lastTrackFile), watchMs: 60_000}
+  );
 }

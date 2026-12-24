@@ -4,9 +4,9 @@ import {api, type SpotifySettings as SpotifyState} from '../api/client';
 import {useApp} from '../context/AppContext';
 
 const inputClass =
-  'mt-1 min-h-[44px] w-full rounded-[12px] border border-slate-200 bg-white px-3 font-mono-data text-[13px] text-slate-900 outline-none focus:border-[#0D9488] dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-[#EEF2F6]';
+  'mt-1 min-h-[44px] w-full rounded-ui border border-rule bg-paper px-3 font-mono-data text-[13px] text-ink outline-none focus:border-ink ';
 const buttonClass =
-  'min-h-[44px] rounded-[12px] px-4 text-sm font-medium transition-colors disabled:opacity-50';
+  'min-h-[44px] rounded-ui px-4 text-sm font-medium transition-colors disabled:opacity-50';
 
 /** Ключ Spotify: нужен, чтобы в «Медиа» показывались альбом и обложка трека. */
 export const SpotifySettings: React.FC = () => {
@@ -51,19 +51,18 @@ export const SpotifySettings: React.FC = () => {
   const showForm = state.canEdit && (!state.configured || editing);
 
   return (
-    <section className="surface-card animate-card-enter rounded-[22px] p-5">
+    <section className="surface-card">
       <div className="flex items-center gap-2">
-        <Music className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
-        <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">Ключ Spotify</h2>
+        <h2 className="section-title text-ink">Ключ Spotify</h2>
       </div>
-      <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+      <p className="mt-2 text-sm text-mute">
         {state.configured
           ? `Подключён (Client ID ${state.clientIdHint}). В «Медиа» видны альбом и обложка трека.`
           : 'Не задан. Без него «Медиа» показывает название, исполнителя и обложку, но не альбом.'}
       </p>
 
       {!state.canEdit && (
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-2 text-xs text-mute">
           Менять ключ может только суперпользователь.
         </p>
       )}
@@ -74,7 +73,7 @@ export const SpotifySettings: React.FC = () => {
             type="button"
             disabled={busy}
             onClick={() => void run(api.media.testSpotify)}
-            className={`${buttonClass} bg-[#0D9488] text-white dark:bg-[#14B8A6] dark:text-[#071513]`}
+            className={`${buttonClass} bg-accent text-black `}
           >
             Проверить связь
           </button>
@@ -82,7 +81,7 @@ export const SpotifySettings: React.FC = () => {
             type="button"
             disabled={busy}
             onClick={() => setEditing(true)}
-            className={`${buttonClass} bg-slate-100 text-slate-800 dark:bg-white/[0.06] dark:text-slate-100`}
+            className={`${buttonClass} bg-wash text-ink `}
           >
             Заменить ключ
           </button>
@@ -90,7 +89,7 @@ export const SpotifySettings: React.FC = () => {
             type="button"
             disabled={busy}
             onClick={() => void run(api.media.clearSpotify)}
-            className={`${buttonClass} text-red-600 dark:text-red-400`}
+            className={`${buttonClass} text-danger `}
           >
             Удалить
           </button>
@@ -99,14 +98,14 @@ export const SpotifySettings: React.FC = () => {
 
       {showForm && (
         <>
-          <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-sm text-slate-600 dark:text-slate-300">
+          <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-sm text-mute">
             <li>
               Откройте{' '}
               <a
                 href="https://developer.spotify.com/dashboard"
                 target="_blank"
                 rel="noreferrer"
-                className="font-medium text-[#0D9488] underline dark:text-[#2DD4BF]"
+                className="font-medium text-link underline"
               >
                 developer.spotify.com/dashboard
               </a>{' '}
@@ -138,7 +137,7 @@ export const SpotifySettings: React.FC = () => {
               );
             }}
           >
-            <label className="block text-xs text-slate-500 dark:text-slate-400">
+            <label className="block text-xs text-mute">
               Client ID
               <input
                 value={clientId}
@@ -148,7 +147,7 @@ export const SpotifySettings: React.FC = () => {
                 className={inputClass}
               />
             </label>
-            <label className="block text-xs text-slate-500 dark:text-slate-400">
+            <label className="block text-xs text-mute">
               Client secret
               <input
                 type="password"
@@ -162,7 +161,7 @@ export const SpotifySettings: React.FC = () => {
               <button
                 type="submit"
                 disabled={busy || clientId.trim() === '' || clientSecret.trim() === ''}
-                className={`${buttonClass} bg-[#0D9488] text-white dark:bg-[#14B8A6] dark:text-[#071513]`}
+                className={`${buttonClass} bg-accent text-black `}
               >
                 {busy ? 'Проверяю…' : 'Проверить и сохранить'}
               </button>
@@ -170,13 +169,13 @@ export const SpotifySettings: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
-                  className={`${buttonClass} bg-slate-100 text-slate-800 dark:bg-white/[0.06] dark:text-slate-100`}
+                  className={`${buttonClass} bg-wash text-ink `}
                 >
                   Отмена
                 </button>
               )}
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-mute">
               Ключ хранится только на Raspberry Pi и в приложение обратно не передаётся.
             </p>
           </form>

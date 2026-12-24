@@ -24,6 +24,7 @@ import {
 import {AssistantSettings} from '../components/AssistantSettings';
 import {SpotifySettings} from '../components/SpotifySettings';
 import {PWAInstallButton} from '../components/PWAInstallButton';
+import {APP_VERSION, BUILD_DATE, RELEASES} from '../version';
 import {
   useApp,
   type NotificationSettings,
@@ -123,11 +124,11 @@ const ToggleSwitch: React.FC<{
   >
     <span
       className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${
-        checked ? 'bg-[#0D9488] dark:bg-[#14B8A6]' : 'bg-slate-300 dark:bg-slate-700'
+        checked ? 'bg-ink' : 'bg-faint'
       }`}
     >
       <span
-        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+        className={`inline-block h-5 w-5 transform rounded-full bg-paper shadow ${
           checked ? 'translate-x-6' : 'translate-x-1'
         }`}
       />
@@ -238,15 +239,12 @@ export const SettingsScreen: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="max-w-2xl space-y-10">
       {/* Тема оформления */}
-      <section className="surface-card animate-card-enter rounded-[22px] p-5">
-        <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">
+      <section className="surface-card">
+        <h2 className="section-title text-ink">
           Оформление
         </h2>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Выбор темы сохраняется между запусками приложения
-        </p>
 
         <div className="mt-4 grid grid-cols-3 gap-2">
           {THEME_OPTIONS.map((opt) => {
@@ -257,10 +255,10 @@ export const SettingsScreen: React.FC = () => {
                 key={opt.value}
                 type="button"
                 onClick={() => updateSettings({theme: opt.value})}
-                className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-[14px] px-2 py-3 text-xs font-medium transition-colors ${
+                className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-ui px-2 py-3 text-xs font-medium transition-colors ${
                   active
-                    ? 'bg-[#0D9488] text-white dark:bg-[#14B8A6] dark:text-[#071513]'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/[0.1]'
+                    ? 'bg-accent text-black  '
+                    : 'bg-wash text-ink hover:bg-wash-2   '
                 }`}
               >
                 <Icon className="h-[18px] w-[18px]" />
@@ -272,15 +270,14 @@ export const SettingsScreen: React.FC = () => {
       </section>
 
       {/* Интервал автообновления */}
-      <section className="surface-card animate-card-enter rounded-[22px] p-5">
+      <section className="surface-card">
         <div className="flex items-center gap-2">
-          <Clock className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
-          <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">
-            Интервал автообновления
+          <h2 className="section-title text-ink">
+            Как часто обновлять данные
           </h2>
         </div>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Как часто опрашивать показатели Raspberry Pi в фоне
+        <p className="mt-1 text-xs text-mute">
+          Чем чаще, тем свежее цифры и тем больше расход батареи телефона
         </p>
 
         <div className="mt-4 grid grid-cols-5 gap-1.5">
@@ -300,10 +297,10 @@ export const SettingsScreen: React.FC = () => {
                     variant: 'info',
                   });
                 }}
-                className={`min-h-[44px] rounded-[12px] text-xs font-medium tabular-nums transition-colors whitespace-nowrap ${
+                className={`min-h-[44px] rounded-ui text-xs font-medium tabular-nums transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[#0D9488] text-white dark:bg-[#14B8A6] dark:text-[#071513]'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/[0.1]'
+                    ? 'bg-accent text-black  '
+                    : 'bg-wash text-ink hover:bg-wash-2   '
                 }`}
               >
                 {opt.label}
@@ -314,26 +311,25 @@ export const SettingsScreen: React.FC = () => {
       </section>
 
       {/* Уведомления */}
-      <section className="surface-card animate-card-enter rounded-[22px] p-5">
+      <section className="surface-card">
         <div className="flex items-center gap-2">
-          <Bell className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
-          <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">
-            Уведомления по событиям
+          <h2 className="section-title text-ink">
+            Уведомления
           </h2>
         </div>
 
-        <div className="mt-3 flex min-h-[64px] items-center justify-between gap-4 border-b border-slate-100 py-3 dark:border-white/[0.06]">
+        <div className="mt-3 flex min-h-[64px] items-center justify-between gap-4 border-b border-rule py-3">
           <div className="min-w-0">
-            <p className="text-sm font-medium text-slate-900 dark:text-[#EEF2F6]">
+            <p className="text-sm font-medium text-ink">
               Уведомления на этом устройстве
             </p>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{pushHint}</p>
+            <p className="mt-0.5 text-xs text-mute">{pushHint}</p>
             {pushState === 'on' && (
               <button
                 type="button"
                 onClick={() => void testPush()}
                 disabled={pushBusy}
-                className="mt-1 min-h-[32px] text-xs font-medium text-[#0D9488] disabled:opacity-50 dark:text-[#2DD4BF]"
+                className="mt-1 min-h-[32px] text-xs font-medium text-link disabled:opacity-50"
               >
                 Отправить проверочное
               </button>
@@ -348,7 +344,7 @@ export const SettingsScreen: React.FC = () => {
           )}
         </div>
 
-        <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+        <div className="divide-y divide-rule">
           {NOTIFICATION_ITEMS.map((item) => {
             const checked = settings.notifications[item.key];
             return (
@@ -357,10 +353,10 @@ export const SettingsScreen: React.FC = () => {
                 className="flex min-h-[64px] items-center justify-between gap-4 py-3"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-900 dark:text-[#EEF2F6]">
+                  <p className="text-sm font-medium text-ink">
                     {item.title}
                   </p>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-0.5 text-xs text-mute">
                     {item.description}
                   </p>
                 </div>
@@ -377,14 +373,13 @@ export const SettingsScreen: React.FC = () => {
       </section>
 
       {/* Установка PWA на устройство */}
-      <section className="surface-card animate-card-enter rounded-[22px] p-5">
+      <section className="surface-card">
         <div className="flex items-center gap-2">
-          <Smartphone className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
-          <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">
+          <h2 className="section-title text-ink">
             Приложение на устройстве
           </h2>
         </div>
-        <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-xs leading-relaxed text-mute">
           Установите Pi Control на главный экран, чтобы открывать пульт без адресной строки и
           просматривать последние данные без сети.
         </p>
@@ -397,16 +392,52 @@ export const SettingsScreen: React.FC = () => {
 
       <SpotifySettings />
 
+      {/* О приложении: версия и что менялось */}
+      <section className="surface-card">
+        <h2 className="section-title text-ink">О приложении</h2>
+        <p className="mt-1 text-sm text-mute">
+          Версия {APP_VERSION}, собрана{' '}
+          {new Date(BUILD_DATE).toLocaleString('ru-RU', {
+            day: 'numeric',
+            month: 'long',
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+        </p>
+        {RELEASES.slice(0, 3).map((release) => (
+          <div key={release.version} className="mt-4">
+            <h3 className="text-base font-bold text-ink">
+              {release.version}{' '}
+              <span className="text-sm font-normal text-mute">
+                {new Date(`${release.date}T12:00:00`).toLocaleDateString('ru-RU', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </span>
+            </h3>
+            <ul className="mt-1.5 space-y-1.5 text-sm text-ink">
+              {release.changes.map((change) => (
+                <li key={change} className="flex gap-2">
+                  <span aria-hidden="true" className="text-mute">—</span>
+                  <span>{change}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+
       {/* Учётная запись */}
       {authState.status === 'signedIn' && (
-        <section className="surface-card animate-card-enter rounded-[22px] p-5">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-[#EEF2F6]">
+        <section className="surface-card">
+          <h2 className="section-title text-ink">
             Учётная запись
           </h2>
-          <p className="mt-1 truncate text-sm text-slate-600 dark:text-slate-300">
+          <p className="mt-1 truncate text-sm text-mute">
             {authState.user.email}
           </p>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-mute">
             {authState.user.role === 'superuser' ? 'Суперпользователь' : 'Администратор'}
           </p>
           <button
@@ -416,7 +447,7 @@ export const SettingsScreen: React.FC = () => {
               setSigningOut(true);
               void signOut();
             }}
-            className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[14px] bg-slate-100 px-4 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-200/80 disabled:opacity-50 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+            className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-ui bg-wash px-4 text-sm font-bold text-ink transition-colors hover:bg-wash-2 disabled:opacity-50"
           >
             <LogOut className="h-4 w-4" />
             Выйти
@@ -430,7 +461,7 @@ export const SettingsScreen: React.FC = () => {
           type="button"
           onClick={() => setDebugOpen((v) => !v)}
           aria-expanded={debugOpen}
-          className="flex min-h-[44px] w-full items-center justify-between rounded-[14px] px-3 text-xs text-slate-400 transition-colors hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+          className="flex min-h-[44px] w-full items-center justify-between rounded-ui px-3 text-xs text-faint transition-colors hover:text-mute"
         >
           <span className="inline-flex items-center gap-2">
             <Bug className="h-3.5 w-3.5" />
@@ -444,16 +475,16 @@ export const SettingsScreen: React.FC = () => {
         </button>
 
         {debugOpen && (
-          <div className="surface-card animate-card-enter mt-2 space-y-5 rounded-[22px] p-5">
+          <div className="surface-card mt-2 space-y-5">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">
+              <h3 className="text-base font-bold text-ink">
                 Имитация ошибок API
               </h3>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 text-xs text-mute">
                 Включите переключатель, чтобы следующий запрос к API вернул выбранную ошибку.
               </p>
 
-              <div className="mt-3 divide-y divide-slate-100 dark:divide-white/[0.06]">
+              <div className="mt-3 divide-y divide-rule">
                 {DEBUG_ERRORS.map((item) => {
                   const active = debugState.forcedError === item.code;
                   return (
@@ -462,10 +493,10 @@ export const SettingsScreen: React.FC = () => {
                       className="flex min-h-[58px] items-center justify-between gap-4 py-2.5"
                     >
                       <div className="min-w-0">
-                        <p className="font-mono-data text-xs font-semibold text-slate-900 dark:text-[#EEF2F6]">
+                        <p className="font-mono-data text-xs font-bold text-ink">
                           {item.title}
                         </p>
-                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        <p className="mt-0.5 text-xs text-mute">
                           {item.description}
                         </p>
                       </div>
@@ -484,11 +515,11 @@ export const SettingsScreen: React.FC = () => {
               </div>
             </div>
 
-            <div className="border-t border-slate-100 pt-4 dark:border-white/[0.06]">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-[#EEF2F6]">
+            <div className="border-t border-rule pt-4">
+              <h3 className="text-base font-bold text-ink">
                 Отсутствующие данные сервера
               </h3>
-              <div className="mt-2 divide-y divide-slate-100 dark:divide-white/[0.06]">
+              <div className="mt-2 divide-y divide-rule">
                 {(
                   [
                     {
@@ -518,10 +549,10 @@ export const SettingsScreen: React.FC = () => {
                     className="flex min-h-[58px] items-center justify-between gap-4 py-2.5"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-medium text-slate-900 dark:text-[#EEF2F6]">
+                      <p className="text-xs font-medium text-ink">
                         {item.title}
                       </p>
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      <p className="mt-0.5 text-xs text-mute">
                         {item.desc}
                       </p>
                     </div>

@@ -102,6 +102,8 @@ export interface MediaState {
   volume: number; // 0..100
   muted: boolean;
   track: MediaTrack | null;
+  /** Что играло последним; есть, только когда сейчас ничего не играет. */
+  lastTrack?: (MediaTrack & {playedAt: string}) | null;
 }
 
 export interface ActionResult {

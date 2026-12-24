@@ -1,12 +1,5 @@
 import React from 'react';
-import {
-  ChevronLeft,
-  ClipboardList,
-  LayoutGrid,
-  MoreHorizontal,
-  Settings,
-  WifiOff,
-} from 'lucide-react';
+import {LayoutGrid, MoreHorizontal, Settings, WifiOff} from 'lucide-react';
 import {api, formatTimeShort} from './api/client';
 import {ToastContainer} from './components/States';
 import {AppProvider, useApp} from './context/AppContext';
@@ -35,7 +28,7 @@ const AppShell: React.FC = () => {
     currentRoute === 'home'
       ? 'Pi Control'
       : currentRoute === 'log'
-        ? 'Журнал действий'
+        ? 'Журнал'
         : currentRoute === 'settings'
           ? 'Настройки'
           : currentRoute === 'more'
@@ -67,172 +60,120 @@ const AppShell: React.FC = () => {
     return <HomeScreen />;
   };
 
+  const sideLink = (route: string, label: string, note?: React.ReactNode) => {
+    const active = currentRoute === route;
+    return (
+      <button
+        key={route}
+        type="button"
+        onClick={() => navigateTo(route)}
+        aria-current={active ? 'page' : undefined}
+        className={`-mx-2 flex min-h-[36px] w-[calc(100%+1rem)] items-baseline justify-between gap-2 px-2 text-left text-base whitespace-nowrap ${
+          active ? 'bg-accent font-bold text-black' : 'text-ink hover:text-[var(--link-hover)]'
+        }`}
+      >
+        <span className="py-1">{label}</span>
+        {note !== undefined && (
+          <span className={`text-xs ${active ? 'text-black/60' : 'text-mute'}`}>{note}</span>
+        )}
+      </button>
+    );
+  };
+
+  const tab = (route: string, label: string, Icon: React.ElementType, active: boolean) => (
+    <button
+      key={route}
+      type="button"
+      onClick={() => navigateTo(route)}
+      aria-current={active ? 'page' : undefined}
+      className={`relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 ${
+        active ? 'text-ink' : 'text-mute'
+      }`}
+    >
+      {active && <span aria-hidden="true" className="absolute inset-x-3 -top-px h-[3px] bg-accent" />}
+      <Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.2 : 1.6} />
+      <span
+        className={`max-w-full truncate text-[11px] leading-none ${active ? 'font-bold' : ''}`}
+      >
+        {label}
+      </span>
+    </button>
+  );
+
   return (
-    <div className="min-h-dvh bg-[#F2F5F8] text-[#0F172A] dark:bg-[#0B0F14] dark:text-[#EEF2F6]">
+    <div className="min-h-dvh bg-paper text-ink">
       <ToastContainer />
 
       {/* Полоса «Нет соединения» вверху экрана */}
       {!isOnline && (
         <div
           role="status"
-          className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-amber-500 px-4 py-2 text-xs font-medium text-slate-950 pt-safe"
+          className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-accent px-4 py-2 text-xs text-black pt-safe"
         >
           <WifiOff className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate tabular-nums">
-            Нет соединения · Последние данные{' '}
-            {lastUpdatedAt ? `от ${formatTimeShort(lastUpdatedAt)}` : 'из кэша'}
+          <span className="truncate">
+            Нет соединения. Данные{' '}
+            {lastUpdatedAt ? `от ${formatTimeShort(lastUpdatedAt)}` : 'из памяти'}
           </span>
         </div>
       )}
 
-      <div className="flex min-h-dvh">
-        {/* Боковая навигация на экранах от 1024px (lg) */}
-        <aside className="hidden w-64 shrink-0 flex-col justify-between bg-white px-4 py-6 shadow-[1px_0_0_0_rgba(15,23,42,0.06)] dark:bg-[#10161F] dark:shadow-[1px_0_0_0_rgba(255,255,255,0.04)] lg:sticky lg:top-0 lg:flex lg:h-dvh">
-          <div className="space-y-6">
+      <div className="mx-auto flex min-h-dvh max-w-[1180px]">
+        {/* Боковая навигация на экранах от 1024px: простой список разделов */}
+        <aside className="hidden w-56 shrink-0 flex-col justify-between px-8 py-10 lg:sticky lg:top-0 lg:flex lg:h-dvh">
+          <div>
             <button
               type="button"
               onClick={() => navigateTo('home')}
-              className="flex items-center gap-3 px-2 text-left"
+              className="text-left text-xl leading-none font-bold tracking-tight text-ink"
             >
-              <img
-                src="/icon.svg"
-                alt="Pi Control"
-                className="h-9 w-9 rounded-[11px]"
-              />
-              <div>
-                <span className="block text-base font-bold tracking-tight text-slate-900 dark:text-[#EEF2F6]">
-                  Pi Control
-                </span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
-                  Raspberry Pi 4
-                </span>
-              </div>
+              Pi Control
             </button>
 
-            <nav aria-label="Основная навигация" className="space-y-1">
-              <button
-                type="button"
-                onClick={() => navigateTo('home')}
-                className={`flex min-h-[44px] w-full items-center gap-3 rounded-[13px] px-3 text-sm font-medium transition-colors whitespace-nowrap ${
-                  currentRoute === 'home'
-                    ? 'bg-[#0D9488]/12 text-[#0D9488] dark:bg-[#14B8A6]/15 dark:text-[#2DD4BF]'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.05] dark:hover:text-white'
-                }`}
-              >
-                <LayoutGrid className="h-[18px] w-[18px] shrink-0" />
-                Главная
-              </button>
-
-              {modules.map((mod) => {
-                const Icon = mod.icon;
-                const active = currentRoute === mod.id;
-                return (
-                  <button
-                    key={mod.id}
-                    type="button"
-                    onClick={() => navigateTo(mod.id)}
-                    className={`flex min-h-[44px] w-full items-center gap-3 rounded-[13px] px-3 text-sm font-medium transition-colors whitespace-nowrap ${
-                      active
-                        ? 'bg-[#0D9488]/12 text-[#0D9488] dark:bg-[#14B8A6]/15 dark:text-[#2DD4BF]'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.05] dark:hover:text-white'
-                    }`}
-                  >
-                    <Icon className="h-[18px] w-[18px] shrink-0" />
-                    {mod.title}
-                  </button>
-                );
-              })}
-
-              <div className="my-3 h-px bg-slate-100 dark:bg-white/[0.06]" />
-
-              <button
-                type="button"
-                onClick={() => navigateTo('log')}
-                className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[13px] px-3 text-sm font-medium transition-colors whitespace-nowrap ${
-                  currentRoute === 'log'
-                    ? 'bg-[#0D9488]/12 text-[#0D9488] dark:bg-[#14B8A6]/15 dark:text-[#2DD4BF]'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.05] dark:hover:text-white'
-                }`}
-              >
-                <span className="flex items-center gap-3">
-                  <ClipboardList className="h-[18px] w-[18px] shrink-0" />
-                  Журнал действий
-                </span>
-                <span className="text-xs text-slate-400 tabular-nums">
-                  {actionLog.length}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateTo('settings')}
-                className={`flex min-h-[44px] w-full items-center gap-3 rounded-[13px] px-3 text-sm font-medium transition-colors whitespace-nowrap ${
-                  currentRoute === 'settings'
-                    ? 'bg-[#0D9488]/12 text-[#0D9488] dark:bg-[#14B8A6]/15 dark:text-[#2DD4BF]'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.05] dark:hover:text-white'
-                }`}
-              >
-                <Settings className="h-[18px] w-[18px] shrink-0" />
-                Настройки
-              </button>
+            <nav aria-label="Основная навигация" className="mt-8">
+              {sideLink('home', 'Главная')}
+              <div className="mt-4">{modules.map((mod) => sideLink(mod.id, mod.title))}</div>
+              <div className="mt-4">
+                {sideLink('log', 'Журнал', actionLog.length > 0 ? actionLog.length : undefined)}
+                {sideLink('settings', 'Настройки')}
+              </div>
             </nav>
           </div>
 
-          <div className="truncate px-3 text-xs text-slate-400 dark:text-slate-500">
+          <div className="truncate text-xs text-mute">
             {authState.status === 'signedIn' ? authState.user.email : ''}
           </div>
         </aside>
 
         {/* Основная область контента */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* Мобильный верхний заголовок (< 1024px) */}
-          <header className="sticky top-0 z-30 flex min-h-[54px] items-center justify-between gap-3 bg-[#F2F5F8]/88 px-4 backdrop-blur-md pt-safe dark:bg-[#0B0F14]/88 lg:hidden">
-            <div className="flex min-w-0 items-center gap-2">
-              {showMobileBack ? (
-                <button
-                  type="button"
-                  onClick={() => navigateTo('more')}
-                  aria-label="Назад"
-                  className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] text-slate-700 dark:text-slate-200"
-                >
-                  <ChevronLeft className="h-5 w-5" />
-                </button>
-              ) : currentRoute === 'home' ? (
-                <img
-                  src="/icon.svg"
-                  alt=""
-                  aria-hidden="true"
-                  className="h-7 w-7 shrink-0 rounded-[8px]"
-                />
-              ) : null}
-              <h1 className="truncate text-lg font-bold tracking-tight text-slate-900 dark:text-[#EEF2F6]">
-                {screenTitle}
-              </h1>
-            </div>
-
-            {currentRoute === 'home' && modules.length <= 4 && (
+        <div className="flex min-w-0 flex-1 flex-col pt-safe">
+          <header className="px-4 pt-5 lg:px-10 lg:pt-10">
+            {showMobileBack && (
               <button
                 type="button"
                 onClick={() => navigateTo('more')}
-                aria-label="Журнал и настройки"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] text-slate-600 dark:text-slate-300"
+                className="link mb-2 inline-flex min-h-[32px] items-center text-sm lg:hidden"
               >
-                <Settings className="h-5 w-5" />
+                ←&nbsp;Ещё
               </button>
             )}
+            <div className="flex items-start justify-between gap-3">
+              <h1 className="screen-title text-ink">{screenTitle}</h1>
+              {currentRoute === 'home' && modules.length <= 4 && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('more')}
+                  aria-label="Журнал и настройки"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center text-ink lg:hidden"
+                >
+                  <Settings className="h-5 w-5" />
+                </button>
+              )}
+            </div>
           </header>
 
-          {/* Десктопный заголовок (>= 1024px) */}
-          <div className="hidden px-8 pt-8 pb-2 lg:block">
-            <div className="mx-auto max-w-6xl">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#EEF2F6]">
-                {currentRoute === 'home' ? 'Главная' : screenTitle}
-              </h1>
-            </div>
-          </div>
-
           {/* Содержимое текущего экрана */}
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-3 pb-24 lg:px-8 lg:pt-4 lg:pb-10">
+          <main className="w-full flex-1 px-4 pt-6 pb-28 lg:px-10 lg:pt-8 lg:pb-16">
             {renderContent()}
           </main>
         </div>
@@ -241,7 +182,7 @@ const AppShell: React.FC = () => {
       {/* Нижняя панель вкладок на мобильном (< 1024px) */}
       <nav
         aria-label="Мобильная навигация"
-        className="fixed inset-x-0 bottom-0 z-40 bg-white/92 backdrop-blur-md pb-safe shadow-[0_-1px_0_0_rgba(15,23,42,0.06)] dark:bg-[#10161F]/92 dark:shadow-[0_-1px_0_0_rgba(255,255,255,0.05)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-ink bg-paper pb-safe lg:hidden"
       >
         <div
           className="mx-auto grid max-w-lg items-center px-1"
@@ -251,59 +192,11 @@ const AppShell: React.FC = () => {
             }, minmax(0, 1fr))`,
           }}
         >
-          <button
-            type="button"
-            onClick={() => navigateTo('home')}
-            className={`flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 transition-colors ${
-              currentRoute === 'home'
-                ? 'text-[#0D9488] dark:text-[#2DD4BF]'
-                : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            <LayoutGrid className="h-[21px] w-[21px]" />
-            <span className="truncate text-[10px] font-medium leading-none">
-              Главная
-            </span>
-          </button>
-
-          {directMobileModules.map((mod) => {
-            const Icon = mod.icon;
-            const active = currentRoute === mod.id;
-            return (
-              <button
-                key={mod.id}
-                type="button"
-                onClick={() => navigateTo(mod.id)}
-                className={`flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 transition-colors ${
-                  active
-                    ? 'text-[#0D9488] dark:text-[#2DD4BF]'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                <Icon className="h-[21px] w-[21px]" />
-                <span className="max-w-full truncate text-[10px] font-medium leading-none">
-                  {mod.title}
-                </span>
-              </button>
-            );
-          })}
-
-          {modules.length > 4 && (
-            <button
-              type="button"
-              onClick={() => navigateTo('more')}
-              className={`flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 transition-colors ${
-                isMoreActive
-                  ? 'text-[#0D9488] dark:text-[#2DD4BF]'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              <MoreHorizontal className="h-[21px] w-[21px]" />
-              <span className="truncate text-[10px] font-medium leading-none">
-                Ещё
-              </span>
-            </button>
+          {tab('home', 'Главная', LayoutGrid, currentRoute === 'home')}
+          {directMobileModules.map((mod) =>
+            tab(mod.id, mod.title, mod.icon, currentRoute === mod.id)
           )}
+          {modules.length > 4 && tab('more', 'Ещё', MoreHorizontal, isMoreActive)}
         </div>
       </nav>
     </div>
@@ -314,9 +207,9 @@ const Splash: React.FC = () => (
   <div
     role="status"
     aria-label="Загрузка"
-    className="flex min-h-dvh items-center justify-center bg-[#F2F5F8] dark:bg-[#0B0F14]"
+    className="flex min-h-dvh items-center justify-center bg-paper"
   >
-    <img src="/icon.svg" alt="" className="h-14 w-14 animate-pulse rounded-[16px]" />
+    <img src="/icon.svg" alt="" className="h-14 w-14 animate-pulse" />
   </div>
 );
 

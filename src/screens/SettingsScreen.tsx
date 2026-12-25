@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {TimeField} from '../components/TimeField';
 import {useAuth} from '../context/AuthContext';
 import {
   AlignLeft,
@@ -437,7 +438,6 @@ export const SettingsScreen: React.FC = () => {
       showToast({title: 'Тихие часы не сохранены на сервере', description: 'Проверьте связь и попробуйте ещё раз.', variant: 'error'});
     });
   };
-  const timeClass = 'min-h-[40px] rounded-ui border border-rule bg-paper px-2 text-base tabular-nums text-ink disabled:opacity-50';
   const quietBlock = (
     <div className="mt-4 border-t border-rule pt-3">
       <div className="flex min-h-[44px] items-center justify-between gap-4">
@@ -450,11 +450,11 @@ export const SettingsScreen: React.FC = () => {
         <ToggleSwitch checked={settings.quietHours.enabled} label="Тихие часы" onChange={() => changeQuiet({enabled: !settings.quietHours.enabled})} />
       </div>
       {settings.quietHours.enabled && (
-        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink">
+        <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-base text-ink">
           с
-          <input type="time" aria-label="Начало тихих часов" value={settings.quietHours.from} onChange={(event) => event.target.value && changeQuiet({from: event.target.value})} className={timeClass} />
+          <TimeField label="Начало тихих часов" value={settings.quietHours.from} onChange={(from) => changeQuiet({from})} />
           до
-          <input type="time" aria-label="Конец тихих часов" value={settings.quietHours.to} onChange={(event) => event.target.value && changeQuiet({to: event.target.value})} className={timeClass} />
+          <TimeField label="Конец тихих часов" value={settings.quietHours.to} onChange={(to) => changeQuiet({to})} />
           <span className="text-xs text-mute">по часам сервера, только на этом устройстве</span>
         </p>
       )}

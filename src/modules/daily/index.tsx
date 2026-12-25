@@ -1,4 +1,5 @@
 import React, {useState} from 'react';
+import {TimeField} from '../../components/TimeField';
 import {Banknote, CloudSun} from 'lucide-react';
 import {api, type WeatherPlace} from '../../api/client';
 import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/States';
@@ -208,14 +209,9 @@ const SleepCard: React.FC = () => {
   return (
     <div className={card}>
       <h2 className={heading}>Сон</h2>
-      <label className={`mt-3 flex items-center gap-3 text-sm ${muted}`}>
-        Встать в
-        <input
-          type="time"
-          value={wake}
-          onChange={(event) => setWake(event.target.value)}
-          className={`${field} w-auto tabular-nums`}
-        />
+      <label className={`mt-1 flex items-baseline gap-1.5 text-base ${muted}`}>
+        <span className="whitespace-nowrap">Встать в</span>
+        <TimeField value={wake} onChange={setWake} />
       </label>
       <table className="mt-3 w-full text-left text-sm tabular-nums">
         <thead className={`text-xs ${muted}`}>

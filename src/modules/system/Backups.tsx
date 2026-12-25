@@ -1,4 +1,5 @@
 import {RestoreSection} from './Restore';
+import {TimeField} from '../../components/TimeField';
 import React, {useEffect, useState} from 'react';
 import {
   api,
@@ -190,9 +191,9 @@ const Schedule: React.FC<{canManage: boolean}> = ({canManage}) => {
 
       {editing && (
         <div className="mt-3">
-          <label className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <label className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
             <span className="text-mute">Время сервера</span>
-            <input type="time" value={time} onChange={(event) => setTime(event.target.value)} className={inputClass} />
+            <TimeField value={time} onChange={setTime} />
           </label>
           <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="Дни недели">
             {WEEK.map((item) => {

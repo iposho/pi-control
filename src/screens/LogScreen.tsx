@@ -1,3 +1,4 @@
+import {Segmented} from '../components/Segmented';
 import React, {useEffect, useState} from 'react';
 import {api, formatDateTime, type JournalEntry} from '../api/client';
 import {ConfirmAction} from '../components/ConfirmAction';
@@ -300,7 +301,7 @@ const Notifications: React.FC = () => {
             </button>
           )}
           {!confirmClear ? (
-            <button type="button" disabled={busy} onClick={() => setConfirmClear(true)} className="link-action min-h-[44px] text-sm text-danger disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => setConfirmClear(true)} className="link-action ml-auto min-h-[44px] text-sm text-danger disabled:opacity-50">
               Очистить
             </button>
           ) : (
@@ -390,7 +391,7 @@ const Notifications: React.FC = () => {
                     Прочитано
                   </button>
                 )}
-                <button type="button" disabled={busy} onClick={() => void run(() => api.journal.deleteNotifications([item.id]))} className="link-action min-h-[44px] text-danger disabled:opacity-50">
+                <button type="button" disabled={busy} onClick={() => void run(() => api.journal.deleteNotifications([item.id]))} className="link-action ml-auto min-h-[44px] text-danger disabled:opacity-50">
                   Удалить
                 </button>
               </div>
@@ -418,19 +419,7 @@ export const LogScreen: React.FC = () => {
   }, []);
   return (
     <div className="space-y-6">
-      <div className="flex gap-1" role="group" aria-label="Что показать">
-        {TABS.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={tab === id}
-            onClick={() => setTab(id)}
-            className={`min-h-[44px] px-3 text-base ${tab === id ? 'bg-accent font-bold text-on-accent' : 'link-action'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segmented wide label="Что показать" options={TABS.map(([value, label]) => ({value, label}))} value={tab} onChange={setTab} />
       {tab === 'actions' ? <Actions /> : <Notifications />}
     </div>
   );

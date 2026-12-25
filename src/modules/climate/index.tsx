@@ -1,3 +1,4 @@
+import {Segmented} from '../../components/Segmented';
 import React, {useEffect, useMemo, useState} from 'react';
 import {RefreshCw, Thermometer} from 'lucide-react';
 import {
@@ -72,18 +73,8 @@ const PeriodSwitch: React.FC<{value: ClimateHistoryPeriod; onChange: (period: Cl
   value,
   onChange,
 }) => (
-  <div className="mt-2 flex gap-1" role="group" aria-label="За какое время">
-    {HISTORY_PERIODS.map(([period, label]) => (
-      <button
-        key={period}
-        type="button"
-        aria-pressed={value === period}
-        onClick={() => onChange(period)}
-        className={`min-h-[40px] px-2.5 text-sm ${value === period ? 'bg-accent font-bold text-on-accent' : 'link-action'}`}
-      >
-        {label}
-      </button>
-    ))}
+  <div className="mt-3">
+    <Segmented label="За какое время" options={HISTORY_PERIODS.map(([period, label]) => ({value: period, label}))} value={value} onChange={onChange} />
   </div>
 );
 
@@ -844,24 +835,7 @@ const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
   return (
     <div className="space-y-10">
       {/* Переключатель датчиков */}
-      <div className="flex flex-wrap gap-1">
-        {sensors.map((sensor) => {
-          const active = sensor.id === activeSensor.id;
-          return (
-            <button
-              key={sensor.id}
-              type="button"
-              onClick={() => setSelectedId(sensor.id)}
-              aria-pressed={active}
-              className={`min-h-[40px] px-3 text-base whitespace-nowrap ${
-                active ? 'bg-accent font-bold text-on-accent' : 'link-action'
-              }`}
-            >
-              {sensor.name}
-            </button>
-          );
-        })}
-      </div>
+      <Segmented wide label="Датчик" options={sensors.map((sensor) => ({value: sensor.id, label: sensor.name}))} value={activeSensor.id} onChange={setSelectedId} />
 
       {/* Вердикт словами и таблица того, что датчик действительно измеряет */}
       <div>

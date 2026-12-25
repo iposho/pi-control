@@ -213,6 +213,19 @@
     color: var(--link-hover);
   }
 
+  /* На телефоне наведения нет: нажатие видно по подложке, а пунктир становится сплошным. */
+  .link:active,
+  .link-action:active:not(:disabled),
+  button.text-link:active:not(:disabled) {
+    background-color: color-mix(in srgb, currentColor 16%, transparent);
+    text-decoration-style: solid;
+  }
+
+  .link-action:disabled,
+  button.text-link:disabled {
+    opacity: 0.5;
+  }
+
   /* Кнопка похожа на кнопку: у неё есть край и она продавливается. */
   .btn,
   button.bg-accent:not([aria-pressed], [aria-current]),
@@ -722,4 +735,94 @@ html input[type='time'].time-inline:focus-visible {
   margin: 0;
   padding: 0;
   text-align: left;
+}
+
+/* Переключатель: положения в общей плашке, выбранное приподнято. */
+.segmented {
+  --seg-on: #ffffff;
+  --seg-radius: 8px;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: var(--seg-radius);
+  background: var(--wash);
+}
+
+html.dark .segmented {
+  --seg-on: color-mix(in srgb, var(--ink) 20%, var(--paper));
+}
+
+html[data-layout='tj'] .segmented {
+  --seg-radius: 12px;
+}
+
+html[data-layout='tj']:not(.dark) .segmented {
+  background: var(--wash-2);
+}
+
+html[data-layout='charts'] .segmented {
+  --seg-radius: 0px;
+}
+
+.segmented > button {
+  flex: 1 0 auto;
+  min-width: 40px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: max(0px, calc(var(--seg-radius) - 3px));
+  color: var(--ink);
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.segmented > button > span {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.segmented > button > span::after {
+  content: attr(data-label) / '';
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 700;
+}
+
+.segmented > button[aria-pressed='true'] {
+  background: var(--seg-on);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.segmented > button[aria-pressed='false']:active:not(:disabled) {
+  background: color-mix(in srgb, var(--seg-on) 55%, var(--wash));
+}
+
+@media (hover: hover) {
+  .segmented > button[aria-pressed='false']:hover:not(:disabled, :active) {
+    background: color-mix(in srgb, var(--seg-on) 30%, var(--wash));
+  }
+}
+
+.segmented > button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.segmented > button:disabled {
+  opacity: 0.4;
+}
+
+@media (max-width: 639px) {
+  .segmented-wide {
+    width: 100%;
+  }
+
+  .segmented-wide > button {
+    padding: 0 8px;
+  }
 }

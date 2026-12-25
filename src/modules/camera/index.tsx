@@ -1,3 +1,4 @@
+import {Segmented} from '../../components/Segmented';
 import React, {useEffect, useRef, useState} from 'react';
 import {Camera, Radio, Share2, Video} from 'lucide-react';
 import {api, ApiError, formatTimeShort, type CameraClip} from '../../api/client';
@@ -262,19 +263,8 @@ const VideoSection: React.FC<{isStreaming: boolean}> = ({isStreaming}) => {
               <Video className="h-[18px] w-[18px]" />
               Записать {secondsToRecord(seconds)}
             </button>
-            <div className="flex items-center gap-1" role="group" aria-label="Длительность записи">
-              {videos.durations.map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={seconds === value}
-                  aria-label={secondsWords(value)}
-                  onClick={() => setSeconds(value)}
-                  className={`min-h-[40px] min-w-[40px] px-2.5 text-sm ${seconds === value ? 'bg-accent font-bold text-on-accent' : 'link-action'}`}
-                >
-                  {value}
-                </button>
-              ))}
+            <div className="flex items-center gap-1">
+              <Segmented label="Длительность записи" options={videos.durations.map((value) => ({value, label: String(value), ariaLabel: secondsWords(value)}))} value={seconds} onChange={setSeconds} />
               <span className="ml-1 text-sm text-mute">секунд</span>
             </div>
           </div>

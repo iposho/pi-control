@@ -1,3 +1,4 @@
+import {Segmented} from '../../components/Segmented';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   Cpu,
@@ -356,23 +357,16 @@ const TopProcesses: React.FC<{data: ProcessesInfo | null; loading: boolean; erro
         <p className={GREY_LINE}>{loading ? 'Замеряем…' : error ?? 'Не удалось узнать, попробуйте обновить экран.'}</p>
       ) : (
         <>
-          <div className="mt-2 flex gap-1" role="group" aria-label="По чему упорядочить">
-            {(
-              [
-                ['cpu', 'по процессору'],
-                ['memory', 'по памяти'],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={order === key}
-                onClick={() => setOrder(key)}
-                className={`min-h-[40px] px-2.5 text-sm ${order === key ? 'bg-accent font-bold text-on-accent' : 'link-action'}`}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="mt-3">
+            <Segmented
+              label="По чему упорядочить"
+              options={[
+                {value: 'cpu', label: 'по процессору'},
+                {value: 'memory', label: 'по памяти'},
+              ]}
+              value={order}
+              onChange={setOrder}
+            />
           </div>
           {rows.length === 0 ? (
             <p className={GREY_LINE}>Сейчас сервер ничем не занят.</p>
@@ -970,18 +964,8 @@ const SystemScreen: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="section-title text-ink">Нагрузка и нагрев</h2>
-            <div className="mt-2 flex gap-1" role="group" aria-label="За какое время">
-              {HISTORY_RANGES.map(([range, label]) => (
-                <button
-                  key={range}
-                  type="button"
-                  aria-pressed={historyRange === range}
-                  onClick={() => setHistoryRange(range)}
-                  className={`min-h-[40px] px-2.5 text-sm ${historyRange === range ? 'bg-accent font-bold text-on-accent' : 'link-action'}`}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="mt-3">
+              <Segmented label="За какое время" options={HISTORY_RANGES.map(([range, label]) => ({value: range, label}))} value={historyRange} onChange={setHistoryRange} />
             </div>
           </div>
           {hasChartData && (

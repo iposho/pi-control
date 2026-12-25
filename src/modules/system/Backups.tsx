@@ -204,7 +204,7 @@ const Schedule: React.FC<{canManage: boolean}> = ({canManage}) => {
                   type="button"
                   aria-pressed={active}
                   onClick={() => toggleDay(item.day)}
-                  className={`min-h-[40px] min-w-[40px] px-2.5 text-sm ${active ? 'bg-accent font-bold text-on-accent' : 'link-action'}`}
+                  className={`min-h-[40px] min-w-[40px] px-2.5 text-sm ${active ? 'bg-accent font-bold text-on-accent' : 'bg-wash text-ink'}`}
                 >
                   {item.short}
                 </button>

@@ -1,3 +1,4 @@
+import {Segmented} from '../../components/Segmented';
 import {UpdatesSection} from './Updates';
 import React, {useEffect, useRef, useState} from 'react';
 import {Box, RefreshCw, X} from 'lucide-react';
@@ -671,30 +672,17 @@ const DockerScreen: React.FC = () => {
         )}
 
         {showTabs && (
-          <div className="flex flex-wrap gap-x-1 gap-y-1">
-            {(
-              [
-                {key: 'all', label: `Все ${containers.length}`},
-                {key: 'running', label: `Работают ${runningCount}`},
-                {key: 'stopped', label: `Не работают ${otherCount}`},
-              ] as const
-            ).map((tab) => {
-              const active = activeFilter === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setFilter(tab.key)}
-                  aria-pressed={active}
-                  className={`min-h-[44px] px-3 text-sm whitespace-nowrap ${
-                    active ? 'bg-accent font-bold text-on-accent' : 'link-action'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+          <Segmented
+            wide
+            label="Какие контейнеры показать"
+            options={[
+              {value: 'all', label: `Все ${containers.length}`},
+              {value: 'running', label: `Работают ${runningCount}`},
+              {value: 'stopped', label: `Не работают ${otherCount}`},
+            ]}
+            value={activeFilter}
+            onChange={setFilter}
+          />
         )}
 
         <input
@@ -843,19 +831,12 @@ const DockerScreen: React.FC = () => {
             </div>
 
             <div className="mt-2 flex flex-wrap items-center gap-x-1 text-sm">
-              {LOG_LINE_CHOICES.map((count) => (
-                <button
-                  key={count}
-                  type="button"
-                  aria-pressed={logsCount === count}
-                  onClick={() => void openLogs(logsContainer, count)}
-                  className={`min-h-[44px] px-3 tabular-nums ${
-                    logsCount === count ? 'bg-accent font-bold text-on-accent' : 'link-action'
-                  }`}
-                >
-                  {num(count)}
-                </button>
-              ))}
+              <Segmented
+                label="Сколько строк показать"
+                options={LOG_LINE_CHOICES.map((count) => ({value: count, label: num(count)}))}
+                value={logsCount}
+                onChange={(count) => void openLogs(logsContainer, count)}
+              />
               {/* Файл отдаёт сервер: в нём до 10 000 последних строк и не больше 5 МБ. */}
               <a
                 href={api.docker.logFileUrl(logsContainer.id)}

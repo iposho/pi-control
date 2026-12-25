@@ -8,7 +8,7 @@ import {SearchScreen} from './screens/SearchScreen';
 import {NotificationBell} from './components/NotificationBell';
 import {RunningTasks} from './components/RunningTasks';
 import {ThemeToggle} from './components/ThemeToggle';
-import {LayoutGrid, MoreHorizontal, Settings, WifiOff} from 'lucide-react';
+import {ArrowLeft, LayoutGrid, MoreHorizontal, Settings, WifiOff} from 'lucide-react';
 import {api, formatTimeShort} from './api/client';
 import {ToastContainer} from './components/States';
 import {AppProvider, useApp} from './context/AppContext';
@@ -184,17 +184,23 @@ const AppShell: React.FC = () => {
         {/* Основная область контента */}
         <div className="flex min-w-0 flex-1 flex-col pt-safe">
           <header className="px-4 pt-5 lg:px-10 lg:pt-10">
-            {showMobileBack && (
-              <button
-                type="button"
-                onClick={() => navigateTo('more')}
-                className="link mb-2 inline-flex min-h-[32px] items-center text-sm lg:hidden"
-              >
-                ←&nbsp;Ещё
-              </button>
-            )}
             <div className="flex items-start justify-between gap-3">
-              <h1 className="screen-title flex items-center gap-3 text-ink">
+              {/* Стрелка стоит в строке заголовка: высота шапки одна на всех экранах, содержимое не сдвигается. */}
+              {showMobileBack && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('more')}
+                  aria-label="Назад в «Ещё»"
+                  className="-mr-3 -ml-3 flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center text-ink outline-none select-none focus-visible:text-[var(--link)] active:opacity-60 lg:hidden"
+                >
+                  <ArrowLeft className="h-6 w-6" strokeWidth={2.2} />
+                </button>
+              )}
+              <h1
+                className={`screen-title mr-auto flex min-w-0 items-center gap-3 text-ink lg:py-0 ${
+                  currentRoute === 'home' ? 'py-1' : 'py-[5px]'
+                }`}
+              >
                 {/* На телефоне главную открывает один знак, без названия; на широком экране знак стоит в меню слева. */}
                 {currentRoute === 'home' ? (
                   <>
@@ -205,7 +211,7 @@ const AppShell: React.FC = () => {
                   screenTitle
                 )}
               </h1>
-              <div className="flex shrink-0 items-center">
+              <div className="flex shrink-0 items-center lg:mt-[3px]">
                 <NotificationBell />
                 {currentRoute === 'home' && modules.length <= 4 && (
                   <button

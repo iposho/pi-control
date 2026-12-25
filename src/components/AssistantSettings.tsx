@@ -142,6 +142,7 @@ export const AssistantSettings: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [models, setModels] = useState<AssistantModels | null>(null);
   const [ratesProvider, setRatesProvider] = useState<AssistantProviderView | null>(null);
+  const [showUsage, setShowUsage] = useState(false);
 
   const load = async () => {
     const value = await api.assistant.getSettings();
@@ -193,101 +194,161 @@ export const AssistantSettings: React.FC = () => {
       </p>
 
       {usage && (
-        <div className="mt-4 space-y-4">
-          {usage.creditApplies && (
-          <div>
-            <h3 className="text-sm font-bold text-ink">Остаток кредита Anthropic</h3>
-            {usage.remainingUsd === null ? (
-              <p className="mt-1 text-sm text-mute">Кредит Anthropic на месяц не задан.</p>
-            ) : (
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-mute">
+          <span className="tabular-nums">
+            За месяц: <strong className="font-medium text-ink">{usd(usage.month.costUsd)}</strong>
+            {' · '}
+            {usage.month.requests} обращ.
+            {usage.creditApplies && model?.provider === 'anthropic' && usage.remainingUsd !== null && (
               <>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-ink">
-                  {usd(usage.remainingUsd)}
-                  <span className="ml-2 text-sm font-normal text-mute">
-                    из {usd(usage.creditUsd)} на этот месяц
-                  </span>
-                </p>
-                <div className="mt-2 h-1.5 overflow-hidden bg-wash-2">
-                  <div
-                    className="h-full bg-ink"
-                    style={{width: `${Math.round((usage.remainingUsd / usage.creditUsd) * 100)}%`}}
-                  />
-                </div>
+                {' · '}остаток {usd(usage.remainingUsd)}
               </>
             )}
-          </div>
-          )}
-          {(
-            [
-              ['Расходы', (day: AssistantUsage['today']) => usd(day.costUsd)],
-              ['Использование', (day: AssistantUsage['today']) => `${day.requests} обращений`],
-            ] as const
-          ).map(([title, main]) => (
-            <div key={title}>
-              <h3 className="text-sm font-bold text-ink">{title}</h3>
-              <dl className="mt-1 grid grid-cols-3 gap-3 text-sm">
-                {(
-                  [
-                    ['Сегодня', usage.today],
-                    ['За месяц', usage.month],
-                    ['Всего', usage.total],
-                  ] as const
-                ).map(([label, day]) => (
-                  <div key={label}>
-                    <dt className="text-xs text-mute">{label}</dt>
-                    <dd className="mt-0.5 font-bold tabular-nums text-ink">{main(day)}</dd>
-                    {title === 'Использование' && (
-                      <dd className="text-xs text-mute tabular-nums">
-                        {tokens(day.input + day.cacheRead + day.cacheWrite)} токенов на вход
-                        <br />
-                        {tokens(day.output)} на выход
-                      </dd>
-                    )}
-                  </div>
-                ))}
-              </dl>
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowUsage(true)}
+            className="link-action text-ink"
+          >
+            Расходы и использование
+          </button>
+        </div>
+      )}
+
+      {showUsage && usage && (
+        <div
+          className="animate-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+          onClick={() => setShowUsage(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Расходы и использование"
+            className="sheet animate-sheet-up flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-ui sm:rounded-ui"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
+              <h3 className="text-base font-bold text-ink">Расходы и использование</h3>
+              <button
+                type="button"
+                aria-label="Закрыть"
+                onClick={() => setShowUsage(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-ui text-mute hover:bg-wash hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-          ))}
+
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto py-2">
+              {usage.creditApplies && model?.provider === 'anthropic' && (
+                <div>
+                  <h4 className="text-sm font-bold text-ink">Остаток кредита Anthropic</h4>
+                  {usage.remainingUsd === null ? (
+                    <p className="mt-1 text-sm text-mute">Кредит Anthropic на месяц не задан.</p>
+                  ) : (
+                    <>
+                      <p className="mt-1 text-2xl font-bold tabular-nums text-ink">
+                        {usd(usage.remainingUsd)}
+                        <span className="ml-2 text-sm font-normal text-mute">
+                          из {usd(usage.creditUsd)} на этот месяц
+                        </span>
+                      </p>
+                      <div className="mt-2 h-1.5 overflow-hidden bg-wash-2">
+                        <div
+                          className="h-full bg-ink"
+                          style={{width: `${Math.round((usage.remainingUsd / usage.creditUsd) * 100)}%`}}
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {(
+                [
+                  ['Расходы', (day: AssistantUsage['today']) => usd(day.costUsd)],
+                  ['Использование', (day: AssistantUsage['today']) => `${day.requests} обращений`],
+                ] as const
+              ).map(([title, main]) => (
+                <div key={title}>
+                  <h4 className="text-sm font-bold text-ink">{title}</h4>
+                  <dl className="mt-1 grid grid-cols-3 gap-3 text-sm">
+                    {(
+                      [
+                        ['Сегодня', usage.today],
+                        ['За месяц', usage.month],
+                        ['Всего', usage.total],
+                      ] as const
+                    ).map(([label, day]) => (
+                      <div key={label}>
+                        <dt className="text-xs text-mute">{label}</dt>
+                        <dd className="mt-0.5 font-bold tabular-nums text-ink">{main(day)}</dd>
+                        {title === 'Использование' && (
+                          <dd className="text-xs text-mute tabular-nums">
+                            {tokens(day.input + day.cacheRead + day.cacheWrite)} токенов на вход
+                            <br />
+                            {tokens(day.output)} на выход
+                          </dd>
+                        )}
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+
+              {usage.providers.some((provider) => provider.totalCostUsd > 0) && (
+                <div>
+                  <h4 className="text-sm font-bold text-ink">Расход по провайдерам</h4>
+                  <table className="mt-1 w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-ink text-left text-xs text-mute">
+                        <th className="py-1.5 pr-2 font-normal">Провайдер</th>
+                        <th className="py-1.5 pr-2 text-right font-normal">Сегодня</th>
+                        <th className="py-1.5 pr-2 text-right font-normal">За месяц</th>
+                        <th className="py-1.5 text-right font-normal">Всего</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-rule">
+                      {usage.providers
+                        .filter((provider) => provider.totalCostUsd > 0)
+                        .map((provider) => (
+                          <tr key={provider.id}>
+                            <td className="py-2 pr-2 text-ink">
+                              {provider.title}
+                              {provider.monthRequests > 0 && (
+                                <span className="block text-xs text-mute">обращений за месяц: {provider.monthRequests}</span>
+                              )}
+                            </td>
+                            <td className="py-2 pr-2 text-right align-top tabular-nums text-ink">{usd(provider.todayCostUsd)}</td>
+                            <td className="py-2 pr-2 text-right align-top tabular-nums text-ink">{usd(provider.monthCostUsd)}</td>
+                            <td className="py-2 text-right align-top tabular-nums text-ink">{usd(provider.totalCostUsd)}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <p className="text-xs text-mute">
+                {usage.creditApplies && model?.provider === 'anthropic'
+                  ? 'Кредит тратит только Anthropic: расход у остальных провайдеров считается отдельно и из остатка не вычитается. '
+                  : ''}
+                Все суммы — расчёт по обращениям из этого приложения и опубликованным ценам.
+              </p>
+            </div>
+
+            <div className="shrink-0 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowUsage(false)}
+                className={`${button} bg-wash text-ink`}
+              >
+                Закрыть
+              </button>
+            </div>
+          </div>
         </div>
       )}
-      {usage && usage.providers.some((provider) => provider.totalCostUsd > 0) && (
-        <div className="mt-4">
-          <h3 className="text-sm font-bold text-ink">Расход по провайдерам</h3>
-          <table className="mt-1 w-full text-sm">
-            <thead>
-              <tr className="border-b border-ink text-left text-xs text-mute">
-                <th className="py-1.5 pr-2 font-normal">Провайдер</th>
-                <th className="py-1.5 pr-2 text-right font-normal">Сегодня</th>
-                <th className="py-1.5 pr-2 text-right font-normal">За месяц</th>
-                <th className="py-1.5 text-right font-normal">Всего</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-rule">
-              {usage.providers
-                .filter((provider) => provider.totalCostUsd > 0)
-                .map((provider) => (
-                  <tr key={provider.id}>
-                    <td className="py-2 pr-2 text-ink">
-                      {provider.title}
-                      {provider.monthRequests > 0 && (
-                        <span className="block text-xs text-mute">обращений за месяц: {provider.monthRequests}</span>
-                      )}
-                    </td>
-                    <td className="py-2 pr-2 text-right align-top tabular-nums text-ink">{usd(provider.todayCostUsd)}</td>
-                    <td className="py-2 pr-2 text-right align-top tabular-nums text-ink">{usd(provider.monthCostUsd)}</td>
-                    <td className="py-2 text-right align-top tabular-nums text-ink">{usd(provider.totalCostUsd)}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <p className="mt-3 text-xs text-mute">
-        {usage?.creditApplies
-          ? 'Кредит тратит только Anthropic: расход у остальных провайдеров считается отдельно и из остатка не вычитается. '
-          : 'Кредит Anthropic здесь не показан: для новых разговоров выбрана модель другого провайдера. '}
-        Все суммы — расчёт по обращениям из этого приложения и опубликованным ценам.
-      </p>
 
       {!settings.canEdit ? (
         <p className="mt-3 text-xs text-mute">

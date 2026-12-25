@@ -348,7 +348,19 @@ const TransferBlock: React.FC<{canExport: boolean}> = ({canExport}) => {
   );
 };
 
+type SettingsTab = 'view' | 'notifications' | 'assistant' | 'services' | 'app';
+
+const SETTINGS_TABS: {id: SettingsTab; label: string}[] = [
+  {id: 'view', label: 'Вид и работа'},
+  {id: 'notifications', label: 'Уведомления'},
+  {id: 'assistant', label: 'Помощник'},
+  {id: 'services', label: 'Внешние сервисы'},
+  {id: 'app', label: 'Приложение'},
+];
+
 export const SettingsScreen: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<SettingsTab>('view');
+  const [mobileDetail, setMobileDetail] = useState(false);
   const {
     settings,
     updateSettings,
@@ -491,9 +503,51 @@ export const SettingsScreen: React.FC = () => {
   const layoutOption = LAYOUT_OPTIONS.find((opt) => opt.value === settings.layout) ?? LAYOUT_OPTIONS[0];
   const intervalOption = INTERVAL_OPTIONS.find((opt) => opt.value === settings.refreshIntervalMs);
 
+  const selectTab = (tab: SettingsTab) => {
+    setActiveTab(tab);
+    setMobileDetail(true);
+  };
+
   return (
-    <div className="w-full space-y-10">
-      {settings.layout === 'text' ? (
+    <div className="w-full lg:flex lg:items-start lg:gap-12">
+      <nav
+        aria-label="Разделы настроек"
+        className={`shrink-0 lg:sticky lg:top-10 lg:block lg:w-48 ${mobileDetail ? 'hidden' : 'block'}`}
+      >
+        <ul className="divide-y divide-rule border-t border-rule lg:space-y-0.5 lg:divide-y-0 lg:border-t-0">
+          {SETTINGS_TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <li key={tab.id}>
+                <button
+                  type="button"
+                  onClick={() => selectTab(tab.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex min-h-[48px] w-full items-center justify-between px-1 text-left text-base lg:-mx-2 lg:min-h-[38px] lg:w-[calc(100%+1rem)] lg:px-2 lg:text-sm ${
+                    active
+                      ? 'font-bold text-ink lg:bg-accent lg:text-on-accent'
+                      : 'text-ink hover:text-[var(--link-hover)]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span aria-hidden="true" className="text-mute lg:hidden">→</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <div className={`min-w-0 flex-1 space-y-10 lg:block ${mobileDetail ? 'block' : 'hidden'}`}>
+        <button
+          type="button"
+          onClick={() => setMobileDetail(false)}
+          className="link -mb-4 inline-flex min-h-[36px] items-center text-sm lg:hidden"
+        >
+          ←&nbsp;Настройки
+        </button>
+
+      {(activeTab === 'view' || activeTab === 'notifications') && (settings.layout === 'text' ? (
         <>
           {/* Вид «Текст»: простой выбор записан предложением, изменяемое слово — список внутри строки. */}
           <section className="surface-card text-base text-ink">
@@ -759,9 +813,10 @@ export const SettingsScreen: React.FC = () => {
           {quietBlock}
         </section>
         </>
-      )}
+      ))}
 
       {/* Установка PWA на устройство */}
+      {activeTab === 'view' && (
       <section className="surface-card">
         <div className="flex items-center gap-2">
           <h2 className="section-title text-ink">
@@ -776,16 +831,23 @@ export const SettingsScreen: React.FC = () => {
           <PWAInstallButton />
         </div>
       </section>
+      )}
 
-      <AssistantSettings />
+      {activeTab === 'assistant' && <AssistantSettings />}
 
-      <SpotifySettings />
+      {activeTab === 'services' && (
+        <>
+          <SpotifySettings />
+          <ExternalApiSettings />
+        </>
+      )}
 
-      <ExternalApiSettings />
-
-      <TransferBlock canExport={authState.status === 'signedIn' && authState.user.role === 'superuser'} />
+      {activeTab === 'app' && (
+        <TransferBlock canExport={authState.status === 'signedIn' && authState.user.role === 'superuser'} />
+      )}
 
       {/* О приложении */}
+      {activeTab === 'app' && (
       <section className="surface-card">
         <h2 className="section-title text-ink">О приложении</h2>
         <p className="mt-1 text-sm text-mute">
@@ -805,6 +867,7 @@ export const SettingsScreen: React.FC = () => {
           Открыть чейнджлог
         </button>
       </section>
+      )}
 
       {showChangelog && (
         <div
@@ -867,7 +930,7 @@ export const SettingsScreen: React.FC = () => {
       )}
 
       {/* Учётная запись */}
-      {authState.status === 'signedIn' && (
+      {activeTab === 'app' && authState.status === 'signedIn' && (
         <section className="surface-card">
           <h2 className="section-title text-ink">
             Учётная запись
@@ -1008,6 +1071,7 @@ export const SettingsScreen: React.FC = () => {
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 };

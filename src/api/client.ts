@@ -771,6 +771,24 @@ export interface SocketsSummary {
   }[];
 }
 
+export interface KettleSettings {
+  /** До скольки градусов греть по кнопке «Вскипятить». */
+  boilTemperature: number;
+  warmTemperature: number;
+  warmMinutes: number;
+}
+
+/** Чайник из Home Assistant. */
+export interface KettleState {
+  online: boolean;
+  /** Словами чайника: «Нагрев», «Поддержание тепла»… */
+  status: string | null;
+  temperature: number | null;
+  lifted: boolean;
+}
+
+export type KettleView = KettleState & {settings: KettleSettings; canEdit: boolean};
+
 export interface EnergySettings {
   model: {idleWatts: number; fullWatts: number; extraWatts: number};
   tariff: {day: number; night: number; dayStartsAt: number; nightStartsAt: number; currency: string};
@@ -1237,6 +1255,18 @@ export const api = {
     /** POST /api/v1/external/key — новый ключ, прежний перестаёт работать */
     async renewKey(): Promise<{key: string; message: string}> {
       return request<{key: string; message: string}>('POST', '/external/key');
+    },
+  },
+
+  kettle: {
+    get() {
+      return request<KettleView>('GET', '/kettle');
+    },
+    run(action: 'boil' | 'warm' | 'stop') {
+      return request<ActionResult>('POST', `/kettle/${action}`, undefined, {timeoutMs: 30_000});
+    },
+    saveSettings(settings: KettleSettings) {
+      return request<ActionResult>('PUT', '/kettle/settings', settings);
     },
   },
 

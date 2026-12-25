@@ -159,6 +159,12 @@ const NOTIFICATION_ITEMS: {
     phrase: 'по воскресеньям утром — итоги недели',
   },
   {
+    key: 'kettleReady',
+    title: 'Чайник',
+    description: 'Сообщать, когда вода готова',
+    phrase: 'когда вскипит чайник',
+  },
+  {
     key: 'scripts',
     title: 'Отчёты системных скриптов',
     description: 'Резервная копия, проверка здоровья сервера и другие задачи по расписанию',
@@ -358,9 +364,22 @@ const SETTINGS_TABS: {id: SettingsTab; label: string}[] = [
   {id: 'app', label: 'Приложение'},
 ];
 
+/** Раздел из адреса `#/settings/<раздел>`; null — на телефоне открыт список разделов. */
+const readTab = (): SettingsTab | null => {
+  const part = window.location.hash.split('/')[2];
+  return SETTINGS_TABS.find((tab) => tab.id === part)?.id ?? null;
+};
+
 export const SettingsScreen: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<SettingsTab>('view');
-  const [mobileDetail, setMobileDetail] = useState(false);
+  // Раздел живёт в адресе: тогда «назад» на телефоне и в браузере возвращает к списку.
+  const [openTab, setOpenTab] = useState(readTab);
+  useEffect(() => {
+    const onHashChange = () => setOpenTab(readTab());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+  const activeTab: SettingsTab = openTab ?? 'view';
+  const mobileDetail = openTab !== null;
   const {
     settings,
     updateSettings,
@@ -504,8 +523,7 @@ export const SettingsScreen: React.FC = () => {
   const intervalOption = INTERVAL_OPTIONS.find((opt) => opt.value === settings.refreshIntervalMs);
 
   const selectTab = (tab: SettingsTab) => {
-    setActiveTab(tab);
-    setMobileDetail(true);
+    window.location.hash = `#/settings/${tab}`;
   };
 
   return (
@@ -525,7 +543,7 @@ export const SettingsScreen: React.FC = () => {
                   aria-current={active ? 'page' : undefined}
                   className={`flex min-h-[48px] w-full items-center justify-between px-1 text-left text-base lg:-mx-2 lg:min-h-[38px] lg:w-[calc(100%+1rem)] lg:px-2 lg:text-sm ${
                     active
-                      ? 'font-bold text-ink lg:bg-accent lg:text-on-accent'
+                      ? 'text-ink lg:bg-accent lg:font-bold lg:text-on-accent'
                       : 'text-ink hover:text-[var(--link-hover)]'
                   }`}
                 >
@@ -539,17 +557,10 @@ export const SettingsScreen: React.FC = () => {
       </nav>
 
       <div className={`min-w-0 flex-1 space-y-10 lg:block ${mobileDetail ? 'block' : 'hidden'}`}>
-        <button
-          type="button"
-          onClick={() => setMobileDetail(false)}
-          className="link -mb-4 inline-flex min-h-[36px] items-center text-sm lg:hidden"
-        >
-          ←&nbsp;Настройки
-        </button>
-
-      {(activeTab === 'view' || activeTab === 'notifications') && (settings.layout === 'text' ? (
+      {settings.layout === 'text' ? (
         <>
           {/* Вид «Текст»: простой выбор записан предложением, изменяемое слово — список внутри строки. */}
+          {activeTab === 'view' && (
           <section className="surface-card text-base text-ink">
             <p>
               Оформление{' '}
@@ -591,7 +602,9 @@ export const SettingsScreen: React.FC = () => {
             </p>
             <p className="text-sm text-mute">Чаще — свежее цифры и быстрее садится телефон.</p>
           </section>
+          )}
 
+          {activeTab === 'notifications' && (
           <section className="surface-card">
             <h2 className="section-title text-ink">
               Сообщать на этот телефон
@@ -645,8 +658,11 @@ export const SettingsScreen: React.FC = () => {
             <p className="mt-2 text-xs text-mute">Сохраняется сразу.</p>
             {quietBlock}
           </section>
+          )}
         </>
       ) : (
+        <>
+        {activeTab === 'view' && (
         <>
         {/* Тема оформления */}
         <section className="surface-card">
@@ -749,8 +765,12 @@ export const SettingsScreen: React.FC = () => {
             })}
           </div>
         </section>
+        </>
+        )}
+
 
         {/* Уведомления */}
+        {activeTab === 'notifications' && (
         <section className="surface-card">
           <div className="flex items-center gap-2">
             <h2 className="section-title text-ink">
@@ -812,8 +832,9 @@ export const SettingsScreen: React.FC = () => {
           </div>
           {quietBlock}
         </section>
+        )}
         </>
-      ))}
+      )}
 
       {/* Установка PWA на устройство */}
       {activeTab === 'view' && (
@@ -957,6 +978,7 @@ export const SettingsScreen: React.FC = () => {
       )}
 
       {/* Скрытый раздел «Отладка» для проверки ошибок и пустых состояний API */}
+      {activeTab === 'app' && (
       <section className="pt-2">
         <button
           type="button"
@@ -1071,6 +1093,7 @@ export const SettingsScreen: React.FC = () => {
           </div>
         )}
       </section>
+      )}
       </div>
     </div>
   );

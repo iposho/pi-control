@@ -81,6 +81,8 @@ export function createSnapshotReader(
     readDriveFree?: () => Promise<number | null>;
     /** Недельный отчёт: возвращает его, когда пришло время и он собран. */
     readWeekly?: () => Promise<Snapshot['weeklyReport']>;
+    /** Когда чайник сообщил о готовой воде. Не задано — Home Assistant не подключён. */
+    readKettle?: () => Promise<string | null>;
   } = {}
 ): () => Promise<Snapshot> {
   let updatesCheckedAt = 0;
@@ -89,7 +91,7 @@ export function createSnapshotReader(
   return async () => {
     const checkUpdates = Date.now() - updatesCheckedAt >= UPDATES_EVERY_MS;
     if (checkUpdates) updatesCheckedAt = Date.now();
-    const [cpuTemp, sensors, containers, updates, climateDigest, driveFreeBytes, weeklyReport] = await Promise.all([
+    const [cpuTemp, sensors, containers, updates, climateDigest, driveFreeBytes, weeklyReport, kettleReadyAt] = await Promise.all([
       quiet(readCpuTemp),
       quiet(() => readSensors(readRows)),
       quiet(async () =>
@@ -99,6 +101,7 @@ export function createSnapshotReader(
       quiet(readDigest),
       readDriveFree ? quiet(readDriveFree) : Promise.resolve(null),
       options.readWeekly ? quiet(options.readWeekly) : Promise.resolve(null),
+      options.readKettle ? quiet(options.readKettle) : Promise.resolve(null),
     ]);
     return {
       cpuTemp,
@@ -108,6 +111,7 @@ export function createSnapshotReader(
       climateDigest,
       driveFreeBytes,
       weeklyReport,
+      kettleReadyAt,
     };
   };
 }

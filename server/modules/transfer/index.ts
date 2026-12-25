@@ -12,6 +12,7 @@ export const PLAIN_FILES = [
   'energy-settings.json',
   'energy-sockets.json',
   'energy.json',
+  'kettle.json',
   'journal.json',
   'journal-notes.json',
   'daily.json',

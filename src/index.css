@@ -518,6 +518,11 @@ html[data-layout='tj'] label.bg-wash {
   background: var(--paper);
 }
 
+/* Выбранная плитка скруглена так же, как соседние. */
+html[data-layout='tj'] button.bg-accent[aria-pressed] {
+  border-radius: 15px;
+}
+
 /* Кнопка не на белом листе, а прямо на сером поле: там серая слилась бы с фоном, поэтому она цвета листа. */
 html[data-layout='tj'] button.bg-wash:not(.surface-card *, [role='dialog'] *, [role='alertdialog'] *),
 html[data-layout='tj'] label.bg-wash:not(.surface-card *, [role='dialog'] *, [role='alertdialog'] *),

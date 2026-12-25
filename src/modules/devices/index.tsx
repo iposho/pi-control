@@ -8,6 +8,7 @@ import {xboxSummary} from '../../screens/digest';
 import {nowPlaying, playerState, secondTvLine, tvLine, xboxLine} from './media';
 import {formatDateTime, type MediaPlayer} from '../../api/client';
 import type {AppModule} from '../../types/module';
+import {KettleCard} from './Kettle';
 import {degrees, durationWords, formatBytes, num, withUnit} from '../../utils/format';
 
 const card = 'surface-card ';
@@ -174,6 +175,7 @@ const DevicesScreen: React.FC = () => {
   return (
     <div className="grid gap-x-10 gap-y-10 lg:grid-cols-3">
       <p className="max-w-2xl text-xl leading-snug font-bold text-ink lg:col-span-3">{summary}.</p>
+      <KettleCard />
       <div className={card}>
         <p className={`text-sm ${muted}`}>Телевизор{t.model ? ` · ${t.model}` : ''}</p>
         <p className="mt-1 section-title text-ink">

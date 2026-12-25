@@ -28,6 +28,8 @@ import {readTrends} from './climate/trends.ts';
 import {readWeekDrops} from './boards/index.ts';
 import type {EnergySummary} from '../../src/api/client.ts';
 import {createTransferModule} from './transfer/index.ts';
+import {createKettle} from './kettle/device.ts';
+import {createKettleModule} from './kettle/index.ts';
 import {createJournalModule, createJournalStore, createNoteStore} from './journal/index.ts';
 import {createNotificationsModule} from './notifications/index.ts';
 import {createWebPushSender, generateVapidKeys} from './notifications/push.ts';
@@ -75,7 +77,10 @@ export function createServerModules(
   const lan = lanAddress();
   const gatewayUrl = config.esp32Gateway ? (config.esp32Gateway.baseUrl ?? (lan ? `http://${lan}:3000` : null)) : null;
 
+  const kettle = config.homeAssistant ? createKettle(config.homeAssistant) : null;
+
   return [
+    createKettleModule({kettle, filePath: config.dataDir ? path.join(config.dataDir, 'kettle.json') : null}),
     createSystemModule({
       jobs,
       historyFile: config.dataDir ? path.join(config.dataDir, 'system-history.json') : null,
@@ -167,6 +172,7 @@ export function createServerModules(
               throw new Error('уведомления не настроены');
             },
       readSnapshot: createSnapshotReader(readRows, {
+        ...(kettle ? {readKettle: () => kettle.readyAt()} : {}),
         // Без папки данных (тесты) отчёт не собирается и не рассылается.
         ...(config.dataDir
           ? {

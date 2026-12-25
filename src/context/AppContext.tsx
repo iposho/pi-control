@@ -32,6 +32,8 @@ export interface NotificationSettings {
   scripts: boolean;
   /** Отчёт за неделю, по воскресеньям утром. */
   weeklyReport: boolean;
+  /** Чайник сообщил, что вода готова. */
+  kettleReady: boolean;
 }
 
 export interface AppSettings {
@@ -86,6 +88,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     climateDigest: false,
     scripts: true,
     weeklyReport: true,
+    kettleReady: true,
   },
   quietHours: {enabled: false, from: '23:00', to: '08:00'},
   homeTiles: DEFAULT_HOME_TILES,
@@ -340,6 +343,11 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       window.scrollTo({top: 0});
     };
     window.addEventListener('hashchange', onHashChange);
+    // У новой записи истории запоминаем, откуда пришли: это нужно стрелке в шапке.
+    const rememberFrom = (event: HashChangeEvent) => {
+      if (window.history.state === null) window.history.replaceState({from: new URL(event.oldURL).hash}, '');
+    };
+    window.addEventListener('hashchange', rememberFrom);
     // Нажатие на push при открытом приложении: service worker просит перейти по адресу уведомления.
     const onWorkerMessage = (event: MessageEvent) => {
       const message = event.data as {type?: string; url?: string} | null;
@@ -350,6 +358,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     navigator.serviceWorker?.addEventListener('message', onWorkerMessage);
     return () => {
       window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('hashchange', rememberFrom);
       navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
     };
   }, []);

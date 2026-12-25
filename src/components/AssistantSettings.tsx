@@ -371,12 +371,13 @@ export const AssistantSettings: React.FC = () => {
                       .filter((item) => item.provider === provider.id)
                       .map((item) => (
                         <option key={item.id} value={item.id} disabled={!provider.configured}>
-                          {item.title} — {item.input} $ / {item.output} $ за млн токенов
+                          {item.title} — {item.input} $ / {item.output} $
                         </option>
                       ))}
                   </optgroup>
                 ))}
               </select>
+              <span className="mt-1 block">Цена за миллион токенов: вход и ответ.</span>
             </label>
             <label className="block text-xs text-mute">
               Глубина рассуждений для новых разговоров

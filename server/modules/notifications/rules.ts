@@ -25,6 +25,8 @@ export interface Snapshot {
   weeklyReport?: {day: string; text: string} | null;
   /** Свободно на Google Drive, байт. Читается раз в час: в остальные проверки и при сбое — null. */
   driveFreeBytes?: number | null;
+  /** Когда чайник в последний раз сообщил, что вода готова. */
+  kettleReadyAt?: string | null;
 }
 
 /** Что уже известно и о чём уже сообщено — чтобы не повторяться. */
@@ -42,6 +44,8 @@ export interface RuleState {
   weeklyDay?: string | null;
   /** О нехватке места на Google Drive уже сообщено. */
   lowDrive: boolean;
+  /** Последняя готовность воды, о которой известно. */
+  kettleReadyAt?: string | null;
 }
 
 export const INITIAL_STATE: RuleState = {
@@ -65,6 +69,10 @@ export const DRIVE_ALERT_BYTES = 2 * GIB;
 export const DRIVE_CLEAR_BYTES = 2.5 * GIB;
 /** Час вечерней сводки климата по часам сервера: в 23:00, как у бота. */
 export const DIGEST_HOUR = 23;
+/** О воде, готовой раньше этого, сообщать поздно. */
+const KETTLE_FRESH_MS = 10 * 60_000;
+/** «Вскипел» и «начал держать тепло» друг за другом — одна и та же вода. */
+const KETTLE_SAME_MS = 2 * 60_000;
 
 /** День по часам сервера: ГГГГ-ММ-ДД. */
 export function localDay(date: Date): string {
@@ -90,7 +98,7 @@ function plural(n: number, one: string, few: string, many: string): string {
 }
 
 /** Сравнивает срез с прошлым состоянием и возвращает новые события. */
-export function evaluate(prev: RuleState, snap: Snapshot): {state: RuleState; events: PushEvent[]} {
+export function evaluate(prev: RuleState, snap: Snapshot, now: number = Date.now()): {state: RuleState; events: PushEvent[]} {
   const state: RuleState = {...prev, highCo2: [...prev.highCo2], suspects: [...prev.suspects]};
   const events: PushEvent[] = [];
 
@@ -195,6 +203,15 @@ export function evaluate(prev: RuleState, snap: Snapshot): {state: RuleState; ev
       });
     } else if (prev.lowDrive && driveFree > DRIVE_CLEAR_BYTES) {
       state.lowDrive = false;
+    }
+  }
+
+  if (snap.kettleReadyAt && snap.kettleReadyAt !== prev.kettleReadyAt) {
+    state.kettleReadyAt = snap.kettleReadyAt;
+    const at = Date.parse(snap.kettleReadyAt);
+    const repeat = prev.kettleReadyAt ? at - Date.parse(prev.kettleReadyAt) < KETTLE_SAME_MS : false;
+    if (!repeat && now - at < KETTLE_FRESH_MS) {
+      events.push({kind: 'kettleReady', title: 'Вода готова', body: 'Чайник нагрелся.', tag: 'kettle-ready', url: '/#/devices'});
     }
   }
 

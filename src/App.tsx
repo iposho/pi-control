@@ -189,8 +189,15 @@ const AppShell: React.FC = () => {
               {showMobileBack && (
                 <button
                   type="button"
-                  onClick={() => navigateTo('more')}
-                  aria-label="Назад в «Ещё»"
+                  // Из раздела настроек стрелка ведёт к списку разделов, а не в «Ещё».
+                  onClick={() => {
+                    // Из раздела настроек — к списку разделов, отовсюду ещё — в «Ещё».
+                    const up = window.location.hash.startsWith('#/settings/') ? '#/settings' : '#/more';
+                    // Стрелка не добавляет переход в историю: иначе кнопка «назад» телефона вернула бы туда, откуда ушли.
+                    if (window.history.state?.from === up) window.history.back();
+                    else window.location.replace(up);
+                  }}
+                  aria-label="Назад"
                   className="-mr-3 -ml-3 flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center text-ink outline-none select-none focus-visible:text-[var(--link)] active:opacity-60 lg:hidden"
                 >
                   <ArrowLeft className="h-6 w-6" strokeWidth={2.2} />

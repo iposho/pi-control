@@ -16,7 +16,7 @@ import type {Snapshot} from './rules.ts';
 import {createPushStore, MAX_SUBSCRIPTIONS_PER_USER} from './store.ts';
 
 const empty: Snapshot = {cpuTemp: null, sensors: null, containers: null, updates: null};
-const allOn = {highCpuTemp: true, highCo2: true, containerStopped: true, systemUpdates: true, serverLifecycle: true, climateDigest: true, scripts: true, weeklyReport: true};
+const allOn = {highCpuTemp: true, highCo2: true, containerStopped: true, systemUpdates: true, serverLifecycle: true, climateDigest: true, scripts: true, weeklyReport: true, kettleReady: true};
 const KEYS = {p256dh: 'B'.repeat(87), auth: 'a'.repeat(22)};
 const sub = (name: string) => ({endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: KEYS});
 
@@ -435,7 +435,7 @@ describe('место на Google Drive', () => {
   test('уведомление уходит как отчёт скрипта: тем, у кого этот вид включён', async () => {
     const store = createPushStore(null);
     store.upsert({...sub('on'), userId: 'a', prefs: allOn, createdAt: ''});
-    store.upsert({...sub('off'), userId: 'b', prefs: {...allOn, scripts: false}, createdAt: ''});
+    store.upsert({...sub('off'), userId: 'b', prefs: {...allOn, scripts: false, kettleReady: true}, createdAt: ''});
     const sent: string[] = [];
     const send: PushSender = async (subscription, payload) => {
       sent.push(`${subscription.endpoint.split('/').at(-1)}:${payload.title}`);

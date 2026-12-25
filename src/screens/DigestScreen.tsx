@@ -117,11 +117,11 @@ const DigestDay: React.FC<{day: string; today: string}> = ({day, today}) => {
         </p>
         <nav aria-label="Другой день" className="mt-3 flex flex-wrap gap-x-6 text-sm">
           <button type="button" onClick={() => navigateTo(digestRoute(shiftDay(day, -1)))} className="link min-h-[44px]">
-            ← {dayTitle(shiftDay(day, -1)).split(',')[0]}
+            Раньше: {dayTitle(shiftDay(day, -1)).split(',')[0]}
           </button>
           {day < today && (
             <button type="button" onClick={() => navigateTo(digestRoute(shiftDay(day, 1)))} className="link min-h-[44px]">
-              {dayTitle(shiftDay(day, 1)).split(',')[0]} →
+              Позже: {dayTitle(shiftDay(day, 1)).split(',')[0]}
             </button>
           )}
           {day !== today && (

@@ -54,6 +54,7 @@
 | `media` | `GET /state`, `GET /log`, `POST /volume`, `POST /mute`, `GET /spotify`; ★ `PUT /spotify`, `POST /spotify/test`, `DELETE /spotify` |
 | `energy` | `GET /summary`, `GET /sockets` (умные розетки из Home Assistant), `GET /settings`; ★ `PUT /settings` |
 | `daily` | `GET /weather`, `GET /places?query=`, `PUT /place`, `GET /rates` |
+| `kettle` | `GET /`, `POST /boil`, `POST /warm`, `POST /stop`; ★ `PUT /settings` |
 | `devices` | `GET /tv`, `/phone`, `/phone/raw`, `/settings`; ★ `PUT /settings` |
 | `downloads` | `GET /`, `POST /`, `GET /:id/file`, `DELETE /:id`, `GET /tool`; ★ `POST /update-tool` |
 | `assistant` | `GET`/`POST /sessions`; `GET`/`PATCH`/`DELETE /sessions/:id`; `POST /sessions/:id/message`, `/decide`; `GET /usage`, `/models`, `/settings`; ★ `POST /models/refresh`, `PUT /settings`, `POST /settings/test` |
@@ -261,3 +262,9 @@ node server/import-settings.ts pi-control-settings.json
 `GET /api/v1/energy/sockets` — `{available, currency, sockets}`: по каждой розетке из Home Assistant мощность, напряжение, ток и расход за сегодня и за месяц по тарифу раздела. Розетка находится сама: `switch.<имя>_socket` класса `outlet` и датчики `sensor.<имя>_power`, `_voltage`, `_current`, `_total_energy`; подписывается названием комнаты. Нужны те же `HA_URL` и `HA_TOKEN`, что и для телевизора.
 
 Расход — прибавка счётчика самой розетки, история копится с первого запуска в `data/energy-sockets.json`. Прибавка после перерыва больше часа не учитывается: неизвестно, на какой день и тариф она пришлась. `available: false` — Home Assistant не подключён или не отвечает.
+
+## Чайник
+
+`GET /api/v1/kettle` — `{online, status, temperature, lifted, settings, canEdit}`. `POST /api/v1/kettle/boil` греет до `boilTemperature`, `/warm` — до `warmTemperature` и держит тепло `warmMinutes` минут, `/stop` выключает. Снятый с базы или не выходящий на связь чайник не включается (409). `PUT /api/v1/kettle/settings` — `{boilTemperature: 40–99, warmTemperature: 40–90, warmMinutes: 60–1440}`, только суперпользователь.
+
+Уведомление «вода готова» приходит по событиям чайника «вскипел» и «начал держать тепло», с задержкой до минуты; выключается на устройстве в настройках уведомлений.

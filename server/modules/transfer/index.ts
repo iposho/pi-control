@@ -10,6 +10,7 @@ export const PLAIN_FILES = [
   'devices.json',
   'lan-devices.json',
   'energy-settings.json',
+  'energy-sockets.json',
   'energy.json',
   'journal.json',
   'journal-notes.json',

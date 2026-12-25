@@ -52,7 +52,7 @@
 | `camera` | `GET /state`, `GET /snapshots/:name`, `POST /snapshot`, `POST /stream`, `GET /stream`, `GET /videos`, `POST /video`, `GET /videos/:name`, `DELETE /videos/:name` |
 | `birdfeeder` | `GET /state`, `/frame`, `/shots/:id` |
 | `media` | `GET /state`, `GET /log`, `POST /volume`, `POST /mute`, `GET /spotify`; ★ `PUT /spotify`, `POST /spotify/test`, `DELETE /spotify` |
-| `energy` | `GET /summary`, `GET /settings`; ★ `PUT /settings` |
+| `energy` | `GET /summary`, `GET /sockets` (умные розетки из Home Assistant), `GET /settings`; ★ `PUT /settings` |
 | `daily` | `GET /weather`, `GET /places?query=`, `PUT /place`, `GET /rates` |
 | `devices` | `GET /tv`, `/phone`, `/phone/raw`, `/settings`; ★ `PUT /settings` |
 | `downloads` | `GET /`, `POST /`, `GET /:id/file`, `DELETE /:id`, `GET /tool`; ★ `POST /update-tool` |
@@ -255,3 +255,9 @@ node server/import-settings.ts pi-control-settings.json
 ```
 
 Существующие файлы не перезаписываются без `--force`; незнакомые имена не пишутся вовсе. `.env` переносится отдельно.
+
+## Умные розетки
+
+`GET /api/v1/energy/sockets` — `{available, currency, sockets}`: по каждой розетке из Home Assistant мощность, напряжение, ток и расход за сегодня и за месяц по тарифу раздела. Розетка находится сама: `switch.<имя>_socket` класса `outlet` и датчики `sensor.<имя>_power`, `_voltage`, `_current`, `_total_energy`; подписывается названием комнаты. Нужны те же `HA_URL` и `HA_TOKEN`, что и для телевизора.
+
+Расход — прибавка счётчика самой розетки, история копится с первого запуска в `data/energy-sockets.json`. Прибавка после перерыва больше часа не учитывается: неизвестно, на какой день и тариф она пришлась. `available: false` — Home Assistant не подключён или не отвечает.

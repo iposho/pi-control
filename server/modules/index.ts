@@ -19,6 +19,7 @@ import {createExternalModule} from './external/index.ts';
 import {createExternalStore} from './external/settings.ts';
 import {createDownloadsModule} from './downloads/index.ts';
 import {createEnergyModule} from './energy/index.ts';
+import {createSocketsReader} from './energy/sockets.ts';
 import {createDockerModule} from './docker/index.ts';
 import {createAssistantModule} from './assistant/index.ts';
 import {createRealMediaModule} from './media/index.ts';
@@ -108,6 +109,8 @@ export function createServerModules(
       ...config.energy,
       filePath: config.dataDir ? path.join(config.dataDir, 'energy.json') : null,
       expose: (summary) => (energySummary = summary),
+      ...(config.homeAssistant ? {readSockets: createSocketsReader(config.homeAssistant)} : {}),
+      socketsFile: config.dataDir ? path.join(config.dataDir, 'energy-sockets.json') : null,
       settingsFile: config.dataDir ? path.join(config.dataDir, 'energy-settings.json') : null,
     }),
     ...(config.birdfeeder ? [createBirdfeederModule(config.birdfeeder)] : []),

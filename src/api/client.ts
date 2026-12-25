@@ -752,6 +752,25 @@ export interface EnergySummary {
   model: {idleWatts: number; fullWatts: number; extraWatts: number};
 }
 
+/** Умные розетки из Home Assistant: измеренный расход того, что в них включено. */
+export interface SocketsSummary {
+  /** false — Home Assistant не подключён или не отвечает. */
+  available: boolean;
+  currency: string;
+  sockets: {
+    id: string;
+    name: string;
+    on: boolean | null;
+    watts: number | null;
+    volts: number | null;
+    amps: number | null;
+    today: {kwh: number; cost: number};
+    month: {kwh: number; cost: number};
+    /** С какого дня копится расход. */
+    since: string | null;
+  }[];
+}
+
 export interface EnergySettings {
   model: {idleWatts: number; fullWatts: number; extraWatts: number};
   tariff: {day: number; night: number; dayStartsAt: number; nightStartsAt: number; currency: string};
@@ -976,6 +995,10 @@ export const api = {
   },
 
   energy: {
+    /** GET /api/v1/energy/sockets */
+    getSockets() {
+      return request<SocketsSummary>('GET', '/energy/sockets');
+    },
     /** GET /api/v1/energy/summary */
     async getSummary(): Promise<EnergySummary> {
       throwForcedDebugError();

@@ -112,6 +112,42 @@ const Figure: React.FC<{label: string; value: string; unit: string; note?: strin
   </div>
 );
 
+/** Измеренный расход по розеткам; без Home Assistant и розеток раздела нет. */
+const Sockets: React.FC = () => {
+  const {data} = useApiQuery('energy_sockets', api.energy.getSockets);
+  if (!data || data.sockets.length === 0) return null;
+
+  return (
+    <>
+      <h2 className="mt-10 text-base font-bold text-ink">Розетки</h2>
+      <table className="mt-2 w-full max-w-lg text-sm tabular-nums">
+        <thead className="text-xs text-mute">
+          <tr>
+            <th className="py-1 text-left font-normal">Где</th>
+            <th className="py-1 text-right font-normal">Сейчас</th>
+            <th className="py-1 text-right font-normal">Сегодня</th>
+            <th className="py-1 text-right font-normal">За месяц</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-rule">
+          {data.sockets.map((socket) => (
+            <tr key={socket.id}>
+              <td className="py-2 text-mute">{socket.name}</td>
+              <td className="py-2 text-right text-ink">
+                {socket.watts === null ? 'нет связи' : socket.on === false ? 'выключена' : watts(socket.watts)}
+              </td>
+              <td className="py-2 text-right text-ink">{kwh(socket.today.kwh)}</td>
+              <td className="py-2 text-right text-ink">
+                {kwh(socket.month.kwh)} · {money(socket.month.cost, data.currency)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+};
+
 const EnergyScreen: React.FC = () => {
   const {data, loading, error, refetch} = useApiQuery('energy_summary', api.energy.getSummary);
 
@@ -208,6 +244,8 @@ const EnergyScreen: React.FC = () => {
         <DaysChart days={data.days} currency={currency} />
       </div>
 
+      <Sockets />
+
       <h2 className="mt-10 text-base font-bold text-ink">Тариф</h2>
       <table className="mt-2 w-full max-w-sm text-sm tabular-nums">
         <tbody className="divide-y divide-rule">
@@ -231,11 +269,11 @@ const EnergyScreen: React.FC = () => {
       </table>
 
       <p className="mt-8 max-w-[38rem] text-xs leading-relaxed text-mute">
-        Это оценка, а не показания счётчика: у Raspberry Pi 4 нет датчика мощности. Расход
+        Расход сервера — это оценка, а не показания счётчика: у Raspberry Pi 4 нет датчика мощности. Расход
         считается раз в минуту по загрузке процессора — от {num(data.model.idleWatts, 1)}
         {NBSP}Вт в простое до {num(data.model.fullWatts, 1)}
         {NBSP}Вт под полной нагрузкой, плюс {num(data.model.extraWatts, 1)}
-        {NBSP}Вт на подключённые устройства. Точные цифры даст розетка с измерителем.
+        {NBSP}Вт на подключённые устройства. Расход по розеткам измерен ими самими.
       </p>
       <EnergySettingsForm onSaved={() => void refetch()} />
     </div>

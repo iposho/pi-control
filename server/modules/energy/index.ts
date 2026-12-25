@@ -9,6 +9,8 @@ import {cpuUsageBetween, parseProcStat} from '../system/status.ts';
 import type {ServerModule} from '../types.ts';
 import {createEnergyMeter} from './meter.ts';
 import type {EnergyMeter, PowerModel, Tariff} from './meter.ts';
+import {createSocketsMeter} from './sockets.ts';
+import type {SocketsReader} from './sockets.ts';
 
 /** Средняя загрузка процессора между вызовами — по счётчикам ядра, без замеров «на глаз». */
 export function createCpuReader(
@@ -66,6 +68,9 @@ export function createEnergyModule(options: {
   /** Настройки, заданные в приложении; перекрывают значения из .env. */
   settingsFile?: string | null;
   meter?: EnergyMeter;
+  /** Умные розетки из Home Assistant; не задано — Home Assistant не подключён. */
+  readSockets?: SocketsReader;
+  socketsFile?: string | null;
   /** Получает способ прочитать сводку: она нужна недельному отчёту. */
   expose?: (summary: () => EnergySummary) => void;
 }): ServerModule {
@@ -101,6 +106,16 @@ export function createEnergyModule(options: {
       /** GET /api/v1/energy/summary */
       router.get('/summary', (_req, res) => {
         res.json(meter.summary());
+      });
+
+      const sockets = options.readSockets
+        ? createSocketsMeter({read: options.readSockets, tariff, filePath: options.socketsFile ?? null})
+        : null;
+      sockets?.start();
+
+      /** GET /api/v1/energy/sockets */
+      router.get('/sockets', (_req, res) => {
+        res.json(sockets?.summary() ?? {available: false, currency: tariff.currency, sockets: []});
       });
 
       router.use(express.json({limit: '2kb'}));

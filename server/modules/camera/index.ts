@@ -145,14 +145,15 @@ export function createCameraModule(
       });
 
       /** GET /api/v1/camera/snapshots/:name — файл снимка, только после входа */
-      router.get('/snapshots/:name', (req, res) => {
-        const name = req.params.name;
+      router.get('/snapshots/:name', async (req, res) => {
+        const isLatest = req.params.name === 'latest.jpg';
+        const name = isLatest ? ((await findLatestSnapshot(options.snapshotsDir))?.name ?? '') : req.params.name;
         // Имя проверяется по шаблону, поэтому выйти за пределы папки нельзя.
         if (!isSnapshotName(name)) {
           sendError(res, 404, 'NOT_FOUND', 'Снимок не найден');
           return;
         }
-        res.setHeader('Cache-Control', 'private, max-age=86400, immutable');
+        res.setHeader('Cache-Control', isLatest ? 'private, no-store' : 'private, max-age=86400, immutable');
         res.sendFile(path.join(path.resolve(options.snapshotsDir), name), (error) => {
           if (error && !res.headersSent) {
             sendError(res, 404, 'NOT_FOUND', 'Снимок не найден');
@@ -176,7 +177,7 @@ export function createCameraModule(
             hour: '2-digit',
             minute: '2-digit',
           });
-          res.json({ok: true, message: `Снимок сохранён (${time})`});
+          res.json({ok: true, message: `Снимок сохранён (${time})`, name: snapshot.name, capturedAt: snapshot.capturedAt.toISOString()});
         } catch (error) {
           if (!(error instanceof CameraError)) throw error;
           console.error('[camera]', error.message);

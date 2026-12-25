@@ -14,7 +14,7 @@ import {createClimateModule} from './climate/index.ts';
 import {createSupabaseRowReader} from './climate/sensors.ts';
 import {createDailyModule} from './daily/index.ts';
 import {createMediaReader} from './devices/homeassistant.ts';
-import {createDevicesModule} from './devices/index.ts';
+import {createDevicesModule, phoneUrlFromIp} from './devices/index.ts';
 import {createExternalModule} from './external/index.ts';
 import {createExternalStore} from './external/settings.ts';
 import {createDownloadsModule} from './downloads/index.ts';
@@ -115,6 +115,10 @@ export function createServerModules(
     createDevicesModule({
       filePath: config.dataDir ? path.join(config.dataDir, 'devices.json') : null,
       ...(config.homeAssistant ? {readMedia: createMediaReader(config.homeAssistant)} : {}),
+      findPhone: async () => {
+        const rows = await readRows('device_status', {select: 'local_ip', device_id: 'eq.phone', limit: '1'});
+        return phoneUrlFromIp(rows[0]?.local_ip);
+      },
     }),
     createExternalModule({
       store: createExternalStore(config.dataDir ? path.join(config.dataDir, 'external-api.json') : null),

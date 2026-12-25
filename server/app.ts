@@ -81,9 +81,9 @@ export function createApp(options: AppOptions): Express {
 
   // Адреса для внешних программ: вход не нужен, модуль сам проверяет свой ключ.
   // Запрос передаётся в адрес другого модуля от имени читателя без права что-либо менять.
-  const forward = (moduleId: string, target: string): express.RequestHandler => (req, res, next) => {
+  const forward = (moduleId: string, target: string, method = 'GET'): express.RequestHandler => (req, res, next) => {
     const router = routers.get(moduleId);
-    if (!router || req.method !== 'GET') {
+    if (!router || req.method !== method) {
       sendError(res, 404, 'NOT_FOUND', 'Такого адреса в API нет');
       return;
     }

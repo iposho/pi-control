@@ -2,8 +2,11 @@ import type {RequestHandler, Router} from 'express';
 
 /** Что доступно адресам для внешних программ. */
 export interface PublicContext {
-  /** Отдаёт ответ адреса другого модуля (`/api/v1/<moduleId><path>`), только на чтение. */
-  forward: (moduleId: string, path: string) => RequestHandler;
+  /**
+   * Отдаёт ответ адреса другого модуля (`/api/v1/<moduleId><path>`). По умолчанию только на чтение;
+   * изменяющий метод разрешается явно, для одного адреса.
+   */
+  forward: (moduleId: string, path: string, method?: 'GET' | 'POST') => RequestHandler;
 }
 
 /**

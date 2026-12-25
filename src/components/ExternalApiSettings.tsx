@@ -62,7 +62,7 @@ export const ExternalApiSettings: React.FC = () => {
     <section className="surface-card">
       <h2 className="section-title text-ink">Внешний API</h2>
       <p className="mt-2 text-sm text-mute">
-        Адреса для сайта и других программ: только чтение, по отдельному ключу. Выключенная группа
+        Адреса для сайта и других программ: только чтение и команда «сделать снимок», по отдельному ключу. Выключенная группа
         отвечает так, будто адреса нет.
       </p>
 

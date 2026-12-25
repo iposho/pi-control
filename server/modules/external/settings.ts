@@ -8,7 +8,7 @@ export const GROUPS = [
     id: 'climate',
     title: 'Климат',
     description: 'Температура, влажность, давление, пыль и CO₂ на балконе и в квартире. Ответ в том же виде, что у бота.',
-    endpoints: ['GET /api/temperature', 'GET /api/weather'],
+    endpoints: ['GET /api/temperature', 'GET /api/temperature/chart', 'GET /api/weather', 'GET /api/weather/history'],
     defaultOn: true,
   },
   {
@@ -24,6 +24,13 @@ export const GROUPS = [
     description: 'Расписание снимков и последний снимок. Только состояние, без самих файлов.',
     endpoints: ['GET /api/camera/status'],
     defaultOn: true,
+  },
+  {
+    id: 'snapshots',
+    title: 'Снимки камеры',
+    description: 'Сами фотографии с камеры и команда «сделать снимок». С ключом их увидит любой, у кого он есть.',
+    endpoints: ['GET /snapshots/latest.jpg', 'GET /snapshots/<имя>.jpg', 'POST /api/camera/snapshot'],
+    defaultOn: false,
   },
   {
     id: 'performance',

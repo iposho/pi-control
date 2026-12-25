@@ -54,7 +54,7 @@
 | `media` | `GET /state`, `GET /log`, `POST /volume`, `POST /mute`, `GET /spotify`; ★ `PUT /spotify`, `POST /spotify/test`, `DELETE /spotify` |
 | `energy` | `GET /summary`, `GET /settings`; ★ `PUT /settings` |
 | `daily` | `GET /weather`, `GET /places?query=`, `PUT /place`, `GET /rates` |
-| `devices` | `GET /tv`, `/phone`, `/settings`; ★ `PUT /settings` |
+| `devices` | `GET /tv`, `/phone`, `/phone/raw`, `/settings`; ★ `PUT /settings` |
 | `downloads` | `GET /`, `POST /`, `GET /:id/file`, `DELETE /:id`, `GET /tool`; ★ `POST /update-tool` |
 | `assistant` | `GET`/`POST /sessions`; `GET`/`PATCH`/`DELETE /sessions/:id`; `POST /sessions/:id/message`, `/decide`; `GET /usage`, `/models`, `/settings`; ★ `POST /models/refresh`, `PUT /settings`, `POST /settings/test` |
 | `journal` | `GET /`, `POST /`; ★ `DELETE /` |
@@ -119,17 +119,22 @@ curl -b cookies.txt -X POST -H 'x-pi-control: 1' http://127.0.0.1:5060/api/v1/sy
 
 ## Внешний API
 
-Адреса для сайта и других программ. Живут в корне сайта, вход в приложение не нужен. Ключ передаётся паролем Basic-авторизации (логин любой) или заголовком `X-Api-Key`; он создаётся при первом запуске и хранится в `data/external-api.json`. Только чтение.
+Адреса для сайта и других программ. Живут в корне сайта, вход в приложение не нужен. Ключ передаётся паролем Basic-авторизации (логин любой) или заголовком `X-Api-Key`; он создаётся при первом запуске и хранится в `data/external-api.json`. Всё только на чтение, кроме `POST /api/camera/snapshot`. Заголовков CORS нет: обращаться к API нужно с сервера сайта, а не из браузера.
 
 Каждая группа включается и выключается в настройках, в блоке «Внешний API». Выключенная группа отвечает `404`, как несуществующий адрес.
 
 | Группа | Адрес | Ответ |
 |---|---|---|
 | Климат | `GET /api/temperature`, `GET /api/weather` | В том же виде, что отдавал Telegram-бот; готовый ответ хранится 30 секунд |
+| Климат | `GET /api/weather/history?hours=24` | `{success, hours, records, meta}`: замеры на балконе, новые первыми; `room_temperature`, `room_humidity`, `co2` — ближайший комнатный замер в пределах 30 минут |
+| Климат | `GET /api/temperature/chart?zone=flat&hours=24` | `{success, data, flat, balcony}` для Chart.js; `zone` — `flat` или `balcony`; `hours` в обоих адресах — до 720 |
 | Телевизор | `GET /api/tv` | Как `GET /api/v1/devices/tv` |
 | Камера | `GET /api/camera/status` | Как `GET /api/v1/camera/state` |
+| Снимки камеры (выключены) | `POST /api/camera/snapshot` | Делает снимок: `{success, data: {filename, timestamp, url}}`; камера занята — `409` |
+| Снимки камеры (выключены) | `GET /snapshots/<имя>.jpg`, `GET /snapshots/latest.jpg` | Файл снимка, `latest.jpg` — самый свежий |
 | Нагрузка | `GET /api/performance/status`, `GET /api/performance/chart` | Как `GET /api/v1/system/status` и `/history` |
-| Телефон (выключен) | `GET /api/phone/status`, `GET /api/phone/info` | Как `GET /api/v1/devices/phone` |
+| Телефон (выключен) | `GET /api/phone/status` | Ответ самого телефона в обёртке `{success, data}`. Адрес берётся из настроек, а если он не задан — из таблицы `device_status` |
+| Телефон (выключен) | `GET /api/phone/info` | Как `GET /api/v1/devices/phone` |
 | — | `GET /ping` | `pong`, ключ не нужен |
 
 Управление — за входом: `GET /api/v1/external` (группы и что включено), `PUT /api/v1/external` (`{"enabled": {"phone": true}}`), `GET /api/v1/external/key` и `POST /api/v1/external/key` (показать и заменить ключ) — последние три только для суперпользователя.

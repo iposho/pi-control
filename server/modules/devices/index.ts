@@ -1,6 +1,7 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
+import {isIPv4} from 'node:net';
 import path from 'node:path';
 import express, {Router} from 'express';
 import type {DevicesSettings, PhoneStatus, TvStatus} from '../../../src/api/client.ts';
@@ -108,6 +109,16 @@ export function toPhoneStatus(raw: unknown, address: string, now: Date): PhoneSt
   };
 }
 
+const PHONE_PORT = 8091;
+
+/** Адрес телефона по его записи в базе. Годится только адрес домашней сети: запись мог сделать кто угодно с ключом базы. */
+export function phoneUrlFromIp(ip: unknown): string | null {
+  if (typeof ip !== 'string') return null;
+  const value = ip.trim();
+  if (!isIPv4(value) || !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(value)) return null;
+  return `http://${value}:${PHONE_PORT}`;
+}
+
 /** Подсети /24 этого сервера, кроме служебных интерфейсов. */
 export function localSubnets(interfaces = os.networkInterfaces()): string[] {
   const subnets = new Set<string>();
@@ -151,6 +162,8 @@ export function createDevicesModule(options: {
   readMedia?: MediaReader;
   fetchImpl?: typeof fetch;
   scan?: () => Promise<string[]>;
+  /** Адрес, который телефон сообщил о себе сам; нужен, когда вручную он не задан. */
+  findPhone?: () => Promise<string | null>;
   now?: () => Date;
 }): ServerModule {
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -223,13 +236,20 @@ export function createDevicesModule(options: {
     };
   };
 
+  /** Адрес телефона: заданный вручную, иначе тот, что телефон сообщил сам. */
+  const phoneAddress = async (): Promise<string> => {
+    if (stored.phoneUrl) return base(stored.phoneUrl);
+    return (await options.findPhone?.().catch(() => null)) ?? '';
+  };
+
   const readPhone = async (): Promise<PhoneStatus> => {
     const empty = {battery: null, network: null, checkedAt: now().toISOString()};
-    if (!stored.phoneUrl) return {reachable: false, configured: false, address: null, ...empty};
+    const address = await phoneAddress();
+    if (!address) return {reachable: false, configured: false, address: null, ...empty};
     try {
-      return toPhoneStatus(await getJson(`${base(stored.phoneUrl)}/api/status`), base(stored.phoneUrl), now());
+      return toPhoneStatus(await getJson(`${address}/api/status`), address, now());
     } catch {
-      return {reachable: false, configured: true, address: base(stored.phoneUrl), ...empty};
+      return {reachable: false, configured: true, address, ...empty};
     }
   };
 
@@ -248,6 +268,18 @@ export function createDevicesModule(options: {
       /** GET /api/v1/devices/phone — состояние телефона */
       router.get('/phone', async (_req, res) => {
         res.json(await readPhone());
+      });
+
+      /** GET /api/v1/devices/phone/raw — ответ самого телефона как есть, для внешнего API */
+      router.get('/phone/raw', async (_req, res) => {
+        const address = await phoneAddress();
+        if (!address) return sendError(res, 503, 'SERVER', 'Адрес телефона не задан в настройках');
+        try {
+          const raw = obj(await getJson(`${address}/api/status`)) ?? {};
+          res.json(obj(raw.data) ?? raw);
+        } catch {
+          sendError(res, 502, 'SERVER', 'Телефон не ответил');
+        }
       });
 
       router.get('/settings', (_req, res) => {

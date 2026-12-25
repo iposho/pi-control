@@ -7,6 +7,7 @@ import type {RowReader} from '../climate/sensors.ts';
 import type {PublicContext, ServerModule} from '../types.ts';
 import {SUMMARY_HOURS, temperatureResponse, weatherError, weatherResponse} from './legacy.ts';
 import type {Row} from './legacy.ts';
+import {chartResponse, historyResponse, parseHours, rowLimit} from './history.ts';
 import {GROUPS, isGroupId} from './settings.ts';
 import type {Enabled, ExternalStore, GroupId} from './settings.ts';
 
@@ -41,6 +42,19 @@ export function keyFromRequest(req: Request): string | null {
   const colon = decoded.indexOf(':');
   return colon < 0 ? null : decoded.slice(colon + 1);
 }
+
+/** Ответ чужого модуля в обёртке бота: {success, data} или {success: false, error}. */
+const legacyEnvelope =
+  (toData: (body: Row) => unknown, toFailure?: (message: string) => Row): RequestHandler =>
+  (_req, res, next) => {
+    const send = res.json.bind(res);
+    res.json = (body: unknown) => {
+      if (res.statusCode < 400) return send({success: true, data: toData(body as Row)});
+      const message = (body as {error?: {message?: string}} | null)?.error?.message ?? 'Не получилось';
+      return send({success: false, error: message, ...toFailure?.(message)});
+    };
+    next();
+  };
 
 const hint = (key: string) => `…${key.slice(-4)}`;
 
@@ -184,12 +198,79 @@ export function createExternalModule(options: ExternalOptions): ServerModule {
         }
       });
 
+      const since = (hours: number) => ({
+        created_at: `gte.${new Date(now().getTime() - hours * 3_600_000).toISOString()}`,
+        order: 'created_at.desc',
+        limit: String(rowLimit(hours)),
+      });
+      const fail = (res: Response, error: unknown, rest: Row = {}) =>
+        res.status(500).json({success: false, error: error instanceof Error ? error.message : String(error), ...rest});
+
+      /** GET /api/weather/history?hours=24 — замеры на балконе с комнатными рядом (вид бота) */
+      api.get('/weather/history', auth, group('climate'), async (req, res) => {
+        const hours = parseHours(req.query.hours);
+        try {
+          const body = await cached(`history-${hours}`, async () => {
+            const [weather, rooms] = await Promise.all([
+              readRows('weather_logs', {select: WEATHER_SELECT, ...since(hours)}),
+              readRows('flat_climate_metrics', {select: FLAT_SELECT, ...since(hours)}).catch(() => [] as Row[]),
+            ]);
+            return historyResponse(weather, rooms, hours, now());
+          });
+          res.json(body);
+        } catch (error) {
+          fail(res, error, {hours, records: [], meta: {total: 0, generated_at: now().toISOString()}});
+        }
+      });
+
+      /** GET /api/temperature/chart?zone=flat|balcony&hours=24 — данные для Chart.js (вид бота) */
+      api.get('/temperature/chart', auth, group('climate'), async (req, res) => {
+        const hours = parseHours(req.query.hours);
+        const zone = req.query.zone === 'balcony' ? 'balcony' : 'flat';
+        try {
+          const body = await cached(`chart-${zone}-${hours}`, async () => {
+            const [flat, balcony] = await Promise.all([
+              readRows('flat_climate_metrics', {select: FLAT_SELECT, ...since(hours)}),
+              readRows('weather_logs', {select: WEATHER_SELECT, ...since(hours)}),
+            ]);
+            return chartResponse(flat, balcony, zone, hours, now());
+          });
+          res.json(body);
+        } catch (error) {
+          fail(res, error);
+        }
+      });
+
+      /** POST /api/camera/snapshot — сделать снимок; ответ в виде бота, файл — по адресу url */
+      api.post(
+        '/camera/snapshot',
+        auth,
+        group('snapshots'),
+        legacyEnvelope((body) => ({filename: body.name, timestamp: body.capturedAt, url: `/snapshots/${String(body.name)}`})),
+        context.forward('camera', '/snapshot', 'POST')
+      );
+
+      /** GET /snapshots/:name — файл снимка; latest.jpg — самый свежий */
+      router.get('/snapshots/:name', auth, group('snapshots'), (req, res, next) =>
+        context.forward('camera', `/snapshots/${encodeURIComponent(String(req.params.name))}`)(req, res, next)
+      );
+
       // Остальное отдаётся так, как это видит само приложение.
       api.get('/tv', auth, group('tv'), context.forward('devices', '/tv'));
       api.get('/camera/status', auth, group('camera'), context.forward('camera', '/state'));
       api.get('/performance/status', auth, group('performance'), context.forward('system', '/status'));
       api.get('/performance/chart', auth, group('performance'), context.forward('system', '/history'));
-      api.get('/phone/status', auth, group('phone'), context.forward('devices', '/phone'));
+      /** GET /api/phone/status — ответ самого телефона (вид бота) */
+      api.get(
+        '/phone/status',
+        auth,
+        group('phone'),
+        legacyEnvelope(
+          (body) => ({...body, timestamp: now().toISOString(), status: 'online'}),
+          (message) => ({data: {timestamp: now().toISOString(), status: 'error', error_details: message}})
+        ),
+        context.forward('devices', '/phone/raw')
+      );
       api.get('/phone/info', auth, group('phone'), context.forward('devices', '/phone'));
 
       router.use('/api', api);

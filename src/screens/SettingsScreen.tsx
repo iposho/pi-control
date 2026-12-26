@@ -112,63 +112,67 @@ const NOTIFICATION_ITEMS: {
   key: keyof NotificationSettings;
   title: string;
   description: string;
-  /** Продолжение фразы «Сообщать на этот телефон, …» для вида «Текст». Пороги те же, что в описании. */
+  /** Продолжение фразы «Сообщать, когда…» или «Присылать…» для вида «Текст». Пороги те же, что в описании. */
   phrase: string;
+  /** Приходит по расписанию, а не из-за события. */
+  scheduled?: boolean;
 }[] = [
   {
     key: 'highCpuTemp',
     title: 'Нагрев процессора',
     description: 'Предупреждать, если температура CPU выше 75 °C',
-    phrase: 'если процессор нагреется выше 75\u00a0°C',
+    phrase: 'процессор горячее 75\u00a0°C',
   },
   {
     key: 'highCo2',
     title: 'Качество воздуха (CO₂)',
     description: 'Уведомлять при превышении 1000 ppm на любом датчике',
-    phrase: 'если CO₂ на любом датчике выше 1000\u00a0ppm',
+    phrase: 'CO₂ в любой комнате выше 1000\u00a0ppm',
   },
   {
     key: 'containerStopped',
     title: 'События Docker',
     description: 'Сообщать, если работавший контейнер остановился',
-    phrase: 'если работавший контейнер остановился',
+    phrase: 'остановился контейнер',
   },
   {
     key: 'systemUpdates',
     title: 'Обновления системы',
     description: 'Сообщать, когда появляются обновления пакетов',
-    phrase: 'если появились обновления пакетов',
+    phrase: 'вышли обновления пакетов',
   },
   {
     key: 'serverLifecycle',
     title: 'Запуск и остановка сервера',
     description:
       'Сообщать, когда сервер останавливается, запускается или перезагружается. Если подключён Telegram, эти сообщения уходят туда, а не на телефон',
-    phrase: 'если сервер останавливается, запускается или перезагружается',
+    phrase: 'сервер останавливается, запускается или перезагружается',
   },
   {
     key: 'climateDigest',
     title: 'Вечерняя сводка климата',
     description: 'В 23:00, одним уведомлением',
-    phrase: 'в 23:00 — вечерняя сводка климата, одним уведомлением',
+    phrase: 'сводку климата — каждый вечер в 23:00',
+    scheduled: true,
   },
   {
     key: 'weeklyReport',
     title: 'Итоги недели',
     description: 'По воскресеньям в 10:00: климат, электричество, простои служб, обрывы плат, место на диске',
-    phrase: 'по воскресеньям утром — итоги недели',
+    phrase: 'итоги недели — в воскресенье в 10:00',
+    scheduled: true,
   },
   {
     key: 'kettleReady',
     title: 'Чайник',
     description: 'Сообщать, когда вода готова',
-    phrase: 'когда вскипит чайник',
+    phrase: 'вскипел чайник',
   },
   {
     key: 'scripts',
     title: 'Отчёты системных скриптов',
     description: 'Резервная копия, проверка здоровья сервера и другие задачи по расписанию',
-    phrase: 'когда отчитываются системные скрипты: резервная копия, проверка здоровья',
+    phrase: 'отчитались системные скрипты: резервная копия, проверка здоровья',
   },
 ];
 
@@ -202,15 +206,17 @@ const DEBUG_ERRORS: {
 const ToggleSwitch: React.FC<{
   checked: boolean;
   label: string;
+  /** Включатель сейчас ни на что не влияет, хотя переключить его можно. */
+  dim?: boolean;
   onChange: () => void;
-}> = ({checked, label, onChange}) => (
+}> = ({checked, label, dim, onChange}) => (
   <button
     type="button"
     role="switch"
     aria-checked={checked}
     aria-label={label}
     onClick={onChange}
-    className="flex h-11 w-14 shrink-0 items-center justify-end"
+    className={`flex h-11 w-14 shrink-0 items-center justify-end ${dim ? 'opacity-40' : ''}`}
   >
     <span
       className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${
@@ -501,6 +507,17 @@ export const SettingsScreen: React.FC = () => {
         : pushState === 'unsupported'
           ? 'Недоступны в этом браузере. На iPhone сначала установите приложение на экран «Домой»'
           : 'Выключены на этом устройстве';
+  // Пока на устройство ничего не приходит, список бледный, но выбирать в нём можно заранее.
+  const pushIdle = pushState !== null && pushState !== 'on';
+  const pushNote = pushState !== null && (
+    <p className="mt-3 text-sm text-mute">
+      {pushState === 'on'
+        ? 'Выбор ниже сохраняется сразу.'
+        : pushState === 'off'
+          ? 'Включите, и выбор ниже заработает. Он сохраняется сразу.'
+          : 'На этом устройстве выбор ниже не действует, но сохраняется.'}
+    </p>
+  );
   const [debugOpen, setDebugOpen] = useState(false);
   // Переход из уведомления о новой версии: `#/settings?show=changelog` сразу открывает чейнджлог.
   const wantsChangelog = () => /[?&]show=changelog\b/.test(window.location.hash);
@@ -604,11 +621,7 @@ export const SettingsScreen: React.FC = () => {
 
           {activeTab === 'notifications' && (
           <section className="surface-card">
-            <h2 className="section-title text-ink">
-              Сообщать на этот телефон
-            </h2>
-
-            <div className="mt-2 flex min-h-[64px] items-center justify-between gap-4 border-b border-rule py-3">
+            <div className="flex min-h-[64px] items-center justify-between gap-4 border-b border-rule py-3">
               <div className="min-w-0">
                 <p className="text-sm font-medium text-ink">
                   Уведомления на этом устройстве
@@ -634,26 +647,31 @@ export const SettingsScreen: React.FC = () => {
               )}
             </div>
 
+            {pushNote}
 
-            <ul className="mt-1">
-              {NOTIFICATION_ITEMS.map((item, index) => (
-                <li key={item.key}>
-                  <label className="flex min-h-[44px] cursor-pointer items-center gap-3 py-1.5 text-base text-ink">
-                    <input
-                      type="checkbox"
-                      checked={settings.notifications[item.key]}
-                      onChange={(event) => changeNotification(item.key, event.target.checked)}
-                      className="h-5 w-5 shrink-0 accent-ink"
-                    />
-                    <span>
-                      {item.phrase}
-                      {index === NOTIFICATION_ITEMS.length - 1 ? '.' : ';'}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2 text-xs text-mute">Сохраняется сразу.</p>
+            {([
+              ['Сообщать, когда', NOTIFICATION_ITEMS.filter((item) => !item.scheduled)],
+              ['Присылать по расписанию', NOTIFICATION_ITEMS.filter((item) => item.scheduled)],
+            ] as const).map(([title, items]) => (
+              <div key={title} role="group" aria-label={title} className={`mt-5 ${pushIdle ? 'text-mute' : 'text-ink'}`}>
+                <h2 className="text-base font-bold">{title}</h2>
+                <ul className="mt-1">
+                  {items.map((item) => (
+                    <li key={item.key}>
+                      <label className="flex min-h-[44px] cursor-pointer items-center gap-3 py-1.5 text-base">
+                        <input
+                          type="checkbox"
+                          checked={settings.notifications[item.key]}
+                          onChange={(event) => changeNotification(item.key, event.target.checked)}
+                          className={`h-5 w-5 shrink-0 ${pushIdle ? 'accent-mute opacity-60' : 'accent-ink'}`}
+                        />
+                        <span>{item.phrase}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
             {quietBlock}
           </section>
           )}
@@ -802,6 +820,7 @@ export const SettingsScreen: React.FC = () => {
             )}
           </div>
 
+          {pushNote}
           <div className="divide-y divide-rule">
             {NOTIFICATION_ITEMS.map((item) => {
               const checked = settings.notifications[item.key];
@@ -811,7 +830,7 @@ export const SettingsScreen: React.FC = () => {
                   className="flex min-h-[64px] items-center justify-between gap-4 py-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-ink">
+                    <p className={`text-sm font-medium ${pushIdle ? 'text-mute' : 'text-ink'}`}>
                       {item.title}
                     </p>
                     <p className="mt-0.5 text-xs text-mute">
@@ -821,6 +840,7 @@ export const SettingsScreen: React.FC = () => {
 
                   <ToggleSwitch
                     checked={checked}
+                    dim={pushIdle}
                     label={item.title}
                     onChange={() => changeNotification(item.key, !checked)}
                   />

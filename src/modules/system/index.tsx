@@ -1,3 +1,4 @@
+import {AxisTick, axisWidth} from '../../components/AxisTick';
 import {Segmented} from '../../components/Segmented';
 import React, {useEffect, useRef, useState} from 'react';
 import {
@@ -1014,7 +1015,7 @@ const SystemScreen: React.FC = () => {
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
                 data={history}
-                margin={{top: 8, right: 6, left: -20, bottom: 0}}
+                margin={{top: 8, right: 1, left: 0, bottom: 0}}
               >
                 <CartesianGrid stroke={gridColor} vertical={false} />
                 <XAxis
@@ -1027,7 +1028,9 @@ const SystemScreen: React.FC = () => {
                 />
                 <YAxis
                   domain={[0, 100]}
-                  tick={{fill: axisColor, fontSize: 12}}
+                  width={axisWidth(['100'])}
+                  interval={0}
+                tick={<AxisTick fill={axisColor} />}
                   axisLine={false}
                   tickLine={false}
                 />

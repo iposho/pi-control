@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {boardsSummary, signalLabel} from '../../../src/modules/boards/words.ts';
+import {boardNote, boardsHeadline, boardsSummary, bootReason, buildDate, byTrouble, gettingWorse, lastDays, signalLabel} from '../../../src/modules/boards/words.ts';
 import {findProblems, readBoards, SILENT_AFTER_MS, toBoard} from './index.ts';
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
@@ -11,7 +11,7 @@ test('жалобы платы: неготовые датчики, невозмо
   assert.deepEqual(findProblems({bme_ready: false, bme_valid: false, supabase_errors: 3, frame_errors: 0}), [
     'датчик климата не отвечает',
     'датчик климата присылает невозможные значения',
-    '3 ошибок записи в базу',
+    '3 ошибки записи в базу',
   ]);
 });
 
@@ -20,7 +20,7 @@ test('плата на связи, пока пишет; три минуты ти�
   const fresh = toBoard('esp32-flat', telemetry(ago(20_000)), null, NOW);
   assert.deepEqual(
     [fresh.name, fresh.online, fresh.signalDbm, fresh.uptimeSeconds, fresh.firmware, fresh.problems],
-    ['Квартира', true, -71, 3600, '1.0.15', ['2 сбойных чтений датчика климата']]
+    ['Квартира', true, -71, 3600, '1.0.15', ['2 сбойных чтения датчика климата']]
   );
   const silent = toBoard('esp32-flat', telemetry(ago(SILENT_AFTER_MS + 1000)), null, NOW);
   // У замолчавшей платы старые счётчики не показываются.
@@ -115,4 +115,41 @@ test('прошивка по сети: файл проверяется, плат�
   const broken = make([{uptimeSeconds: 1}], null);
   await assert.rejects(broken.run, /команду не отправлял/);
   assert.equal(broken.sent.length, 1);
+});
+
+test('слова экрана «Датчики»: заголовок, порядок, причина запуска и дата сборки', () => {
+  const board = (name: string, extra: object = {}) =>
+    ({id: name, name, online: true, dropsDay: 0, problems: [], signalDbm: -55, lastSeenAt: ago(1000), ...extra}) as unknown as Parameters<typeof boardNote>[0];
+  const silent = board('Спальня', {online: false, dropsDay: 6});
+  const flaky = (name: string, drops: number) => board(name, {dropsDay: drops, problems: [`связь рвалась ${drops} раз за сутки`]});
+  const calm = board('Кухня');
+
+  assert.equal(boardsHeadline([]), 'Устройств нет');
+  assert.equal(boardsHeadline([calm, board('Зал')]), 'Все 2 на связи');
+  assert.equal(boardsHeadline([silent, flaky('Фламинго', 1492), calm]), 'Спальня молчит, Фламинго теряет связь');
+  assert.equal(boardsHeadline([flaky('Балкон', 101), flaky('Фламинго', 1492)]), 'Чаще всех связь теряет Фламинго');
+  assert.equal(boardsHeadline([board('Спальня', {online: false, dropsDay: 900}), flaky('Балкон', 101), flaky('Квартира', 30)]), 'Спальня молчит');
+  assert.equal(boardsHeadline([silent, board('Зал', {online: false}), calm]), 'Спальня и Зал молчат');
+  assert.equal(boardsHeadline([calm, board('Зал', {problems: ['камера не отвечает']})]), 'Все на связи, но есть сбои: Зал');
+
+  assert.deepEqual([calm, flaky('Балкон', 101), silent, flaky('Фламинго', 1492)].sort(byTrouble).map((item) => item.name), ['Спальня', 'Фламинго', 'Балкон', 'Кухня']);
+  assert.equal(boardNote(flaky('Фламинго', 1492)), 'сигнал отличный');
+  assert.equal(boardNote(board('Зал', {problems: ['связь рвалась 30 раз за сутки', '1 устаревшее показание пыли']})), '1 устаревшее показание пыли');
+
+  assert.equal(bootReason('power_on'), 'включили питание');
+  assert.equal(bootReason('1'), 'включили питание');
+  assert.equal(bootReason('что-то новое'), 'что-то новое');
+  assert.equal(buildDate('Dec  4 2026 02:41:07'), '4 декабря 2026, 02:41');
+  assert.equal(buildDate('ночная'), 'ночная');
+});
+
+test('неделя обрывов: дни у всех плат одни, «чаще, чем раньше» — по всем платам вместе', () => {
+  const day = (date: string, drops: number) => ({day: `2026-12-${date}`, drops, signalDbm: null, messages: 1});
+  const worse = {a: [day('25', 90), day('26', 110)], b: [day('19', 1), day('20', 2)]};
+  assert.deepEqual([lastDays(worse)[0], lastDays(worse).at(-1), lastDays(worse).length], ['2026-12-19', '2026-12-26', 8]);
+  assert.equal(gettingWorse(worse), true);
+  assert.equal(gettingWorse({a: [day('19', 100), day('26', 100)]}), false);
+  assert.deepEqual([lastDays({}), gettingWorse({})], [[], false]);
+  const flaky = (name: string) => ({id: name, name, online: true, dropsDay: 50, problems: ['связь рвалась 50 раз за сутки']}) as unknown as Parameters<typeof boardNote>[0];
+  assert.equal(boardsHeadline([flaky('А'), flaky('Б')], true), 'Связь рвётся чаще, чем раньше');
 });

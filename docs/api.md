@@ -136,6 +136,8 @@ curl -b cookies.txt -X POST -H 'x-pi-control: 1' http://127.0.0.1:5060/api/v1/sy
 | Нагрузка | `GET /api/performance/status`, `GET /api/performance/chart` | Как `GET /api/v1/system/status` и `/history` |
 | Телефон (выключен) | `GET /api/phone/status` | Ответ самого телефона в обёртке `{success, data}`. Адрес берётся из настроек, а если он не задан — из таблицы `device_status` |
 | Телефон (выключен) | `GET /api/phone/info` | Как `GET /api/v1/devices/phone` |
+| Чайник (выключен) | `GET /api/kettle` | `{online, status, temperature, lifted}`; включить снаружи нельзя. Home Assistant не подключён — `404` |
+| Розетки (выключены) | `GET /api/sockets` | Как `GET /api/v1/energy/sockets` |
 | — | `GET /ping` | `pong`, ключ не нужен |
 
 Управление — за входом: `GET /api/v1/external` (группы и что включено), `PUT /api/v1/external` (`{"enabled": {"phone": true}}`), `GET /api/v1/external/key` и `POST /api/v1/external/key` (показать и заменить ключ) — последние три только для суперпользователя.

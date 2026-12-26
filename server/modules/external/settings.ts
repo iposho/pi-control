@@ -46,6 +46,20 @@ export const GROUPS = [
     endpoints: ['GET /api/phone/status', 'GET /api/phone/info'],
     defaultOn: false,
   },
+  {
+    id: 'kettle',
+    title: 'Чайник',
+    description: 'Температура воды, статус и стоит ли чайник на базе. Только чтение: включить снаружи нельзя.',
+    endpoints: ['GET /api/kettle'],
+    defaultOn: false,
+  },
+  {
+    id: 'sockets',
+    title: 'Розетки',
+    description: 'Мощность и расход умных розеток с названиями комнат: по ним видно, что включено дома.',
+    endpoints: ['GET /api/sockets'],
+    defaultOn: false,
+  },
 ] as const;
 
 export type GroupId = (typeof GROUPS)[number]['id'];

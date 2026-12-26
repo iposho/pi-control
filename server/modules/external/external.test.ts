@@ -178,6 +178,27 @@ describe('адреса внешнего API', () => {
         return router;
       },
     };
+    const kettle: ServerModule = {
+      id: 'kettle',
+      title: 'Чайник',
+      createRouter() {
+        const router = Router();
+        router.get('/', (_req, res) =>
+          void res.json({online: true, status: 'standby', temperature: 66, lifted: false, settings: {}, canEdit: false})
+        );
+        router.post('/boil', (_req, res) => void res.json({changed: true}));
+        return router;
+      },
+    };
+    const energy: ServerModule = {
+      id: 'energy',
+      title: 'Энергия',
+      createRouter() {
+        const router = Router();
+        router.get('/sockets', (_req, res) => void res.json({available: true, currency: '֏', sockets: []}));
+        return router;
+      },
+    };
     const app = createApp({
       verifier: async () => null,
       gateway: {signIn: async () => null, refresh: async () => null, signOut: async () => {}},
@@ -185,6 +206,8 @@ describe('адреса внешнего API', () => {
       modules: [
         devices,
         camera,
+        kettle,
+        energy,
         createExternalModule({
           store,
           readRows: async (table) => (table === 'weather_logs' ? [weatherLog] : [flatLog]),
@@ -253,6 +276,24 @@ describe('адреса внешнего API', () => {
       assert.deepEqual(await refused.json(), {success: false, error: 'камера занята'});
       // Остальные команды камеры снаружи по-прежнему недоступны.
       assert.notEqual((await fetch(`${base}/api/camera/stream`, {method: 'POST', headers: basic})).status, 200);
+    } finally {
+      close();
+    }
+  });
+
+  test('чайник и розетки: выключены сами по себе, отдаются только на чтение', async () => {
+    const {store, base, basic, close} = await start();
+    try {
+      const get = (url: string) => fetch(`${base}${url}`, {headers: basic});
+      assert.equal((await get('/api/kettle')).status, 404);
+      assert.equal((await get('/api/sockets')).status, 404);
+      store.setEnabled({kettle: true, sockets: true});
+      assert.equal((await fetch(`${base}/api/kettle`)).status, 401);
+      assert.equal((await fetch(`${base}/api/sockets`)).status, 401);
+      assert.deepEqual(await (await get('/api/kettle')).json(), {online: true, status: 'standby', temperature: 66, lifted: false});
+      assert.deepEqual(await (await get('/api/sockets')).json(), {available: true, currency: '֏', sockets: []});
+      assert.notEqual((await fetch(`${base}/api/kettle/boil`, {method: 'POST', headers: basic})).status, 200);
+      assert.notEqual((await fetch(`${base}/api/kettle`, {method: 'POST', headers: basic})).status, 200);
     } finally {
       close();
     }

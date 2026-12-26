@@ -56,6 +56,15 @@ const legacyEnvelope =
     next();
   };
 
+/** Из успешного ответа чужого модуля наружу уходят только названные поля. */
+const pick =
+  (toPublic: (body: Row) => Row): RequestHandler =>
+  (_req, res, next) => {
+    const send = res.json.bind(res);
+    res.json = (body: unknown) => send(res.statusCode < 400 ? toPublic(body as Row) : body);
+    next();
+  };
+
 const hint = (key: string) => `…${key.slice(-4)}`;
 
 export function createExternalModule(options: ExternalOptions): ServerModule {
@@ -272,6 +281,17 @@ export function createExternalModule(options: ExternalOptions): ServerModule {
         context.forward('devices', '/phone/raw')
       );
       api.get('/phone/info', auth, group('phone'), context.forward('devices', '/phone'));
+
+      /** GET /api/kettle — состояние чайника без настроек приложения */
+      api.get(
+        '/kettle',
+        auth,
+        group('kettle'),
+        pick(({online, status, temperature, lifted}) => ({online, status, temperature, lifted})),
+        context.forward('kettle', '/')
+      );
+      /** GET /api/sockets — умные розетки, как их видит приложение */
+      api.get('/sockets', auth, group('sockets'), context.forward('energy', '/sockets'));
 
       router.use('/api', api);
       return router;

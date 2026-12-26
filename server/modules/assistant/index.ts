@@ -9,6 +9,7 @@ import {BUILTIN, createPriceBook, isModel} from './prices.ts';
 import type {PriceBook, ProviderId} from './prices.ts';
 import {createProviderClients, explain, isProvider, providerInfo, PROVIDERS} from './providers.ts';
 import type {ModelClient} from './providers.ts';
+import {HOME_PROMPT} from './home.ts';
 import {createSessionStore} from './sessions.ts';
 import type {Session, SessionStore} from './sessions.ts';
 import {createSettingsStore, EFFORTS, isEffort, validLimit, validSteps} from './settings.ts';
@@ -81,15 +82,10 @@ const LOOKED: Record<string, (input: Record<string, unknown>) => string> = {
   list_upgradable: () => 'пакеты с обновлениями',
   largest_directories: (input) => (shown(input.path) ? `размеры папок в ${shown(input.path)}` : 'размеры папок'),
   network_info: () => 'сеть',
+  home_devices: () => 'устройства дома',
 };
 
 export const lookedAt = (tool: string, input: Record<string, unknown>): string | null => LOOKED[tool]?.(input) ?? null;
-
-const API_TOOLS: Anthropic.Beta.BetaTool[] = TOOLS.map((tool) => ({
-  name: tool.name,
-  description: tool.description,
-  input_schema: {type: 'object', properties: tool.properties, required: tool.required},
-}));
 
 // Запасная модель при отказе по соображениям безопасности есть не у всех моделей.
 const WITH_FALLBACK = new Set(['claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-fable-5-2']);
@@ -104,6 +100,8 @@ export function createAssistantModule(options: {
   /** Клиенты остальных провайдеров; в тестах подменяются. */
   clients?: Partial<Record<ProviderId, ModelClient>>;
   exec?: Exec;
+  /** Инструменты для устройств дома; пусто — Home Assistant не подключён. */
+  homeTools?: AssistantTool[];
   settings?: SettingsStore;
   usage?: UsageMeter;
   prices?: PriceBook;
@@ -120,6 +118,14 @@ export function createAssistantModule(options: {
   };
   const providerOf = (model: string): ProviderId => prices.get(model).provider;
   const exec = options.exec ?? realExec;
+  const homeTools = options.homeTools ?? [];
+  const tools = [...TOOLS, ...homeTools];
+  const system = homeTools.length > 0 ? SYSTEM + HOME_PROMPT : SYSTEM;
+  const apiTools: Anthropic.Beta.BetaTool[] = tools.map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    input_schema: {type: 'object', properties: tool.properties, required: tool.required},
+  }));
   let counter = 0;
   const nextId = () => `i${Date.now().toString(36)}${(counter++).toString(36)}`;
 
@@ -141,6 +147,22 @@ export function createAssistantModule(options: {
     return full;
   };
 
+  /** Выполняет действие и отмечает итог на его карточке. */
+  async function perform(tool: AssistantTool, input: Record<string, unknown>, item: AssistantItem | undefined, toolUseId: string): Promise<ToolResult> {
+    try {
+      const output = await tool.run(input, exec);
+      const failed = output.startsWith('Команда завершилась с ошибкой');
+      if (item) item.state = failed ? 'failed' : 'done';
+      if (item && failed) item.reason = failureReason(output);
+      return {type: 'tool_result', tool_use_id: toolUseId, content: output, is_error: failed};
+    } catch (error) {
+      console.error('[assistant] действие:', error);
+      if (item) item.state = 'failed';
+      if (item) item.reason = 'сервер не смог запустить команду';
+      return {type: 'tool_result', tool_use_id: toolUseId, content: 'Действие не удалось выполнить.', is_error: true};
+    }
+  }
+
   /** Цикл «модель → инструменты → модель», пока модель не закончит или не попросит подтверждения. */
   async function run(session: Session): Promise<void> {
     const current: AssistantSettings = settings.get();
@@ -157,8 +179,8 @@ export function createAssistantModule(options: {
         const reply = await clients[provider].send(apiKey, {
           model: session.model,
           max_tokens: 16000,
-          system: SYSTEM,
-          tools: API_TOOLS,
+          system,
+          tools: apiTools,
           messages: session.messages,
           // Рассуждения у этих моделей включены всегда; настраивается их глубина и показ краткого хода.
           thinking: {type: 'adaptive', display: current.showThinking ? 'summarized' : 'omitted'},
@@ -191,7 +213,7 @@ export function createAssistantModule(options: {
         const results: ToolResult[] = [];
         for (const block of reply.content) {
           if (block.type !== 'tool_use') continue;
-          const tool = TOOLS.find((item) => item.name === block.name);
+          const tool = tools.find((item) => item.name === block.name);
           const input = (block.input ?? {}) as Record<string, unknown>;
           if (!tool) {
             results.push({type: 'tool_result', tool_use_id: block.id, content: 'Такого инструмента нет.', is_error: true});
@@ -199,8 +221,18 @@ export function createAssistantModule(options: {
             add(session, {kind: 'tool', text: lookedAt(tool.name, input) ?? tool.description.split('.')[0]});
             results.push({type: 'tool_result', tool_use_id: block.id, content: await tool.run(input, exec)});
           } else {
-            const title = tool.describe(input);
-            if (title === null) {
+            let title: string | null;
+            try {
+              title = await tool.describe(input);
+            } catch (error) {
+              const reason = error instanceof Error ? error.message : String(error);
+              results.push({type: 'tool_result', tool_use_id: block.id, content: `Действие не проверить: ${reason}`, is_error: true});
+              continue;
+            }
+            if (title !== null && tool.immediate?.(input)) {
+              const item = add(session, {kind: 'action', text: title, state: 'pending'});
+              results.push(await perform(tool, input, item, block.id));
+            } else if (title === null) {
               results.push({type: 'tool_result', tool_use_id: block.id, content: 'Это действие недопустимо: неверные данные или защищённая цель.', is_error: true});
             } else {
               const item = add(session, {kind: 'action', text: title, state: 'pending', superuserOnly: tool.superuserOnly === true});
@@ -331,7 +363,7 @@ export function createAssistantModule(options: {
         if (session.pending.some((pending) => !decisions.has(pending.itemId))) {
           return sendError(res, 400, 'BAD_REQUEST', 'Нужно решение по каждому предложенному действию');
         }
-        const toolOf = (name: string) => TOOLS.find((tool) => tool.name === name);
+        const toolOf = (name: string) => tools.find((tool) => tool.name === name);
         if (
           user.role !== 'superuser' &&
           session.pending.some((pending) => toolOf(pending.name)?.superuserOnly && decisions.get(pending.itemId))
@@ -352,24 +384,16 @@ export function createAssistantModule(options: {
             const item = session.items.find((candidate) => candidate.id === entry.itemId);
             const tool = toolOf(entry.name);
             // Данные действия проверяются ещё раз: между предложением и кнопкой сервер мог перезапуститься.
-            if (!decisions.get(entry.itemId) || !tool || tool.describe(entry.input) === null) {
+            const approved = decisions.get(entry.itemId) === true;
+            // Связь с устройством проверит само действие: её обрыв — не отказ человека.
+            const valid = approved && tool ? (await Promise.resolve(tool.describe(entry.input)).catch(() => '')) !== null : false;
+            if (!approved || !tool || !valid) {
               if (item) item.state = 'rejected';
               results.push({type: 'tool_result', tool_use_id: entry.toolUseId, content: 'Человек отклонил это действие.', is_error: true});
               continue;
             }
             console.log(`[assistant] ${user.email} подтвердил: ${item?.text ?? entry.name}`);
-            try {
-              const output = await tool.run(entry.input, exec);
-              const failed = output.startsWith('Команда завершилась с ошибкой');
-              if (item) item.state = failed ? 'failed' : 'done';
-              if (item && failed) item.reason = failureReason(output);
-              results.push({type: 'tool_result', tool_use_id: entry.toolUseId, content: output, is_error: failed});
-            } catch (error) {
-              console.error('[assistant] действие:', error);
-              if (item) item.state = 'failed';
-              if (item) item.reason = 'сервер не смог запустить команду';
-              results.push({type: 'tool_result', tool_use_id: entry.toolUseId, content: 'Действие не удалось выполнить.', is_error: true});
-            }
+            results.push(await perform(tool, entry.input, item, entry.toolUseId));
           }
           session.messages.push({role: 'user', content: results});
           await run(session);

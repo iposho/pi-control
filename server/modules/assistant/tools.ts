@@ -25,8 +25,10 @@ export interface AssistantTool {
   action: boolean;
   /** Подтвердить может только суперпользователь. */
   superuserOnly?: boolean;
+  /** Действие безобидно и обратимо: выполняется сразу, без кнопки, но остаётся карточкой в разговоре. */
+  immediate?(input: Input): boolean;
   /** Что именно будет сделано — человеку, перед подтверждением. null — входные данные не годятся. */
-  describe(input: Input): string | null;
+  describe(input: Input): string | null | Promise<string | null>;
   run(input: Input, exec: Exec): Promise<string>;
 }
 

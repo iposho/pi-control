@@ -21,6 +21,7 @@ import {createDownloadsModule} from './downloads/index.ts';
 import {createEnergyModule} from './energy/index.ts';
 import {createSocketsReader} from './energy/sockets.ts';
 import {createDockerModule} from './docker/index.ts';
+import {createHomeTools} from './assistant/home.ts';
 import {createAssistantModule} from './assistant/index.ts';
 import {createRealMediaModule} from './media/index.ts';
 import {createWeekly, createWeeklyModule, readRootDisk} from './weekly/index.ts';
@@ -101,6 +102,7 @@ export function createServerModules(
       ...(config.dataDir ? {clipsDir: path.join(config.dataDir, 'camera-clips')} : {}),
     }),
     createAssistantModule({
+      ...(config.homeAssistant ? {homeTools: createHomeTools({config: config.homeAssistant, kettle})} : {}),
       settingsFile: config.dataDir ? path.join(config.dataDir, 'assistant.json') : null,
       usageFile: config.dataDir ? path.join(config.dataDir, 'assistant-usage.json') : null,
       sessionsDir: config.dataDir ? path.join(config.dataDir, 'assistant-sessions') : null,

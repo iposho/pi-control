@@ -7,11 +7,12 @@ import {DEFAULT_SETTINGS, parseKettleSettings} from './index.ts';
 
 const config = {url: 'http://ha', token: 't', entities: {tv: '', xbox: '', secondTv: ''}};
 
-function fake(lifted: string) {
+function fake(lifted: string, target = '80') {
   const calls: string[] = [];
   const states = [
     {entity_id: 'binary_sensor.k_kettle_lifting_p_3_7', state: lifted},
     {entity_id: 'sensor.k_status_p_2_1', state: 'Режим ожидания'},
+    {entity_id: 'number.k_target_temperature_p_2_4', state: target},
     {entity_id: 'event.k_boiling_complete_e_3_6', state: '2026-12-26T10:00:00+00:00'},
     {entity_id: 'event.k_start_keep_warm_e_3_5', state: 'unknown'},
   ];
@@ -33,6 +34,12 @@ describe('чайник', () => {
       'switch/turn_on {"entity_id":"switch.k_on_p_2_7"}',
     ]);
     assert.equal(await kettle.readyAt(), '2026-12-26T10:00:00+00:00');
+  });
+
+  test('та же температура второй раз: сначала соседняя, чтобы чайник заметил смену', async () => {
+    const {calls, kettle} = fake('off', '99.0');
+    await kettle.boil(DEFAULT_SETTINGS);
+    assert.deepEqual(calls.slice(0, 2).map((line) => JSON.parse(line.slice(line.indexOf('{'))).value), [98, 99]);
   });
 
   test('снятый с базы чайник не включается', async () => {

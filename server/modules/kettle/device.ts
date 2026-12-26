@@ -80,6 +80,11 @@ export function createKettle(
     const {id, value} = await read();
     if (value('status') === null) throw new KettleError(409, 'Чайник не на связи');
     if (value('lifted') === 'on') throw new KettleError(409, 'Чайник снят с базы');
+    // Повтор той же температуры чайник может не заметить: сначала задаём соседнюю.
+    if (number(value('target')) === target) {
+      await service('number', 'set_value', id('target'), {value: target > 40 ? target - 1 : target + 1});
+      await pause();
+    }
     await service('number', 'set_value', id('target'), {value: target});
     if (warm) {
       await service('number', 'set_value', id('keepTemperature'), {value: warm.warmTemperature});

@@ -52,7 +52,7 @@ export function RunningTasks() {
             <span className="font-medium">Сейчас идёт {task.title}</span>
             {task.source === 'schedule' ? ' по расписанию' : ''}
             {seconds >= 60 ? `, уже ${durationWords(seconds)}` : ''}
-            {task.source === 'app' && task.message ? <span className="text-mute"> — {task.message}</span> : null}
+            {task.source === 'app' && task.message ? <span className="text-mute">&nbsp;— {task.message}</span> : null}
             {currentRoute !== 'system' && (
               <>
                 {'. '}

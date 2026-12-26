@@ -1034,7 +1034,7 @@ const ExportBlock: React.FC<{sensors: {id: string; name: string}[]}> = ({sensors
     <section className="mt-6">
       <h2 className="section-title text-ink">Скачать показания</h2>
       <p className="mt-1 max-w-xl text-sm text-mute">
-        Таблица CSV: открывается в Excel и Google Таблицах. Сутки — по часу, неделя и четыре недели — по три часа.
+        Таблица CSV: открывается в Excel и Google Таблицах. Сутки&nbsp;— по часу, неделя и четыре недели&nbsp;— по три часа.
       </p>
       <div className="mt-2 flex flex-wrap items-end gap-3">
         <label className="text-sm text-mute">

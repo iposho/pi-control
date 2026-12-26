@@ -230,7 +230,8 @@ const ToggleSwitch: React.FC<{
  * Изменяемое слово внутри предложения: выглядит как пунктирная ссылка со стрелкой,
  * а работает как обычный список. Настоящий select лежит поверх слова невидимым:
  * так ширина равна слову, пунктир стоит под текстом, а клавиатура и экранный диктор
- * получают стандартный элемент. Рамка фокуса рисуется на обёртке.
+ * получают стандартный элемент; он выше строки, чтобы в него было легко попасть пальцем.
+ * Слово стоит на базовой линии предложения. Рамка фокуса рисуется на обёртке.
  */
 const InlineSelect: React.FC<{
   label: string;
@@ -240,18 +241,18 @@ const InlineSelect: React.FC<{
   options: {value: string; label: string}[];
   onChange: (value: string) => void;
 }> = ({label, value, text, options, onChange}) => (
-  <span className="relative inline-flex min-h-[44px] items-center gap-1 align-middle has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
+  <span className="relative inline-block has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
     <span aria-hidden="true" className="link-action">
       {text ?? options.find((opt) => opt.value === value)?.label ?? value}
     </span>
-    <span aria-hidden="true" className="text-xs text-mute">
+    <span aria-hidden="true" className="ml-1 text-xs text-mute">
       ▾
     </span>
     <select
       aria-label={label}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+      className="absolute inset-x-0 top-1/2 h-11 w-full -translate-y-1/2 cursor-pointer opacity-0"
     >
       {options.map((opt) => (
         <option key={opt.value} value={opt.value}>
@@ -562,7 +563,7 @@ export const SettingsScreen: React.FC = () => {
           {/* Вид «Текст»: простой выбор записан предложением, изменяемое слово — список внутри строки. */}
           {activeTab === 'view' && (
           <section className="surface-card text-base text-ink">
-            <p>
+            <p className="py-2.5">
               Оформление{' '}
               <InlineSelect
                 label="Оформление"
@@ -570,9 +571,8 @@ export const SettingsScreen: React.FC = () => {
                 options={THEME_OPTIONS.map((opt) => ({value: opt.value, label: THEME_WORDS[opt.value]}))}
                 onChange={(value) => updateSettings({theme: value as ThemeMode})}
               />
-              .
             </p>
-            <p>
+            <p className="py-2.5">
               Вид экранов —{' '}
               <InlineSelect
                 label="Вид экранов"
@@ -580,12 +580,11 @@ export const SettingsScreen: React.FC = () => {
                 options={LAYOUT_OPTIONS.map((opt) => ({value: opt.value, label: opt.word}))}
                 onChange={(value) => updateSettings({layout: value as LayoutMode})}
               />
-              .
             </p>
             <p className="text-sm text-mute">
               {layoutOption.description} {LAYOUT_NOTE}
             </p>
-            <p className="mt-3">
+            <p className="mt-3 py-2.5">
               {settings.refreshIntervalMs === 0 ? 'Данные сами не обновляются — ' : 'Обновлять данные '}
               <InlineSelect
                 label="Как часто обновлять данные"
@@ -598,7 +597,6 @@ export const SettingsScreen: React.FC = () => {
                 options={INTERVAL_OPTIONS.map((opt) => ({value: String(opt.value), label: opt.phrase}))}
                 onChange={(value) => updateSettings({refreshIntervalMs: Number(value)})}
               />
-              .
             </p>
             <p className="text-sm text-mute">Чаще — свежее цифры и быстрее садится телефон.</p>
           </section>

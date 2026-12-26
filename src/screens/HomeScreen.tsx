@@ -138,7 +138,12 @@ const Alerts: React.FC<{items: AttentionItem[]}> = ({items}) => {
 };
 
 /** «Сервер работает 8 дней. Процессор 79 %, …» — норма одним предложением, отклонение жирным. */
-const ServerSentence: React.FC<{status: SystemStatus | null; data: HomeData; short?: boolean}> = ({status, data, short}) => {
+const ServerSentence: React.FC<{status: SystemStatus | null; data: HomeData; short?: boolean; className?: string}> = ({
+  status,
+  data,
+  short,
+  className = 'text-base',
+}) => {
   const {navigateTo} = useApp();
   const parts: Array<{label: string; value: number | null; unit: string; norm: Norm}> = status
     ? [
@@ -155,7 +160,7 @@ const ServerSentence: React.FC<{status: SystemStatus | null; data: HomeData; sho
   const down = watched.filter((monitor) => monitor.status === 'down');
 
   return (
-    <p className="max-w-2xl text-base">
+    <p className={`max-w-2xl ${className}`}>
       {status && !short && (
         <>
           <button type="button" className="link" onClick={() => navigateTo('system')}>
@@ -310,14 +315,14 @@ function roomSentence(sensor: ClimateSensor): React.ReactNode {
     bits.push(
       <>
         влажность <Reading text={withUnit(sensor.humidity, '%')} bad={dry} />
-        {dry ? ' — мало' : ''}
+        {dry ? `${NBSP}— мало` : ''}
       </>
     );
   }
   if (outOfNorm(sensor.co2, NORMS.co2)) {
     bits.push(
       <>
-        CO₂ <Reading text={withUnit(sensor.co2 as number, 'ppm')} bad /> — пора проветрить
+        CO₂ <Reading text={withUnit(sensor.co2 as number, 'ppm')} bad />&nbsp;— пора проветрить
       </>
     );
   }
@@ -329,6 +334,8 @@ function roomSentence(sensor: ClimateSensor): React.ReactNode {
       </>
     );
   }
+  // Датчик на месте, но показаний нет: говорим об этом, а не обрываем фразу.
+  if (bits.length === 0) return `${NBSP}— показаний нет`;
   return bits.map((bit, index) => (
     <React.Fragment key={index}>
       {index > 0 ? ', ' : ' '}
@@ -401,7 +408,8 @@ const HomeText: React.FC<{data: HomeData}> = ({data}) => {
             {degrees(weather.current.temperature)}, {weatherLine(weather)}.
           </p>
         )}
-        <ServerSentence status={data.status} data={data} />
+        {/* Размер и шаг строк — как у соседних абзацев записки. */}
+        <ServerSentence status={data.status} data={data} className="" />
         {rest.length > 0 && (
           <p>
             {rest.map((tile) => (
@@ -409,7 +417,7 @@ const HomeText: React.FC<{data: HomeData}> = ({data}) => {
                 <button type="button" className="link" onClick={() => navigateTo(tile.route)}>
                   {tile.label}
                 </button>
-                {' — '}
+                {`${NBSP}— `}
                 {lowerFirst(tile.value)}.{' '}
               </React.Fragment>
             ))}
@@ -421,11 +429,11 @@ const HomeText: React.FC<{data: HomeData}> = ({data}) => {
               rates.currencies
                 .map(
                   (currency) =>
-                    `${CURRENCY_NAME[currency.code] ?? currency.code} ${num(currency.buy, currency.buy < 20 ? 2 : 0)} / ${num(currency.sell, currency.sell < 20 ? 2 : 0)}`
+                    `${CURRENCY_NAME[currency.code] ?? currency.code} ${num(currency.buy, currency.buy < 20 ? 2 : 0)}${NBSP}/${NBSP}${num(currency.sell, currency.sell < 20 ? 2 : 0)}`
                 )
                 .join(', ')
-            )}{' '}
-            ֏.{' '}
+            )}
+            {NBSP}֏.{' '}
             <button type="button" className="link" onClick={() => navigateTo('daily')}>
               Все курсы
             </button>
@@ -681,9 +689,9 @@ export const HomeScreen: React.FC = () => {
           <button
             type="button"
             onClick={triggerGlobalRefresh}
-            className="link-action inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap"
+            className="link-action whitespace-nowrap py-1.5"
           >
-            <RefreshCw className={`h-4 w-4 ${data.isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <RefreshCw className={`mr-1.5 inline-block h-4 w-4 align-[-0.15em] ${data.isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
             Обновить
           </button>
         </p>

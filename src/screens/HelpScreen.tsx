@@ -43,7 +43,8 @@ export const HelpScreen: React.FC = () => {
                 <h3 className="text-base font-bold text-ink">{topic.title}</h3>
                 {topic.text.map((paragraph) => (
                   <p key={paragraph} className="mt-1.5 text-base text-ink">
-                    {paragraph}
+                    {/* Тире не должно начинать строку: держим его у предыдущего слова. */}
+                    {paragraph.replaceAll(' — ', '\u00a0— ')}
                   </p>
                 ))}
                 {topic.route && (

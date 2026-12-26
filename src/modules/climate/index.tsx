@@ -1,3 +1,4 @@
+import {AxisTick, axisWidth} from '../../components/AxisTick';
 import {Segmented} from '../../components/Segmented';
 import React, {useEffect, useMemo, useState} from 'react';
 import {RefreshCw, Thermometer} from 'lucide-react';
@@ -5,6 +6,7 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  ReferenceArea,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -35,7 +37,7 @@ import {NORMS, outOfNorm, type Norm} from '../../utils/norms';
 
 type MetricKey = 'temperature' | 'humidity' | 'pressure' | 'co2' | 'pm25' | 'pm10';
 
-const ALL_METRICS: {
+interface Metric {
   key: MetricKey;
   /** Название в таблице и в заголовке графика. */
   label: string;
@@ -44,7 +46,9 @@ const ALL_METRICS: {
   unit: string;
   /** Сколько знаков после запятой показывать. */
   digits: number;
-}[] = [
+}
+
+const ALL_METRICS: Metric[] = [
   {key: 'temperature', label: 'Температура', inline: 'температуру', unit: '°C', digits: 1},
   {key: 'humidity', label: 'Влажность', inline: 'влажность', unit: '%', digits: 0},
   {key: 'pressure', label: 'Давление', inline: 'давление', unit: 'мм рт. ст.', digits: 0},
@@ -82,9 +86,9 @@ const SENSOR_IDS: ClimateSensor['id'][] = ['apartment', 'bedroom', 'balcony'];
 
 /** Где стоит датчик — для фраз «сухо в квартире». */
 const WHERE: Record<ClimateSensor['id'], string> = {
-  apartment: 'в квартире',
-  bedroom: 'в спальне',
-  balcony: 'на балконе',
+  apartment: 'в\u00a0квартире',
+  bedroom: 'в\u00a0спальне',
+  balcony: 'на\u00a0балконе',
 };
 
 /**
@@ -112,6 +116,11 @@ function normFor(sensor: Pick<ClimateSensor, 'id'>, key: MetricKey): Norm | null
 function isBad(sensor: ClimateSensor, key: MetricKey): boolean {
   const norm = normFor(sensor, key);
   return norm !== null && outOfNorm(sensor[key], norm);
+}
+
+/** Датчик на связи измеряет хоть что-то; если пусто всё — он молчит. */
+function isSilent(sensor: ClimateSensor): boolean {
+  return ALL_METRICS.every((metric) => sensor[metric.key] === null);
 }
 
 function capitalize(text: string): string {
@@ -219,8 +228,13 @@ interface ClimateVerdict {
  * Вердикт словами. Для одного датчика — «Сухо и душно», для нескольких — с названиями комнат.
  * Норма называется спокойно: «Всё в порядке».
  */
-function climateVerdict(sensors: ClimateSensor[]): ClimateVerdict {
-  const single = sensors.length === 1;
+function climateVerdict(all: ClimateSensor[]): ClimateVerdict {
+  // Замолчавший датчик ничего не измеряет — это не «всё в порядке».
+  const sensors = all.filter((sensor) => !isSilent(sensor));
+  if (sensors.length === 0) {
+    return {title: 'Показаний нет', text: all.length === 1 ? 'Датчик молчит.' : 'Датчики молчат.', bad: false};
+  }
+  const single = all.length === 1;
   const rooms = sensors
     .map((sensor) => ({sensor, issues: sensorIssues(sensor)}))
     .filter((room) => room.issues.length > 0);
@@ -230,7 +244,9 @@ function climateVerdict(sensors: ClimateSensor[]): ClimateVerdict {
       title: 'Всё в порядке',
       text: single
         ? 'Всё, что измеряет этот датчик, в норме.'
-        : 'Во всех комнатах показатели в норме.',
+        : sensors.length < all.length
+          ? `Показатели в норме. ${capitalize(joinWords(all.filter(isSilent).map((sensor) => WHERE[sensor.id])))} показаний нет.`
+          : 'Во всех комнатах показатели в норме.',
       bad: false,
     };
   }
@@ -275,6 +291,7 @@ function climateVerdict(sensors: ClimateSensor[]): ClimateVerdict {
 
 /** «Давление и пыль этот датчик не измеряет.» Пусто, если измеряет всё. */
 function missingSentence(sensor: ClimateSensor): string | null {
+  if (isSilent(sensor)) return null;
   const missing = ALL_METRICS.filter((metric) => sensor[metric.key] === null);
   if (missing.length === 0) return null;
   const noDust = sensor.pm25 === null && sensor.pm10 === null;
@@ -781,19 +798,130 @@ const ClimateCharts: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
   );
 };
 
-/** Раскладки «Таблицы» и «Текст»: одна комната за раз, вердикт, таблица и график. */
-const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
+/** График одного показателя одной комнаты. С нормой — серая полоса на том отрезке шкалы, который виден. */
+const HistoryChart: React.FC<{sensor: ClimateSensor; metric: Metric; period: ClimateHistoryPeriod; norm?: Norm | null}> = ({sensor, metric, period, norm}) => {
   const {resolvedTheme} = useApp();
+  const historyQuery = useApiQuery(historyKey(sensor.id, period), () => api.climate.getHistory(sensor.id, period), {autoRefresh: false});
+  const isDark = resolvedTheme === 'dark';
+  const chart = chartColors(isDark);
+  const gridColor = chart.grid;
+  const axisColor = chart.axis;
+  const history = historyQuery.data ?? [];
+  // За неделю на оси — дни: отметка стоит на полуночи и подписана днём недели.
+  // Смотрим на сами данные, а не на выбор: пока неделя грузится, на экране ещё сутки.
+  const weekTicks = history.filter((point) => point.time.endsWith(' 00:00')).map((point) => point.time);
+  const weekAxis = weekTicks.length > 0;
+  const hasSelectedSeries = history.some((point) => point[metric.key] !== null);
+  const values = history.map((point) => point[metric.key]).filter((value): value is number => value !== null);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  // Полоса нужна, только если линия из нормы выходила; тогда шкала тянется до ближней границы, чтобы её было видно.
+  const below = norm?.lo != null && min < norm.lo;
+  const above = norm?.hi != null && max > norm.hi;
+  const band = below || above;
+  const reach = (max - min || 1) * 0.3;
+  const domain: [number | 'auto', number | 'auto'] = [
+    above && min > (norm?.hi as number) - reach ? Math.floor((norm?.hi as number) - reach) : 'auto',
+    below && max < (norm?.lo as number) + reach ? Math.ceil((norm?.lo as number) + reach) : 'auto',
+  ];
+  const normWords = norm ? [norm.lo !== null ? `от ${norm.lo}` : '', norm.hi !== null ? `до ${norm.hi}` : ''].filter(Boolean).join(' ') : '';
+  const now = sensor[metric.key];
+  const scaleLabel = (value: number) => num(value, Number.isInteger(value) ? 0 : 1).replace(/^-/, '−');
+  return (
+    <>
+    <div className={`mt-4 w-full ${historyQuery.loading || historyQuery.error || hasSelectedSeries ? 'h-56' : ''}`}>
+      {historyQuery.loading ? (
+        <SkeletonBlock className="h-full w-full" />
+      ) : historyQuery.error ? (
+        <div className="flex h-full flex-col items-center justify-center gap-2">
+          <p className="text-xs text-mute">
+            {historyQuery.error}
+          </p>
+          <button
+            type="button"
+            onClick={() => void historyQuery.refetch()}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-ui bg-wash px-3.5 text-xs font-medium text-ink"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Повторить
+          </button>
+        </div>
+      ) : !hasSelectedSeries ? (
+        <p className="text-sm text-mute">{period === 'week' ? 'За неделю' : 'За сутки'} замеров этого показателя нет.</p>
+      ) : (
+        <div
+          className="h-full w-full"
+          role="img"
+          aria-label={`${metric.label} ${periodWords(period)}, ${sensor.name}.${now !== null ? ` Сейчас ${withUnit(now, metric.unit, metric.digits)}.` : ''}`}
+        >
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart
+              data={history}
+              margin={{top: 8, right: 1, left: 0, bottom: 0}}
+            >
+              {band && (
+                    <ReferenceArea y1={norm?.lo ?? 0} y2={norm?.hi ?? 1e6} fill={isDark ? '#ffffff' : '#000000'} fillOpacity={0.09} stroke="none" ifOverflow="hidden" />
+                  )}
+                  <CartesianGrid stroke={gridColor} vertical={false} />
+              <XAxis
+                dataKey="time"
+                tick={{fill: axisColor, fontSize: 12}}
+                axisLine={false}
+                tickLine={false}
+                {...(weekAxis
+                  ? {ticks: weekTicks, interval: 0, tickFormatter: (value: string) => value.split(' ')[0]}
+                  : {interval: 4})}
+              />
+              <YAxis
+                width={axisWidth([scaleLabel(Math.floor(min) - 0.5), scaleLabel(Math.ceil(max) + 0.5)].map((label) => (max - min >= 20 ? label.replace(/,\d$/, '') : label)))}
+                interval={0}
+                tick={<AxisTick fill={axisColor} format={scaleLabel} />}
+                axisLine={false}
+                tickLine={false}
+                domain={domain}
+              />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: 'var(--paper)',
+                  border: '1px solid var(--ink)',
+                  borderRadius: 0,
+                  fontSize: 13,
+                  color: 'var(--ink)',
+                }}
+                formatter={(value: unknown) => [
+                  typeof value === 'number'
+                    ? withUnit(value, metric.unit, metric.digits)
+                    : '—',
+                  metric.label,
+                ]}
+              />
+              <Area
+                type="monotone"
+                dataKey={metric.key}
+                stroke={chart.ink}
+                strokeWidth={2.2}
+                fill="none"
+                connectNulls
+                isAnimationActive={false}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+    {norm && hasSelectedSeries && !historyQuery.loading && (
+      <p className="mt-1 text-sm text-mute">{band ? `Серая полоса — норма, ${normWords}\u00a0${metric.unit}.` : `Всё это время в норме, ${normWords}\u00a0${metric.unit}.`}</p>
+    )}
+    </>
+  );
+};
+
+/** Раскладка «Таблицы»: одна комната за раз, вердикт, таблица и график. */
+const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
   const [selectedId, setSelectedId] = useState<ClimateSensor['id']>('apartment');
   const [selectedMetric, setSelectedMetric] = useState<MetricKey>('temperature');
 
   const [period, setPeriod] = useState<ClimateHistoryPeriod>('day');
-
-  const historyQuery = useApiQuery(
-    historyKey(selectedId, period),
-    () => api.climate.getHistory(selectedId, period),
-    {autoRefresh: false}
-  );
 
   const activeSensor = useMemo(
     () => sensors.find((s) => s.id === selectedId) ?? sensors[0],
@@ -818,18 +946,6 @@ const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
     availableMetrics.find((m) => m.key === selectedMetric) ?? availableMetrics[0] ?? null;
   const otherMetrics = availableMetrics.filter((m) => m.key !== activeMetricMeta?.key);
 
-  const isDark = resolvedTheme === 'dark';
-  const chart = chartColors(isDark);
-  const gridColor = chart.grid;
-  const axisColor = chart.axis;
-
-  const history = historyQuery.data ?? [];
-  // За неделю на оси — дни: отметка стоит на полуночи и подписана днём недели.
-  // Смотрим на сами данные, а не на выбор: пока неделя грузится, на экране ещё сутки.
-  const weekTicks = history.filter((point) => point.time.endsWith(' 00:00')).map((point) => point.time);
-  const weekAxis = weekTicks.length > 0;
-  const hasSelectedSeries =
-    activeMetricMeta !== null && history.some((p) => p[activeMetricMeta.key] !== null);
   const missing = missingSentence(activeSensor);
 
   return (
@@ -884,86 +1000,7 @@ const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
             </p>
           )}
 
-          <div className="mt-4 h-56 w-full">
-            {historyQuery.loading ? (
-              <SkeletonBlock className="h-full w-full" />
-            ) : historyQuery.error ? (
-              <div className="flex h-full flex-col items-center justify-center gap-2">
-                <p className="text-xs text-mute">
-                  {historyQuery.error}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void historyQuery.refetch()}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-ui bg-wash px-3.5 text-xs font-medium text-ink"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Повторить
-                </button>
-              </div>
-            ) : !hasSelectedSeries ? (
-              <p className="text-sm text-mute">{period === 'week' ? 'За неделю' : 'За сутки'} замеров этого показателя нет.</p>
-            ) : (
-              <div
-                className="h-full w-full"
-                role="img"
-                aria-label={`${activeMetricMeta.label} ${periodWords(period)}, ${activeSensor.name}. Сейчас ${withUnit(
-                  activeSensor[activeMetricMeta.key] as number,
-                  activeMetricMeta.unit,
-                  activeMetricMeta.digits
-                )}.`}
-              >
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart
-                    data={history}
-                    margin={{top: 8, right: 6, left: -12, bottom: 0}}
-                  >
-                    <CartesianGrid stroke={gridColor} vertical={false} />
-                    <XAxis
-                      dataKey="time"
-                      tick={{fill: axisColor, fontSize: 12}}
-                      axisLine={false}
-                      tickLine={false}
-                      {...(weekAxis
-                        ? {ticks: weekTicks, interval: 0, tickFormatter: (value: string) => value.split(' ')[0]}
-                        : {interval: 4})}
-                    />
-                    <YAxis
-                      tick={{fill: axisColor, fontSize: 12}}
-                      axisLine={false}
-                      tickLine={false}
-                      domain={['auto', 'auto']}
-                      tickFormatter={(value: number) => num(value, Number.isInteger(value) ? 0 : 1)}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: 'var(--paper)',
-                        border: '1px solid var(--ink)',
-                        borderRadius: 0,
-                        fontSize: 13,
-                        color: 'var(--ink)',
-                      }}
-                      formatter={(value: unknown) => [
-                        typeof value === 'number'
-                          ? withUnit(value, activeMetricMeta.unit, activeMetricMeta.digits)
-                          : '—',
-                        activeMetricMeta.label,
-                      ]}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey={activeMetricMeta.key}
-                      stroke={chart.ink}
-                      strokeWidth={2.2}
-                      fill="none"
-                      connectNulls
-                      isAnimationActive={false}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
+          <HistoryChart sensor={activeSensor} metric={activeMetricMeta} period={period} />
         </div>
       )}
 
@@ -1025,11 +1062,149 @@ const ClimateTables: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
   );
 };
 
+/** Показание одной комнаты, чей график раскрыт. */
+interface OpenChart {
+  sensor: ClimateSensor['id'];
+  metric: MetricKey;
+}
+
+/**
+ * Комната абзацем: «В квартире 17,0°, а комфортно от 20. Влажность 27 % при норме от 30.»
+ * Каждое число — кнопка: по нажатию под абзацем открывается его график.
+ */
+const RoomText: React.FC<{sensor: ClimateSensor; open: OpenChart | null; onOpen: (next: OpenChart | null) => void}> = ({sensor, open, onOpen}) => {
+  const {navigateTo} = useApp();
+  const [period, setPeriod] = useState<ClimateHistoryPeriod>('day');
+  const where = capitalize(WHERE[sensor.id]);
+
+  if (isSilent(sensor)) {
+    return (
+      <p className="max-w-xl text-base text-ink">
+        <b>{where}</b> датчик молчит. Что с ним, видно на экране{' '}
+        <button type="button" className="link" onClick={() => navigateTo('boards')}>
+          «Датчики»
+        </button>
+        .
+      </p>
+    );
+  }
+
+  const known = ALL_METRICS.filter((metric) => sensor[metric.key] !== null);
+  const shown = open?.sensor === sensor.id ? known.find((metric) => metric.key === open.metric) : undefined;
+  const others = known.filter((metric) => metric.key !== 'temperature');
+  const bad = others.filter((metric) => isBad(sensor, metric.key));
+  const good = others.filter((metric) => !isBad(sensor, metric.key) && normFor(sensor, metric.key) !== null);
+  // У давления нормы нет, у балкона — ещё и у влажности: называем их, но не судим.
+  const plain = others.filter((metric) => normFor(sensor, metric.key) === null);
+  const issues = sensorIssues(sensor);
+  const advice = [...new Set(issues.map((issue) => issue.advice))].join(' ');
+  // Сервер может забраковать воздух сам, без вышедшего за норму числа: тогда причина — его словами.
+  const byServer = issues.length > 0 && !known.some((metric) => isBad(sensor, metric.key));
+
+  const value = (metric: Metric) => {
+    const number = sensor[metric.key] as number;
+    const active = shown?.key === metric.key;
+    return (
+      <button
+        type="button"
+        aria-expanded={active}
+        aria-label={`${metric.label} ${WHERE[sensor.id]}: ${withUnit(number, metric.unit, metric.digits)}, график`}
+        onClick={() => onOpen(active ? null : {sensor: sensor.id, metric: metric.key})}
+        className={`link-action -my-2 whitespace-nowrap py-2 tabular-nums ${isBad(sensor, metric.key) ? 'font-bold !text-danger' : active ? 'font-bold' : ''}`}
+      >
+        {metric.key === 'temperature' ? degrees(number, 1) : withUnit(number, metric.unit.replace(' рт. ст.', ''), metric.digits)}
+      </button>
+    );
+  };
+  const limit = (metric: Metric) => {
+    const norm = normFor(sensor, metric.key) as Norm;
+    return norm.lo !== null && (sensor[metric.key] as number) < norm.lo ? `от\u00a0${norm.lo}` : `до\u00a0${norm.hi}`;
+  };
+  const list = (metrics: Metric[], start: boolean) =>
+    metrics.map((metric, index) => (
+      <React.Fragment key={metric.key}>
+        {index > 0 && (index === metrics.length - 1 ? ' и ' : ', ')}
+        {start && index === 0 ? metric.label : inSentence(metric)} {value(metric)}
+      </React.Fragment>
+    ));
+  const temperature = ALL_METRICS[0];
+  const cold = sensor.temperature !== null;
+
+  return (
+    <div>
+      <p className="max-w-xl text-base text-ink">
+        <b>{where}</b>{' '}
+        {cold ? value(temperature) : 'температуры нет'}
+        {cold && normFor(sensor, 'temperature') && (isBad(sensor, 'temperature') ? `, а комфортно ${limit(temperature)}` : ', комфортно')}
+        {'. '}
+        {bad.map((metric) => (
+          <React.Fragment key={metric.key}>
+            {metric.label} {value(metric)} при норме {limit(metric)}.{' '}
+          </React.Fragment>
+        ))}
+        {byServer && `${issues.map((issue) => `${capitalize(issue.reason)}.`).join(' ')} `}
+        {good.length > 0 && <>В норме {list(good, false)}. </>}
+        {plain.length > 0 && <>{list(plain, true)}. </>}
+        {advice}
+      </p>
+      {shown && (
+        <div className="mt-4">
+          <h3 className="text-base font-bold text-ink">
+            {shown.label} {WHERE[sensor.id]} {periodWords(period)}, {shown.unit}
+          </h3>
+          <HistoryChart sensor={sensor} metric={shown} period={period} norm={normFor(sensor, shown.key)} />
+          <p className="text-sm">
+            <button type="button" className="link-action min-h-[44px]" onClick={() => setPeriod(period === 'day' ? 'week' : 'day')}>
+              {period === 'day' ? 'Показать за неделю' : 'Показать за сутки'}
+            </button>
+          </p>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Название показателя в середине предложения: «влажность», но «CO₂». */
+function inSentence(metric: Metric): string {
+  return metric.key === 'co2' ? metric.label : metric.label.charAt(0).toLowerCase() + metric.label.slice(1);
+}
+
+/**
+ * Раскладка «Текст»: переключателя комнат нет, дом читается сверху вниз.
+ * Норма и совет стоят в том же абзаце, что и число, поэтому нет ни таблицы, ни общего списка.
+ */
+const ClimateText: React.FC<{sensors: ClimateSensor[]}> = ({sensors}) => {
+  // Сразу раскрыт график того, что не в порядке; если всё в порядке — температура первой комнаты на связи.
+  const [open, setOpen] = useState<OpenChart | null>(() => {
+    const alive = sensors.filter((sensor) => !isSilent(sensor));
+    const troubled = alive.find((sensor) => ALL_METRICS.some((metric) => isBad(sensor, metric.key))) ?? alive[0];
+    if (!troubled) return null;
+    const metric = ALL_METRICS.find((item) => isBad(troubled, item.key)) ?? ALL_METRICS.find((item) => troubled[item.key] !== null);
+    return metric ? {sensor: troubled.id, metric: metric.key} : null;
+  });
+  return (
+    <div className="space-y-5">
+      <h2 className="max-w-2xl text-[1.75rem] font-bold leading-[1.1] tracking-tight text-ink">{climateVerdict(sensors).title}</h2>
+      {sensors.map((sensor) => (
+        <RoomText key={sensor.id} sensor={sensor} open={open} onOpen={setOpen} />
+      ))}
+    </div>
+  );
+};
+
 /** «Скачать показания»: датчик и период; файл отдаёт сервер, приложение только даёт ссылку. */
-const ExportBlock: React.FC<{sensors: {id: string; name: string}[]}> = ({sensors}) => {
+const ExportBlock: React.FC<{sensors: {id: string; name: string}[]; folded?: boolean}> = ({sensors, folded}) => {
+  const [open, setOpen] = useState(!folded);
   const [sensor, setSensor] = useState(sensors[0]?.id ?? '');
   const [period, setPeriod] = useState('week');
   const field = 'mt-1 block min-h-[44px] rounded-ui border border-rule bg-paper px-2 text-sm text-ink';
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="link-action min-h-[44px] text-sm">
+        Скачать показания
+      </button>
+    );
+  }
   return (
     <section className="mt-6">
       <h2 className="section-title text-ink">Скачать показания</h2>
@@ -1087,16 +1262,16 @@ const ClimateScreen: React.FC = () => {
     );
   }
 
-  // «Текст» здесь совпадает с «Таблицами»; отличается только раскладка «Графики».
+  const Body = settings.layout === 'charts' ? ClimateCharts : settings.layout === 'text' ? ClimateText : ClimateTables;
   return (
     <>
-      {settings.layout === 'charts' ? <ClimateCharts sensors={sensorsQuery.data} /> : <ClimateTables sensors={sensorsQuery.data} />}
+      <Body sensors={sensorsQuery.data} />
       <nav aria-label="Отчёты" className="mt-8 flex flex-wrap gap-x-6 border-t border-rule pt-3 text-sm">
         <button type="button" onClick={() => navigateTo('digest')} className="link min-h-[44px]">Итоги дня</button>
         <button type="button" onClick={() => navigateTo('trends')} className="link min-h-[44px]">Тенденции за неделю</button>
         <button type="button" onClick={() => navigateTo('boards')} className="link min-h-[44px]">Состояние датчиков</button>
       </nav>
-      <ExportBlock sensors={sensorsQuery.data} />
+      <ExportBlock key={settings.layout} folded={settings.layout === 'text'} sensors={sensorsQuery.data} />
     </>
   );
 };

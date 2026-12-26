@@ -8,6 +8,8 @@ import {execFile} from 'node:child_process';
 import {Router} from 'express';
 import type {Board} from '../../../src/api/client.ts';
 import {sendError} from '../../errors.ts';
+import {FLAKY_DROPS} from '../../../src/modules/boards/words.ts';
+import {plural} from '../../../src/utils/format.ts';
 import {ClimateSourceError} from '../climate/sensors.ts';
 import type {ServerModule} from '../types.ts';
 
@@ -32,14 +34,14 @@ type Json = Record<string, unknown>;
 const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const str = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
 
-/** Счётчики сбоев в телеметрии: имя поля → как назвать человеку. */
-const COUNTERS: Record<string, string> = {
-  bme_bad: 'сбойных чтений датчика климата',
-  stale_bme: 'устаревших показаний климата',
-  stale_pms: 'устаревших показаний пыли',
-  supabase_errors: 'ошибок записи в базу',
-  frame_errors: 'сбойных кадров',
-  bme_reinits: 'перезапусков датчика климата',
+/** Счётчики сбоев в телеметрии: имя поля → как назвать человеку: одно, два, пять. */
+const COUNTERS: Record<string, [string, string, string]> = {
+  bme_bad: ['сбойное чтение датчика климата', 'сбойных чтения датчика климата', 'сбойных чтений датчика климата'],
+  stale_bme: ['устаревшее показание климата', 'устаревших показания климата', 'устаревших показаний климата'],
+  stale_pms: ['устаревшее показание пыли', 'устаревших показания пыли', 'устаревших показаний пыли'],
+  supabase_errors: ['ошибка записи в базу', 'ошибки записи в базу', 'ошибок записи в базу'],
+  frame_errors: ['сбойный кадр', 'сбойных кадра', 'сбойных кадров'],
+  bme_reinits: ['перезапуск датчика климата', 'перезапуска датчика климата', 'перезапусков датчика климата'],
 };
 
 /** Признаки готовности: имя поля → что не работает, если там false. */
@@ -57,15 +59,13 @@ export function findProblems(payload: Json): string[] {
   const problems: string[] = [];
   for (const [key, text] of Object.entries(READY)) if (payload[key] === false) problems.push(text);
   if (payload.bme_valid === false) problems.push('датчик климата присылает невозможные значения');
-  for (const [key, text] of Object.entries(COUNTERS)) {
+  for (const [key, forms] of Object.entries(COUNTERS)) {
     const count = num(payload[key]);
-    if (count !== null && count > 0) problems.push(`${count} ${text}`);
+    if (count !== null && count > 0) problems.push(`${count} ${plural(count, ...forms)}`);
   }
   return problems;
 }
 
-/** С какого числа обрывов за сутки связь считается неустойчивой: пара обрывов бывает у всех. */
-export const FLAKY_DROPS = 20;
 
 export function toBoard(id: string, telemetry: Row | null, status: Row | null, now: number, drops = 0): Board {
   const payload = (telemetry?.payload && typeof telemetry.payload === 'object' ? telemetry.payload : {}) as Json;
@@ -94,7 +94,7 @@ export function toBoard(id: string, telemetry: Row | null, status: Row | null, n
     freeMemoryBytes: num(payload.heap),
     resetReason: str(payload.reset_reason),
     // У замолчавшего устройства старые счётчики ни о чём не говорят.
-    problems: online ? [...(drops >= FLAKY_DROPS ? [`связь рвалась ${drops} раз за сутки`] : []), ...findProblems(payload)] : [],
+    problems: online ? [...(drops >= FLAKY_DROPS ? [`связь рвалась ${drops} ${plural(drops, 'раз', 'раза', 'раз')} за сутки`] : []), ...findProblems(payload)] : [],
     dropsDay: drops,
   };
 }

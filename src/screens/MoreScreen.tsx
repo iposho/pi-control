@@ -30,6 +30,7 @@ const Row: React.FC<{title: string; note?: string; bad?: boolean; route: string}
 
 /** Чем занят раздел. Показывается, пока данные не пришли или их нет: состояние раздела говорит больше. */
 const MODULE_NOTES: Record<string, string> = {
+  shopping: 'Что купить: добавить и отметить купленное',
   docker: 'Контейнеры: запустить, остановить, посмотреть журнал',
   boards: 'Платы ESP32: на связи ли, сигнал, прошивка',
   services: 'Что из домашних служб отвечает — по данным Uptime Kuma',

@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import express, {Router} from 'express';
-import type {EnergySummary} from '../../../src/api/client.ts';
+import type {EnergySummary, SocketsSummary} from '../../../src/api/client.ts';
 import {getUser, requireSuperuser} from '../../auth.ts';
 import {sendError} from '../../errors.ts';
 import {cpuUsageBetween, parseProcStat} from '../system/status.ts';
@@ -73,6 +73,8 @@ export function createEnergyModule(options: {
   socketsFile?: string | null;
   /** Получает способ прочитать сводку: она нужна недельному отчёту. */
   expose?: (summary: () => EnergySummary) => void;
+  /** Получает способ прочитать сводку по розеткам: она нужна общей сводке дома. */
+  exposeSockets?: (summary: () => SocketsSummary) => void;
 }): ServerModule {
   // Счётчик читает эти объекты при каждом замере, поэтому правка действует сразу.
   const {model, tariff} = pick(options);
@@ -111,6 +113,7 @@ export function createEnergyModule(options: {
       const sockets = options.readSockets
         ? createSocketsMeter({read: options.readSockets, tariff, filePath: options.socketsFile ?? null})
         : null;
+      if (sockets) options.exposeSockets?.(() => sockets.summary());
       sockets?.start();
 
       /** GET /api/v1/energy/sockets */

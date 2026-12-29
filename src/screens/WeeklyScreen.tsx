@@ -4,7 +4,7 @@ import {ErrorState, ScreenSkeleton} from '../components/States';
 import {useApp} from '../context/AppContext';
 import {useApiQuery} from '../hooks/useApiQuery';
 import {degrees, formatWhen, num, withUnit} from '../utils/format';
-import {boardsSentence, diskSentence, downtime, energySentence, servicesSentence, weekTitle} from './weekly-words';
+import {boardsSentence, devicesSentence, diskSentence, downtime, energySentence, servicesSentence, voiceSentence, weekTitle} from './weekly-words';
 
 const dayFromHash = (hash: string): string | null => /[?&]day=(\d{4}-\d{2}-\d{2})/.exec(hash)?.[1] ?? null;
 
@@ -57,7 +57,30 @@ const Body: React.FC<{report: WeeklyReport}> = ({report}) => (
       ) : (
         <Missing what="Расход за эту неделю не записан." />
       )}
+      {report.anomalies && report.anomalies.length > 0 && (
+        <ul className="mt-2 divide-y divide-rule text-sm">
+          {report.anomalies.map((item) => (
+            <li key={`${item.name}-${item.date}`} className="py-2 text-ink">
+              {item.name}: {new Date(`${item.date}T12:00:00`).toLocaleDateString('ru-RU', {day: 'numeric', month: 'long'})} — {num(item.kwh, 2)} кВт·ч против обычных {num(item.averageKwh, 2)} кВт·ч в сутки ({item.kind === 'high' ? 'больше' : 'меньше'} обычного).
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
+
+    {report.devices && (
+      <section className="surface-card">
+        <h2 className="section-title text-ink">Устройства</h2>
+        <p className="mt-1 text-base text-ink">{devicesSentence(report.devices)}</p>
+      </section>
+    )}
+
+    {report.voice && (
+      <section className="surface-card">
+        <h2 className="section-title text-ink">Голосовой ассистент</h2>
+        <p className="mt-1 text-base text-ink">{voiceSentence(report.voice)}</p>
+      </section>
+    )}
 
     <section className="surface-card">
       <h2 className="section-title text-ink">Простои служб</h2>

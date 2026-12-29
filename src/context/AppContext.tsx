@@ -46,6 +46,8 @@ export interface NotificationSettings {
   weeklyReport: boolean;
   /** Чайник сообщил, что вода готова. */
   kettleReady: boolean;
+  /** Расход холодильника заметно отличается от обычного. */
+  fridgeAnomaly: boolean;
 }
 
 export interface AppSettings {
@@ -101,6 +103,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     scripts: true,
     weeklyReport: true,
     kettleReady: true,
+    fridgeAnomaly: true,
   },
   quietHours: {enabled: false, from: '23:00', to: '08:00'},
   homeTiles: DEFAULT_HOME_TILES,

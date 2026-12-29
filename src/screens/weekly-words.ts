@@ -45,3 +45,32 @@ export function diskSentence(disk: NonNullable<WeeklyReport['disk']>): string {
   const growth = disk.growthPerDayBytes !== null && disk.growthPerDayBytes > 0 ? ` Прибавляется около ${formatBytes(disk.growthPerDayBytes)} в день.` : '';
   return `Свободно ${formatBytes(disk.freeBytes)} из ${formatBytes(disk.totalBytes)}, занято ${percent} %.${growth} ${disk.note}`;
 }
+
+/** «2 ч 15 мин», «40 мин» из секунд. */
+const durationSeconds = (seconds: number): string => {
+  const totalMinutes = Math.round(seconds / 60);
+  if (totalMinutes < 60) return `${totalMinutes} мин`;
+  const hours = Math.floor(totalMinutes / 60);
+  const rest = totalMinutes % 60;
+  return rest === 0 ? `${hours} ч` : `${hours} ч ${rest} мин`;
+};
+
+export function devicesSentence(devices: NonNullable<WeeklyReport['devices']>): string {
+  const parts = [
+    devices.tvSeconds > 0 ? `телевизор в гостиной — ${durationSeconds(devices.tvSeconds)}` : null,
+    devices.secondTvSeconds > 0 ? `телевизор в спальне — ${durationSeconds(devices.secondTvSeconds)}` : null,
+    devices.xboxSeconds > 0 ? `Xbox — ${durationSeconds(devices.xboxSeconds)}` : null,
+    devices.kettleBoils > 0 ? `чайник кипятили ${devices.kettleBoils} ${plural(devices.kettleBoils, 'раз', 'раза', 'раз')}` : null,
+    devices.lightSeconds > 0 ? `свет горел ${durationSeconds(devices.lightSeconds)}` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(', ') + '.' : 'Устройствами за неделю не пользовались.';
+}
+
+export function voiceSentence(voice: NonNullable<WeeklyReport['voice']>): string {
+  if (voice.attempts === 0) return 'Голосовых команд за неделю не было.';
+  const failed = voice.failed - voice.noText;
+  const parts = [`${voice.attempts} ${plural(voice.attempts, 'обращение', 'обращения', 'обращений')}`, `${voice.successful} ${plural(voice.successful, 'удачное', 'удачных', 'удачных')}`];
+  if (failed > 0) parts.push(`${failed} не ${plural(failed, 'распознано', 'распознано', 'распознано')}`);
+  if (voice.noText > 0) parts.push(`${voice.noText} ${plural(voice.noText, 'осечка', 'осечки', 'осечек')} распознавания речи`);
+  return parts.join(', ') + '.';
+}

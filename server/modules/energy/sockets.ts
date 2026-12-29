@@ -1,6 +1,8 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import type {SocketsSummary} from '../../../src/api/client.ts';
+import type {SocketAnomaly, SocketsSummary} from '../../../src/api/client.ts';
+
+type SocketSummaryAnomaly = SocketAnomaly;
 import type {HomeAssistantConfig} from '../devices/homeassistant.ts';
 import {addSample, dateKey} from './meter.ts';
 import type {DayLog, Tariff} from './meter.ts';
@@ -26,7 +28,7 @@ const TEMPLATE = `
 {% set id = s.entity_id[7:-7] %}
 {% set base = 'sensor.' ~ id %}
 {% if states[base ~ '_power'] is not none %}
-{% set out.list = out.list + [{'id': id, 'area': area_name(s.entity_id), 'on': s.state,
+{% set out.list = out.list + [{'id': id, 'area': area_name(s.entity_id), 'label': s.name, 'on': s.state,
   'watts': states(base ~ '_power'), 'volts': states(base ~ '_voltage'),
   'amps': states(base ~ '_current'), 'total': states(base ~ '_total_energy')}] %}
 {% endif %}
@@ -45,7 +47,12 @@ export function toSocketReadings(raw: unknown): SocketReading[] {
     const id = String(item.id);
     return {
       id,
-      name: typeof item.area === 'string' && item.area ? item.area.slice(0, 80) : id,
+      name:
+        typeof item.label === 'string' && item.label
+          ? item.label.slice(0, 80)
+          : typeof item.area === 'string' && item.area
+            ? item.area.slice(0, 80)
+            : id,
       on: item.on === 'on' ? true : item.on === 'off' ? false : null,
       watts: number(item.watts),
       volts: number(item.volts),
@@ -164,7 +171,21 @@ export function createSocketsMeter(options: {
     },
     sample,
     summary() {
-      const today = dateKey(now());
+      const current = now();
+      const today = dateKey(current);
+      const dateOf = (offsetDays: number) => {
+        const date = new Date(current.getFullYear(), current.getMonth(), current.getDate());
+        date.setDate(date.getDate() - offsetDays);
+        return dateKey(date);
+      };
+      const weekKeys = Array.from({length: 7}, (_, index) => dateOf(6 - index));
+      const baselineKeys = Array.from({length: 7}, (_, index) => dateOf(index + 2));
+      const dayKwh = (days: DayLog, key: string): number | null => {
+        const record = days[key];
+        return record ? (record.day + record.night) / 1000 : null;
+      };
+      const dayCost = (days: DayLog, key: string): number => total(days, key).cost;
+
       return {
         available: !failed,
         currency: options.tariff.currency,
@@ -172,11 +193,34 @@ export function createSocketsMeter(options: {
           const days = stored[reading.id]?.days ?? {};
           // Пока Home Assistant молчит, старые показания за текущие не выдаются.
           const live = failed ? {on: null, watts: null, volts: null, amps: null} : {};
+          const baseline = baselineKeys
+            .map((key) => dayKwh(days, key))
+            .filter((value): value is number => value !== null);
+          const averageKwh = baseline.length >= 3
+            ? round(baseline.reduce((sum, value) => sum + value, 0) / baseline.length, 3)
+            : null;
+          const yesterday = dayKwh(days, dateOf(1));
+          let anomaly: SocketSummaryAnomaly | null = null;
+          if (averageKwh !== null && averageKwh >= 0.15 && yesterday !== null) {
+            const ratio = yesterday / averageKwh;
+            if (ratio >= 1.5 || ratio <= 0.5) {
+              anomaly = {
+                kind: ratio >= 1.5 ? 'high' : 'low',
+                date: dateOf(1),
+                kwh: round(yesterday, 3),
+                averageKwh,
+                ratio: round(ratio, 2),
+              };
+            }
+          }
           return {
             ...reading,
             ...live,
             today: total(days, today),
             month: total(days, today.slice(0, 7)),
+            week: weekKeys.map((date) => ({date, kwh: round(dayKwh(days, date) ?? 0, 3), cost: round(dayCost(days, date), 1)})),
+            averageKwh,
+            anomaly,
             since: Object.keys(days).sort()[0] ?? null,
           };
         }),

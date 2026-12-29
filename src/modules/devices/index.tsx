@@ -9,6 +9,8 @@ import {nowPlaying, playerState, secondTvLine, tvLine, xboxLine} from './media';
 import {formatDateTime, type MediaPlayer} from '../../api/client';
 import type {AppModule} from '../../types/module';
 import {KettleCard} from './Kettle';
+import {DeviceStatsCard} from './Stats';
+import {VoiceStatsCard} from './VoiceStats';
 import {degrees, durationWords, formatBytes, num, withUnit} from '../../utils/format';
 
 const muted = 'text-mute ';
@@ -424,6 +426,9 @@ const DevicesScreen: React.FC = () => {
           )}
         </DeviceCard>
       )}
+
+      <DeviceStatsCard />
+      <VoiceStatsCard />
 
       {/* Убранное не пропадает: суперпользователь возвращает устройство одним нажатием. */}
       {settings?.canEdit && settings.hidden.length > 0 && (

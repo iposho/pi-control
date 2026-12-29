@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import path from 'node:path';
 import express from 'express';
@@ -18,6 +19,8 @@ export interface AppOptions {
   modules: ServerModule[];
   /** Папка с собранным фронтендом; null — только API. */
   staticDir: string | null;
+  /** Личная шпаргалка по фразам: лежит вне git, по умолчанию data/voice.md. */
+  voiceGuidePath?: string | URL;
   /** Ключ для программ на этом же сервере; не задан — адресов для них нет. */
   machineKey?: string | null;
 }
@@ -55,6 +58,15 @@ export function createApp(options: AppOptions): Express {
   api.get('/me', (_req, res) => {
     const user = getUser(res);
     res.json({id: user.id, email: user.email, role: user.role});
+  });
+
+  /** GET /api/v1/voice-guide — шпаргалка по голосовым фразам; только после входа. */
+  api.get('/voice-guide', (_req, res, next) => {
+    readFile(options.voiceGuidePath ?? new URL('../data/voice.md', import.meta.url), 'utf8').then(
+      (text) => res.json({text}),
+      (error: NodeJS.ErrnoException) =>
+        error.code === 'ENOENT' ? sendError(res, 404, 'NOT_FOUND', 'Шпаргалки на сервере нет') : next(error),
+    );
   });
 
   /** GET /api/v1/modules — модули, доступные на сервере. */

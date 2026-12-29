@@ -7,6 +7,10 @@ import type {RowReader} from '../climate/sensors.ts';
 import type {PublicContext, ServerModule} from '../types.ts';
 import {SUMMARY_HOURS, temperatureResponse, weatherError, weatherResponse} from './legacy.ts';
 import type {Row} from './legacy.ts';
+import {parseStatsDays} from '../stats/index.ts';
+import {buildHomeSummary} from '../stats/summary.ts';
+import type {SummaryReaders} from '../stats/summary.ts';
+import type {VoiceStats} from '../../../src/api/client.ts';
 import {chartResponse, historyResponse, parseHours, rowLimit} from './history.ts';
 import {GROUPS, isGroupId} from './settings.ts';
 import type {Enabled, ExternalStore, GroupId} from './settings.ts';
@@ -19,6 +23,10 @@ export interface ExternalOptions {
   now?: () => Date;
   /** Сколько держать готовый ответ о климате: сайт спрашивает его раз в минуту. */
   cacheMs?: number;
+  /** Источники для статистики устройств и сводки по дому. */
+  readers?: SummaryReaders;
+  /** Статистика голосового ассистента. */
+  readVoice?: (days: number) => VoiceStats;
 }
 
 const WEATHER_SELECT =
@@ -292,6 +300,37 @@ export function createExternalModule(options: ExternalOptions): ServerModule {
       );
       /** GET /api/sockets — умные розетки, как их видит приложение */
       api.get('/sockets', auth, group('sockets'), context.forward('energy', '/sockets'));
+
+      /** GET /api/devices/stats?days=7 — время работы телевизоров, Xbox, чайника, света и розеток по дням */
+      api.get('/devices/stats', auth, group('devices'), async (req, res) => {
+        if (!options.readers?.stats) {
+          sendError(res, 503, 'SERVER', 'Статистика устройств не собирается');
+          return;
+        }
+        const days = parseStatsDays(req.query.days);
+        const body = await cached(`device-stats-${days}`, async () => options.readers!.stats!(days));
+        res.json(body);
+      });
+
+      /** GET /api/home/summary?days=7 — климат, энергия, розетки и устройства одним ответом */
+      api.get('/home/summary', auth, group('home'), async (req, res) => {
+        const days = parseStatsDays(req.query.days);
+        const body = await cached(`home-summary-${days}`, async () =>
+          buildHomeSummary(options.readers ?? {}, days, now)
+        );
+        res.json(body);
+      });
+
+      /** GET /api/voice/stats?days=7 — статистика голосового ассистента */
+      api.get('/voice/stats', auth, group('voice'), async (req, res) => {
+        if (!options.readVoice) {
+          sendError(res, 503, 'SERVER', 'Статистика голоса не собирается');
+          return;
+        }
+        const days = parseStatsDays(req.query.days);
+        const body = await cached(`voice-stats-${days}`, async () => options.readVoice!(days));
+        res.json(body);
+      });
 
       router.use('/api', api);
       return router;

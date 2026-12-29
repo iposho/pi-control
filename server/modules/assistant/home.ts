@@ -105,7 +105,11 @@ const percent = (value: unknown, min: number) =>
   Number.isInteger(value) && (value as number) >= min && (value as number) <= 100 ? (value as number) : null;
 
 /** Название с комнатой: ламп и розеток с одинаковыми именами в доме несколько. */
-const title = (device: Device) => (device.room ? `${device.name} (${device.room})` : device.name);
+const title = (device: Device) => {
+  if (!device.room) return device.name;
+  // В новых именах устройств комната уже есть: «Свет в спальне», «Холодильник Розетка».
+  return device.name.toLowerCase().includes(device.room.toLowerCase()) ? device.name : `${device.name} (${device.room})`;
+};
 
 const STATE_WORDS: Record<string, string> = {
   on: 'включено', off: 'выключено', standby: 'выключено', idle: 'ничего не играет', playing: 'играет', paused: 'на паузе',

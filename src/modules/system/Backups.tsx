@@ -57,7 +57,7 @@ const SWITCHES: {key: 'dockerVolumes' | 'portainerVolume' | 'supabaseData' | 'su
 ];
 
 const inputClass =
-  'min-h-[40px] rounded-ui border border-rule bg-paper px-2 text-base tabular-nums text-ink disabled:opacity-50';
+  'min-h-[40px] rounded-ui border border-rule bg-paper px-2 text-sm tabular-nums text-ink disabled:opacity-50';
 const buttonClass =
   'min-h-[44px] rounded-ui bg-wash px-4 text-sm font-medium text-ink transition-colors hover:bg-wash-2 disabled:opacity-50';
 
@@ -379,7 +379,7 @@ const SettingsSection: React.FC = () => {
       <p className="mt-2 text-sm text-mute">Изменения подействуют со следующей копии — на ту, что уже идёт, они не влияют.</p>
 
       {textLayout ? (
-        <div className="mt-3 space-y-2 text-base text-ink">
+        <div className="mt-3 space-y-2 text-sm text-ink">
           <p>
             Хранить копии {keepInput} {keepWord} — и на сервере, и в облаке.
           </p>
@@ -423,7 +423,7 @@ const SettingsSection: React.FC = () => {
       <ul className="mt-1">
         {SWITCHES.map((item) => (
           <li key={item.key}>
-            <label className="flex min-h-[44px] cursor-pointer items-start gap-3 py-2 text-base text-ink">
+            <label className="flex min-h-[44px] cursor-pointer items-start gap-3 py-2 text-sm text-ink">
               <input
                 type="checkbox"
                 checked={draft.flags[item.key]}
@@ -432,7 +432,7 @@ const SettingsSection: React.FC = () => {
               />
               <span>
                 {item.title}
-                <span className="block text-sm text-mute">{item.hint}</span>
+                <span className="block text-xs text-mute">{item.hint}</span>
               </span>
             </label>
           </li>

@@ -312,7 +312,7 @@ html[data-layout='minimal'] [role='switch'] > span:last-child > span {
 
 html[data-layout='minimal'] [role='switch'][aria-checked='true'] > span:last-child::before {
   content: '✓';
-  color: var(--ink);
+  color: var(--ok);
   font: 700 15px/1 Arial, sans-serif;
 }
 

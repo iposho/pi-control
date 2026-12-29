@@ -422,7 +422,7 @@ html[data-layout='avant'] [role='switch'] > span:last-child > span {
 }
 
 html[data-layout='avant'] [role='switch'][aria-checked='true'] > span:last-child {
-  background: var(--red);
+  background: var(--on);
 }
 
 html[data-layout='avant'] input[type='range'].pi-slider {
@@ -533,4 +533,25 @@ html[data-layout='avant'] .home-kpi > button > span:last-child > span:first-chil
   line-height: 0.85;
   font-weight: 900;
   letter-spacing: -0.05em;
+}
+
+/* Пояснение справа от команды — обычным набором: прописные с разрядкой не помещались в строку на телефоне. */
+html[data-layout='avant'] .command-list > button > span:last-child:not(:first-child) {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  padding-right: 0.5rem;
+}
+
+/* Включённый выключатель зелёный: красный в этом виде читался как тревога. */
+html[data-layout='avant'] {
+  --on: #007a3d;
+}
+
+html.dark[data-layout='avant'] {
+  --on: #00c853;
+}
+
+html[data-layout='avant'] span.unread-dot.unread-dot {
+  background: var(--red);
 }

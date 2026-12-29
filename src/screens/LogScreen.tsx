@@ -7,7 +7,7 @@ import {useApp} from '../context/AppContext';
 import {useAuth} from '../context/AuthContext';
 import {useApiQuery} from '../hooks/useApiQuery';
 import {num, plural} from '../utils/format';
-import {mergeJournal} from './journal';
+import {mergeJournal, notificationsLine} from './journal';
 import {dayOf, digestRoute} from './digest-day';
 import {notifyNotificationsChanged} from '../components/NotificationBell';
 import {CHANGELOG_ROUTE, markReleasesSeen, unseenReleases, type Release} from '../version';
@@ -271,7 +271,15 @@ const Notifications: React.FC = () => {
   }
 
   const items = history.data;
-  const unread = items.filter((item) => !item.read).length;
+  // Новая версия приложения — тоже уведомление: считаем её вместе с остальными, как колокольчик в шапке.
+  const total = items.length + (release ? 1 : 0);
+  const unread = items.filter((item) => !item.read).length + (release ? 1 : 0);
+
+  const dismissRelease = () => {
+    if (!release) return;
+    markReleasesSeen();
+    setRelease(null);
+  };
 
   const openRelease = () => {
     markReleasesSeen();
@@ -291,18 +299,29 @@ const Notifications: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      {items.length > 0 && (
+      {total > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
-          <p className="text-sm text-mute">
-            {unread > 0 ? `Непрочитанных: ${unread} из ${items.length}` : `Всё прочитано, всего ${items.length}`}
+          <p className="text-base text-ink tabular-nums" aria-label={notificationsLine(unread, total)} title={notificationsLine(unread, total)}>
+            {unread > 0 ? (
+              <>
+                <span className="unread-dot mr-2 inline-block h-2 w-2 rounded-full bg-accent align-middle" aria-hidden />
+                <b className="font-bold">{unread}</b>
+                <span aria-hidden className="text-mute"> / {total}</span>
+              </>
+            ) : (
+              <span aria-hidden>{total}</span>
+            )}
           </p>
           {!confirmClear ? (
-            <div className="flex items-center gap-x-4">
+            <div className="ml-auto flex items-center gap-x-4">
               {unread > 0 && (
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void run(() => api.journal.markNotificationsRead())}
+                  onClick={() => {
+                    dismissRelease();
+                    void run(() => api.journal.markNotificationsRead());
+                  }}
                   className="link-action min-h-[44px] whitespace-nowrap text-sm disabled:opacity-50"
                 >
                   Прочитать все
@@ -318,12 +337,15 @@ const Notifications: React.FC = () => {
               </button>
             </div>
           ) : (
-            <span className="flex flex-wrap items-center gap-x-4 text-sm">
-              <span className="text-ink">Удалить все {items.length}?</span>
+            <span className="ml-auto flex flex-wrap items-center justify-end gap-x-4 text-sm">
+              <span className="text-ink">Удалить все {total}?</span>
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void run(() => api.journal.deleteNotifications()).then(() => setConfirmClear(false))}
+                onClick={() => {
+                  dismissRelease();
+                  void run(() => api.journal.deleteNotifications()).then(() => setConfirmClear(false));
+                }}
                 className="link-action min-h-[44px] whitespace-nowrap font-bold text-danger disabled:opacity-50"
               >
                 Удалить
@@ -341,7 +363,7 @@ const Notifications: React.FC = () => {
           <li className="border-b border-rule py-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               <p className="text-base font-bold text-ink">
-                <span aria-hidden className="mr-2 inline-block h-2 w-2 rounded-full bg-accent align-middle" />
+                <span aria-hidden className="unread-dot mr-2 inline-block h-2 w-2 rounded-full bg-accent align-middle" />
                 Приложение обновилось до версии {release.version}
               </p>
               <span className="text-xs text-mute tabular-nums">{release.date}</span>
@@ -358,7 +380,7 @@ const Notifications: React.FC = () => {
                   setRelease(null);
                   notifyNotificationsChanged();
                 }}
-                className="link-action min-h-[44px]"
+                className="ml-auto link-action min-h-[44px]"
               >
                 Прочитано
               </button>
@@ -371,7 +393,7 @@ const Notifications: React.FC = () => {
             <li key={item.id} className="border-b border-rule py-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <p className={`text-base text-ink ${item.read ? '' : 'font-bold'}`}>
-                  {!item.read && <span aria-label="Не прочитано" className="mr-2 inline-block h-2 w-2 rounded-full bg-accent align-middle" />}
+                  {!item.read && <span aria-label="Не прочитано" className="unread-dot mr-2 inline-block h-2 w-2 rounded-full bg-accent align-middle" />}
                   {item.title}
                 </p>
                 <span className="text-xs text-mute tabular-nums">{formatDateTime(item.at)}</span>

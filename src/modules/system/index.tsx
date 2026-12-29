@@ -1150,7 +1150,7 @@ const SystemScreen: React.FC = () => {
                 </span>
               </span>
               {diskFreeGb !== null && (
-                <span className="text-xs text-mute tabular-nums">
+                <span className="shrink-0 whitespace-nowrap pl-3 text-xs text-mute tabular-nums">
                   Свободно {withUnit(diskFreeGb, 'ГБ', 1)}
                 </span>
               )}

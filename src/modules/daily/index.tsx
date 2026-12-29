@@ -286,7 +286,7 @@ const DailyScreen: React.FC = () => {
                     <td className="py-2.5 text-ink">
                       {day.text}
                       {day.precipitation !== null && day.precipitation >= 30 && (
-                        <span className={`ml-2 text-xs ${muted}`}>осадки {percent(day.precipitation)}</span>
+                        <span className={`ml-2 whitespace-nowrap text-xs ${muted}`}>осадки {percent(day.precipitation)}</span>
                       )}
                     </td>
                     <td className="py-2.5 text-right whitespace-nowrap text-ink">

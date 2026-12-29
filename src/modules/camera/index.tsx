@@ -22,11 +22,6 @@ function secondsWords(seconds: number): string {
   return `${seconds}${NBSP}${plural(seconds, 'секунда', 'секунды', 'секунд')}`;
 }
 
-/** «Записать 10 секунд», «…1 секунду»: после глагола — винительный падеж. */
-function secondsToRecord(seconds: number): string {
-  return `${seconds}${NBSP}${plural(seconds, 'секунду', 'секунды', 'секунд')}`;
-}
-
 const CameraFrame: React.FC<{
   src: string;
   alt: string;
@@ -253,7 +248,7 @@ const VideoSection: React.FC<{isStreaming: boolean}> = ({isStreaming}) => {
             </div>
           </div>
         ) : (
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="camera-actions mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             <button
               type="button"
               disabled={starting || isStreaming}
@@ -261,7 +256,7 @@ const VideoSection: React.FC<{isStreaming: boolean}> = ({isStreaming}) => {
               className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-ui bg-accent px-5 text-sm font-bold text-on-accent disabled:opacity-60"
             >
               <Video className="h-[18px] w-[18px]" />
-              Записать {secondsToRecord(seconds)}
+              Записать видео
             </button>
             <div className="flex items-center gap-1">
               <Segmented label="Длительность записи" options={videos.durations.map((value) => ({value, label: String(value), ariaLabel: secondsWords(value)}))} value={seconds} onChange={setSeconds} />
@@ -405,7 +400,7 @@ const ShareBlock: React.FC = () => {
   };
 
   return (
-    <div className="mt-5 border-t border-rule pt-4">
+    <div className="camera-share mt-5 border-t border-rule pt-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button type="button" disabled={busy} onClick={() => void create()} className="btn bg-wash inline-flex min-h-[44px] items-center gap-2 px-4 text-sm font-medium text-ink disabled:opacity-60">
           <Share2 className="h-4 w-4" />
@@ -563,7 +558,7 @@ const CameraScreen: React.FC = () => {
           {formatSnapshotInterval(cam.snapshotIntervalSec)}. {cam.cameraName}, {cam.resolution}.
         </p>
 
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+        <div className="camera-actions mt-5 flex flex-col gap-3 sm:flex-row">
           <button
             type="button"
             disabled={capturing || recordingNow}

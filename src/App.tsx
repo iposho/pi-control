@@ -90,6 +90,8 @@ const AppShell: React.FC = () => {
     return <HomeScreen />;
   };
 
+  const isAssistant = currentRoute === 'assistant';
+
   const sideLink = (route: string, label: string, note?: React.ReactNode) => {
     const active = currentRoute === route;
     return (
@@ -131,14 +133,20 @@ const AppShell: React.FC = () => {
   );
 
   return (
-    <div className="min-h-dvh bg-paper text-ink">
+    <div
+      className={
+        isAssistant
+          ? 'flex h-dvh flex-col overflow-hidden bg-paper text-ink'
+          : 'min-h-dvh bg-paper text-ink'
+      }
+    >
       <ToastContainer />
 
       {/* Полоса «Нет соединения» вверху экрана */}
       {!isOnline && (
         <div
           role="status"
-          className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-accent px-4 py-2 text-xs text-on-accent pt-safe"
+          className="sticky top-0 z-50 flex shrink-0 items-center justify-center gap-2 bg-accent px-4 py-2 text-xs text-on-accent pt-safe"
         >
           <WifiOff className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">
@@ -148,9 +156,19 @@ const AppShell: React.FC = () => {
         </div>
       )}
 
-      <div className="mx-auto flex min-h-dvh max-w-[1180px]">
+      <div
+        className={
+          isAssistant
+            ? 'mx-auto flex min-h-0 w-full max-w-[1180px] flex-1'
+            : 'mx-auto flex min-h-dvh max-w-[1180px]'
+        }
+      >
         {/* Боковая навигация на экранах от 1024px: простой список разделов */}
-        <aside className="hidden w-56 shrink-0 flex-col justify-between px-8 py-10 lg:sticky lg:top-0 lg:flex lg:h-dvh">
+        <aside
+          className={`hidden w-56 shrink-0 flex-col justify-between px-8 py-10 lg:flex ${
+            isAssistant ? 'lg:h-full' : 'lg:sticky lg:top-0 lg:h-dvh'
+          }`}
+        >
           <div>
             <button
               type="button"
@@ -182,8 +200,8 @@ const AppShell: React.FC = () => {
         </aside>
 
         {/* Основная область контента */}
-        <div className="flex min-w-0 flex-1 flex-col pt-safe">
-          <header className="px-4 pt-5 lg:px-10 lg:pt-10">
+        <div className={`flex min-w-0 flex-1 flex-col pt-safe ${isAssistant ? 'min-h-0' : ''}`}>
+          <header className="shrink-0 px-4 pt-5 lg:px-10 lg:pt-10">
             <div className="flex items-start justify-between gap-3">
               {/* Стрелка стоит в строке заголовка: высота шапки одна на всех экранах, содержимое не сдвигается. */}
               {showMobileBack && (
@@ -236,7 +254,13 @@ const AppShell: React.FC = () => {
 
           {/* Содержимое текущего экрана */}
           <RunningTasks />
-          <main className="w-full flex-1 px-4 pt-6 pb-28 lg:px-10 lg:pt-8 lg:pb-16">
+          <main
+            className={
+              isAssistant
+                ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden px-4 pt-4 pb-2 lg:px-10 lg:pt-6 lg:pb-6'
+                : 'w-full flex-1 px-4 pt-6 pb-28 lg:px-10 lg:pt-8 lg:pb-16'
+            }
+          >
             {renderContent()}
           </main>
         </div>
@@ -245,7 +269,9 @@ const AppShell: React.FC = () => {
       {/* Нижняя панель вкладок на мобильном (< 1024px) */}
       <nav
         aria-label="Мобильная навигация"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-ink bg-paper pb-safe lg:hidden"
+        className={`border-t border-ink bg-paper pb-safe lg:hidden ${
+          isAssistant ? 'z-40 shrink-0' : 'fixed inset-x-0 bottom-0 z-40'
+        }`}
       >
         <div
           className="mx-auto grid max-w-lg items-center px-1"

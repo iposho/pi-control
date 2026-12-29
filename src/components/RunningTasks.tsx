@@ -44,7 +44,7 @@ export function RunningTasks() {
   if (shown.length === 0) return null;
 
   return (
-    <div role="status" className="border-b border-rule px-4 py-2.5 text-sm text-ink lg:px-10">
+    <div role="status" className="shrink-0 border-b border-rule px-4 py-2.5 text-sm text-ink lg:px-10">
       {shown.map((task) => {
         const seconds = Math.max(0, Math.round((now - new Date(task.startedAt).getTime()) / 1000));
         return (

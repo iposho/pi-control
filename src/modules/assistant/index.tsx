@@ -473,7 +473,7 @@ const AssistantScreen: React.FC = () => {
 
   return (
     <div
-      className="-mt-2 -mb-24 flex h-[calc(100dvh-9.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full flex-col lg:mt-0 lg:mb-0 lg:h-[calc(100dvh-10rem)]"
+      className="flex min-h-0 w-full flex-1 flex-col"
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();

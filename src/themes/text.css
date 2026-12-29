@@ -1,0 +1,672 @@
+/*
+ * Вид «Текст»: экран оформляет само содержание. Крупная антиква PT Serif для чтения,
+ * жирный гротеск Onest для заголовков и управления, ни значков, ни плашек, ни рамок, ни серого текста.
+ * Ссылка синяя, текущее место красно-оранжевое и жирное, главное действие — жирная ссылка, заливок нет.
+ * Применяется ко всем экранам через data-layout="text" на <html>.
+ */
+html[data-layout='text'] {
+  --font-read: 'PT Serif', Georgia, 'Times New Roman', serif;
+  --font-ui: 'Onest Variable', 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif;
+  --font-sans: var(--font-read);
+  --now: #ff2e00;
+  --paper: #ffffff;
+  --ink: #000000;
+  --mute: #000000;
+  --faint: #6b6b6b;
+  --rule: #d9d2c5;
+  --wash: #f4efe7;
+  --wash-2: #e9e1d4;
+  --link: #0060a0;
+  --link-hover: #984000;
+  --accent: #000000;
+  --on-accent: #ffffff;
+  --danger: #c8102e;
+  --warn: #8a4b00;
+  --ok: #000000;
+  --radius-ui: 4px;
+  --text-xs: 0.875rem;
+  --text-sm: 1rem;
+  --text-base: 1.1875rem;
+  font-family: var(--font-read);
+}
+
+html.dark[data-layout='text'] {
+  --now: #ff6a45;
+  --paper: #121212;
+  --ink: #ededed;
+  --mute: #ededed;
+  --faint: #9a9a9a;
+  --rule: #3a362f;
+  --wash: #1f1d1a;
+  --wash-2: #2c2924;
+  --link: #7fbcf0;
+  --link-hover: #f0b27a;
+  --accent: #ededed;
+  --on-accent: #121212;
+  --danger: #ff6b7d;
+  --warn: #f0b27a;
+  --ok: #ededed;
+}
+
+@media (min-width: 1024px) {
+  html[data-layout='text'] {
+    --text-xs: 0.875rem;
+    --text-sm: 1rem;
+    --text-base: 1.25rem;
+  }
+}
+
+html[data-layout='text'] body,
+html[data-layout='text'] input,
+html[data-layout='text'] textarea,
+html[data-layout='text'] select {
+  font-family: var(--font-read);
+}
+
+/* Управление, заголовки и подписи — гротеск. */
+html[data-layout='text'] :is(h1, h2, h3, nav, button, label, small, th, .btn, .figure, .section-title, [role='switch']) {
+  font-family: var(--font-ui);
+}
+
+/* Без скруглений-украшений, теней и декоративных анимаций. */
+html[data-layout='text'] [class*='rounded-'] {
+  border-radius: 0;
+}
+
+html[data-layout='text'] [class*='shadow-'] {
+  box-shadow: none;
+}
+
+html[data-layout='text'] [class*='shadow-lg'],
+html[data-layout='text'] [class*='shadow-md'] {
+  border-color: var(--ink);
+}
+
+html[data-layout='text'] .animate-sheet-up,
+html[data-layout='text'] .animate-backdrop,
+html[data-layout='text'] .animate-toast {
+  animation: none;
+}
+
+html[data-layout='text'] .animate-toast {
+  border: 1px solid var(--ink);
+  box-shadow: none;
+  border-radius: 0;
+}
+
+/* Мало ступеней: огромный заголовок, текст, мелкое меню. Подзаголовок того же кегля, что текст, только жирный гротеск. */
+html[data-layout='text'] body {
+  font-size: var(--text-base);
+  line-height: 1.3;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+html[data-layout='text'] .screen-title {
+  font-size: 2.5rem;
+  line-height: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+html[data-layout='text'] .app-header .screen-title {
+  white-space: nowrap;
+}
+
+/* Фраза-ответ на экране набрана крупной антиквой: говорит она, а не название раздела. */
+html[data-layout='text'] .app-main .screen-title {
+  font-family: var(--font-read);
+  font-size: 1.6rem;
+  line-height: 1.18;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+@media (min-width: 1024px) {
+  html[data-layout='text'] .app-header .screen-title {
+    font-size: 4.5rem;
+    line-height: 1;
+  }
+
+  html[data-layout='text'] .app-main .screen-title {
+    font-size: 2.55rem;
+  }
+}
+
+html[data-layout='text'] .section-title {
+  font-size: var(--text-base);
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+html[data-layout='text'] .figure {
+  font-size: 2.5rem;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+html[data-layout='text'] .figure-unit {
+  font-size: 0.5em;
+  font-weight: 400;
+}
+
+html[data-layout='text'] code {
+  background: var(--wash);
+  padding: 0 0.25em;
+}
+
+/* Только текст: скрываем декоративные логотипы и иконки (функциональные иконки-кнопки остаются). */
+html[data-layout='text'] aside > div > button svg,
+html[data-layout='text'] header h1 svg,
+html[data-layout='text'] img[src='/icon.svg'],
+html[data-layout='text'] svg.h-20 {
+  display: none;
+}
+
+html[data-layout='text'] header h1 .sr-only {
+  position: static;
+  width: auto;
+  height: auto;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  white-space: normal;
+}
+
+html[data-layout='text'] button.min-h-\[68px\] {
+  min-height: 36px;
+  padding: 0.35rem 0.5rem;
+}
+
+html[data-layout='text'] button.min-h-\[68px\] svg {
+  display: none;
+}
+
+/* Блоки держит воздух, а не линии: 2,7 строки между большими частями. */
+html[data-layout='text'] .surface-card {
+  border: 0;
+  padding: 0;
+}
+
+html[data-layout='text'] .app-main > [class*='space-y-'] > :not(:last-child) {
+  margin-block-end: 2.7lh;
+}
+
+html[data-layout='text'] :is(.divide-y, [class*='divide-rule']) > * {
+  border-color: transparent;
+}
+
+html[data-layout='text'] :is(.border-t, .border-b, .border-y)[class*='border-rule'] {
+  border-color: transparent;
+}
+
+html[data-layout='text'] .sheet {
+  border-top: 2px solid var(--ink);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@media (min-width: 640px) {
+  html[data-layout='text'] .sheet {
+    border: 2px solid var(--ink);
+  }
+}
+
+/* Ссылка — название: синяя, с тонкой чертой своего же цвета. */
+html[data-layout='text'] :is(.link, a:not([class]), .link-action, button.text-link) {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 0.045em;
+  text-decoration-color: color-mix(in srgb, var(--link) 30%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+html[data-layout='text'] :is(.link-action, button.text-link) {
+  text-decoration-style: dashed;
+  text-decoration-color: color-mix(in srgb, var(--link) 55%, transparent);
+}
+
+@media (hover: hover) {
+  html[data-layout='text'] :is(.link, a:not([class]), .link-action, button.text-link):hover {
+    color: var(--link-hover);
+    text-decoration-color: color-mix(in srgb, var(--link-hover) 30%, transparent);
+  }
+}
+
+/* Меню — адрес: мелкий гротеск, соседи синие, текущее место красно-оранжевое, жирное и не выглядит ссылкой. */
+html[data-layout='text'] .app-aside nav a {
+  min-height: 30px;
+  font-size: 1rem;
+  line-height: 1.25;
+  color: var(--link);
+  background: transparent;
+}
+
+html[data-layout='text'] .app-aside nav a[aria-current='page'],
+html[data-layout='text'] nav[aria-label='Разделы настроек'] button[aria-current='page'] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--now);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: default;
+}
+
+html[data-layout='text'] .app-aside nav a > span:last-child:not(:first-child) {
+  color: inherit;
+}
+
+html[data-layout='text'] nav[aria-label='Разделы настроек'] button {
+  color: var(--link);
+  background: transparent;
+}
+
+html[data-layout='text'] nav[aria-label='Разделы настроек'] button > span[aria-hidden='true'] {
+  display: none;
+}
+
+@media (hover: hover) {
+  html[data-layout='text'] .app-aside nav a:not([aria-current]):hover,
+  html[data-layout='text'] nav[aria-label='Разделы настроек'] button:not([aria-current]):hover {
+    color: var(--link-hover);
+  }
+}
+
+html[data-layout='text'] .app-tabbar {
+  border-top: 0;
+}
+
+html[data-layout='text'] .app-tabbar svg,
+html[data-layout='text'] .app-tabbar a > span[aria-hidden='true'] {
+  display: none;
+}
+
+html[data-layout='text'] .app-tabbar a {
+  min-height: 52px;
+  padding: 4px 2px;
+  color: var(--link);
+}
+
+html[data-layout='text'] .app-tabbar a > span:last-child {
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+html[data-layout='text'] .app-tabbar a[aria-current='page'] {
+  color: var(--now);
+  font-weight: 700;
+}
+
+/* Действия — слова-ссылки. */
+html[data-layout='text'] :is(.btn, button.bg-wash, label.bg-wash, a.btn.bg-wash) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--link);
+  font-weight: 400;
+  transform: none;
+  padding-left: 0;
+  padding-right: 0;
+  text-decoration: underline;
+  text-decoration-thickness: 0.045em;
+  text-decoration-color: color-mix(in srgb, var(--link) 30%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+@media (hover: hover) {
+  html[data-layout='text'] :is(.btn, button.bg-wash, label.bg-wash, a.btn.bg-wash):hover:not(:disabled):not([role='switch']) {
+    color: var(--link-hover);
+  }
+}
+
+html[data-layout='text'] :is(.btn, button.bg-wash, label.bg-wash, a.btn.bg-wash):active:not(:disabled):not([role='switch']) {
+  background: transparent;
+  color: var(--link-hover);
+  box-shadow: none;
+  transform: none;
+}
+
+/* Главное действие тоже слово: жирная ссылка гротеском. Заливки в текстовом виде нет ни у одной кнопки. */
+html[data-layout='text'] button.bg-accent:not([aria-pressed], [aria-current]),
+html[data-layout='text'] a.bg-accent:not([aria-current]),
+html[data-layout='text'] button.bg-danger {
+  width: auto;
+  padding-left: 0;
+  padding-right: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--link);
+  box-shadow: none;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 0.06em;
+  text-decoration-color: color-mix(in srgb, var(--link) 35%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+html[data-layout='text'] button.bg-danger {
+  color: var(--danger);
+  text-decoration-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+@media (hover: hover) {
+  html[data-layout='text'] button.bg-accent:not([aria-pressed], [aria-current]):hover:not(:disabled),
+  html[data-layout='text'] a.bg-accent:not([aria-current]):hover {
+    color: var(--link-hover);
+  }
+}
+
+html[data-layout='text'] button.bg-accent:active:not(:disabled),
+html[data-layout='text'] a.bg-accent:not([aria-current]):active,
+html[data-layout='text'] button.bg-danger:active:not(:disabled) {
+  opacity: 0.7;
+  transform: none;
+}
+
+html[data-layout='text'] .btn.bg-paper {
+  background: transparent;
+  box-shadow: none;
+  color: var(--danger);
+  text-decoration-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}
+
+html[data-layout='text'] .command-list {
+  gap: 0;
+}
+
+html[data-layout='text'] .command-list > button {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
+  transform: none;
+  text-decoration: none;
+}
+
+html[data-layout='text'] .command-list > button:not(.bg-paper) {
+  color: var(--link);
+}
+
+@media (hover: hover) {
+  html[data-layout='text'] .command-list > button:hover:not(:disabled) {
+    background: transparent;
+    color: var(--link-hover);
+  }
+}
+
+/* Выбор из нескольких — слова в строку, как меню: выбранное красно-оранжевое и жирное. */
+html[data-layout='text'] .segmented {
+  background: transparent;
+  padding: 0;
+  gap: 1.1em;
+  border: 0;
+  border-radius: 0;
+}
+
+html[data-layout='text'] .segmented > button {
+  flex: 0 0 auto;
+  min-width: auto;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--link);
+  box-shadow: none;
+  font-weight: 400;
+}
+
+html[data-layout='text'] .segmented > button[aria-pressed='true'] {
+  background: transparent;
+  color: var(--now);
+  font-weight: 700;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  html[data-layout='text'] .segmented > button[aria-pressed='false']:hover:not(:disabled) {
+    color: var(--link-hover);
+  }
+}
+
+/* Поле: тонкая рамка, ввод тем же кеглем, что текст. */
+html[data-layout='text'] input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not(.time-inline),
+html[data-layout='text'] textarea,
+html[data-layout='text'] select {
+  border-radius: 4px;
+  border-color: transparent;
+  background-color: var(--paper);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 55%, transparent);
+}
+
+html[data-layout='text'] input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not(.time-inline):focus-visible,
+html[data-layout='text'] textarea:focus-visible,
+html[data-layout='text'] select:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--link);
+}
+
+/* Выключатель записан словом: «включено» жирно, «выключено» обычным. */
+html[data-layout='text'] [role='switch'] > span:last-child {
+  width: auto;
+  height: auto;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  font-size: 1rem;
+  color: var(--link);
+}
+
+html[data-layout='text'] [role='switch'] > span:last-child > span {
+  display: none;
+}
+
+html[data-layout='text'] [role='switch'][aria-checked='true'] > span:last-child::before {
+  content: 'включено';
+  font-weight: 700;
+  color: var(--ink);
+}
+
+html[data-layout='text'] [role='switch'][aria-checked='false'] > span:last-child::before {
+  content: 'выключено';
+}
+
+html[data-layout='text'] input[type='range'].pi-slider {
+  height: 2px;
+  border-radius: 0;
+}
+
+html[data-layout='text'] input[type='range'].pi-slider::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--link);
+  box-shadow: none;
+}
+
+html[data-layout='text'] input[type='range'].pi-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--link);
+  box-shadow: none;
+}
+
+/* Чат помощника: реплика человека на бежевой подложке, ответ — просто текст. */
+html[data-layout='text'] div.rounded-2xl.bg-wash {
+  border: 0;
+  padding: 0.6lh 0.9em;
+  max-width: 100%;
+}
+
+html[data-layout='text'] div.rounded-full.bg-wash {
+  display: none;
+}
+
+html[data-layout='text'] [class*='pl-9'] {
+  padding-left: 0;
+}
+
+html[data-layout='text'] [class*='ml-9'] {
+  margin-left: 0;
+}
+
+html[data-layout='text'] p,
+html[data-layout='text'] li {
+  text-wrap: pretty;
+}
+
+/* Значков нет совсем. Графики остаются: это данные, а не украшение. */
+html[data-layout='text'] svg.lucide {
+  display: none;
+}
+
+/* Кнопка из одного значка называет себя словом из своей подписи для чтения с экрана. */
+html[data-layout='text'] button[aria-label]:has(> svg.lucide:only-child) {
+  width: auto;
+  min-width: 44px;
+  height: auto;
+  min-height: 44px;
+  margin-left: 0;
+  margin-right: 0;
+  color: var(--link);
+  font-size: 1rem;
+}
+
+html[data-layout='text'] button[aria-label]:has(> svg.lucide:only-child)::before {
+  content: attr(aria-label);
+}
+
+html[data-layout='text'] .bell {
+  width: auto;
+  color: var(--link);
+  font-size: 1rem;
+}
+
+html[data-layout='text'] .bell::before {
+  content: 'Уведомления';
+}
+
+html[data-layout='text'] .bell > span {
+  position: static;
+  min-width: 0;
+  margin-left: 0.35em;
+  padding: 0;
+  background: none;
+  color: var(--now);
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* Тревога — чёрная жирная фраза у своего предмета, без плашки. */
+html[data-layout='text'] .home-alerts > li {
+  padding-left: 0;
+  padding-right: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-weight: 700;
+}
+
+/*
+ * Шапка одной высоты на всех экранах. На телефоне «Назад» — стрелка-буква слева, как в остальных видах:
+ * слово рядом с «Уведомлениями» не оставляло места заголовку.
+ */
+html[data-layout='text'] .app-header > div {
+  align-items: center;
+}
+
+html[data-layout='text'] .app-header > div > div {
+  margin-top: 0;
+}
+
+html[data-layout='text'] .app-header .screen-title {
+  display: block;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-layout='text'] .app-header button[aria-label='Назад']:has(> svg.lucide:only-child) {
+  width: 44px;
+  min-width: 44px;
+  margin-left: -0.75rem;
+  margin-right: -0.5rem;
+  font-size: 1.5rem;
+  text-decoration: none;
+}
+
+html[data-layout='text'] .app-header button[aria-label='Назад']:has(> svg.lucide:only-child)::before {
+  content: '←';
+}
+
+@media (max-width: 1023px) {
+  html[data-layout='text'] .app-header .screen-title {
+    font-size: clamp(1.5rem, 7.5vw, 2.5rem);
+  }
+}
+
+/* Фраза-ответ целиком антиквой, даже если внутри неё кнопка или ссылка. */
+html[data-layout='text'] .app-main .screen-title,
+html[data-layout='text'] .app-main .screen-title * {
+  font-family: var(--font-read);
+}
+
+/*
+ * Строки «подпись — значение»: значение не ломается посреди слова. Если рядом с подписью ему тесно,
+ * оно целиком уходит на следующую строку.
+ */
+html[data-layout='text'] dl > div {
+  flex-wrap: wrap;
+  column-gap: 1rem;
+  row-gap: 0;
+}
+
+html[data-layout='text'] dl > div > dt {
+  flex-shrink: 1;
+}
+
+html[data-layout='text'] dl > div > dd {
+  flex: 1 0 auto;
+  max-width: 100%;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* Крупному набору тесно в трёх колонках: на широком экране блоки встают по два. */
+@media (min-width: 1024px) {
+  html[data-layout='text'] .app-main [class*='lg:grid-cols-3'],
+  html[data-layout='text'] .app-main [class*='xl:grid-cols-3'],
+  html[data-layout='text'] .app-main [class*='lg:grid-cols-4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html[data-layout='text'] .app-main [class*='lg:col-span-3'] {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Устройство — отдельный предмет: единственное место, где у текста есть подложка. */
+html[data-layout='text'] .surface-card.device-card {
+  padding: 1.1lh 1.25rem;
+}
+
+@media (min-width: 640px) {
+  html[data-layout='text'] .surface-card.device-card {
+    padding: 1.2lh 2rem;
+  }
+}
+
+html[data-layout='text'] .app-main > .grid > .device-card:not(:last-child) {
+  margin-block-end: 0;
+}

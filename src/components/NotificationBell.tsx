@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Bell} from 'lucide-react';
+import {AvantIcon} from './AvantIcon';
 import {api} from '../api/client';
 import {useApp} from '../context/AppContext';
 import {useApiQuery} from '../hooks/useApiQuery';
@@ -38,9 +39,10 @@ export const NotificationBell: React.FC<{className?: string}> = ({className = ''
       onClick={() => navigateTo(NOTIFICATIONS_ROUTE)}
       aria-label={label}
       title={label}
-      className={`relative flex h-11 w-11 shrink-0 items-center justify-center text-ink ${className}`}
+      className={`bell relative flex h-11 w-11 shrink-0 items-center justify-center text-ink ${className}`}
     >
       <Bell className="h-5 w-5" />
+      <AvantIcon name="bell" className="h-6 w-6" />
       {unread > 0 && (
         <span className="absolute top-1 right-0.5 min-w-[18px] rounded-full bg-accent px-1 text-center text-[11px] leading-[18px] font-bold text-on-accent tabular-nums">
           {unread > 99 ? '99+' : unread}

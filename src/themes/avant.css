@@ -1,0 +1,536 @@
+/*
+ * Вид «Авангард»: экран как плакат. Один лист краски во весь экран и одна краска поверх:
+ * в светлой теме чёрное по жёлтому, в тёмной жёлтое по чёрному. Красный — только для главного действия и тревоги.
+ * Цифры и заголовки набраны самым жирным гротеском во всю ширину, блоки держат толстые линейки,
+ * у разделов свои значки из круга, полосы и квадрата (src/components/AvantIcon.tsx).
+ * Применяется ко всем экранам через data-layout="avant" на <html>.
+ */
+html[data-layout='avant'] {
+  --font-sans: 'Onest Variable', 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif;
+  --red: #e30613;
+  --paper: #ffd800;
+  --ink: #000000;
+  --mute: #000000;
+  --faint: #5c4e00;
+  --rule: #000000;
+  --wash: #f0c800;
+  --wash-2: #dbb700;
+  --link: #000000;
+  --link-hover: #a3000b;
+  --accent: #000000;
+  --on-accent: #ffd800;
+  --danger: #a3000b;
+  --warn: #000000;
+  --ok: #000000;
+  --radius-ui: 0px;
+  --bar: 6px;
+  font-family: var(--font-sans);
+}
+
+html.dark[data-layout='avant'] {
+  --red: #ff2b1c;
+  --paper: #000000;
+  --ink: #ffd800;
+  --mute: #ffd800;
+  --faint: #a18800;
+  --rule: #ffd800;
+  --wash: #1c1800;
+  --wash-2: #332b00;
+  --link: #ffd800;
+  --link-hover: #ffffff;
+  --accent: #ffd800;
+  --on-accent: #000000;
+  --danger: #ff5a4d;
+  --warn: #ffd800;
+  --ok: #ffd800;
+}
+
+html[data-layout='avant'] body,
+html[data-layout='avant'] button,
+html[data-layout='avant'] input,
+html[data-layout='avant'] textarea,
+html[data-layout='avant'] select {
+  font-family: var(--font-sans);
+}
+
+html[data-layout='avant'] body {
+  font-weight: 500;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+html[data-layout='avant'] [class*='rounded-']:not(.rounded-full) {
+  border-radius: 0;
+}
+
+html[data-layout='avant'] [class*='shadow-'] {
+  box-shadow: none;
+}
+
+/* Свои значки вместо общих. */
+html[data-layout='avant'] .avant-icon {
+  display: block;
+}
+
+html[data-layout='avant'] :is(.app-tabbar a, .bell) > svg.lucide {
+  display: none;
+}
+
+/* Набор: заголовок во всю ширину, самым жирным начертанием, прописными. */
+html[data-layout='avant'] .screen-title {
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.035em;
+}
+
+html[data-layout='avant'] .app-header .screen-title {
+  display: block;
+  padding-top: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+  font-size: clamp(1.75rem, 10vw, 2.75rem);
+  line-height: 44px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+html[data-layout='avant'] .app-header .screen-title svg {
+  display: inline-block;
+}
+
+html[data-layout='avant'] .app-main .screen-title {
+  font-size: clamp(2rem, 9vw, 3.25rem);
+  line-height: 0.95;
+  text-wrap: balance;
+}
+
+@media (min-width: 1024px) {
+  html[data-layout='avant'] .app-header .screen-title {
+    font-size: 6.5rem;
+    line-height: 0.9;
+  }
+
+  html[data-layout='avant'] .app-main .screen-title {
+    font-size: 4rem;
+  }
+}
+
+html[data-layout='avant'] .section-title {
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+}
+
+html[data-layout='avant'] .figure {
+  font-size: clamp(3.5rem, 17vw, 5.5rem);
+  line-height: 0.85;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+}
+
+html[data-layout='avant'] .figure-unit {
+  font-size: 0.32em;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+html[data-layout='avant'] b,
+html[data-layout='avant'] strong,
+html[data-layout='avant'] .font-bold {
+  font-weight: 800;
+}
+
+/* Блок открывает толстая линейка: она и есть сетка плаката. */
+html[data-layout='avant'] .surface-card {
+  border-top: var(--bar) solid var(--ink);
+  padding-top: 0.9rem;
+}
+
+html[data-layout='avant'] :is(.border-t, .border-b, .border-y, .divide-y > *)[class*='rule'],
+html[data-layout='avant'] .divide-rule > * {
+  border-color: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+/* Меню — выворотка: полоса краски с прописными словами и значками. */
+html[data-layout='avant'] .app-shell {
+  max-width: none;
+}
+
+html[data-layout='avant'] .app-aside {
+  width: 17rem;
+  padding: 2rem 1.5rem;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+html[data-layout='avant'] .app-aside > div > button,
+html[data-layout='avant'] .app-aside .text-ink,
+html[data-layout='avant'] .app-aside .text-mute,
+html[data-layout='avant'] .app-aside .link-action {
+  color: var(--paper);
+}
+
+html[data-layout='avant'] .app-aside > div > button {
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+html[data-layout='avant'] .app-aside nav a {
+  min-height: 40px;
+  margin: 0;
+  width: 100%;
+  padding: 0 0.5rem;
+  align-items: center;
+  color: var(--paper);
+  font-size: 0.9375rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+html[data-layout='avant'] .app-aside nav a > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+html[data-layout='avant'] .app-aside nav a > span:last-child:not(:first-child) {
+  color: inherit;
+}
+
+html[data-layout='avant'] .app-aside nav a[aria-current='page'] {
+  background: var(--paper);
+  color: var(--ink);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  html[data-layout='avant'] .app-aside nav a:not([aria-current]):hover {
+    background: var(--red);
+    color: #ffffff;
+  }
+}
+
+@media (min-width: 1024px) {
+  html[data-layout='avant'] .app-header,
+  html[data-layout='avant'] .app-main {
+    max-width: 68rem;
+  }
+}
+
+html[data-layout='avant'] .app-tabbar {
+  border-top: 0;
+  background: var(--ink);
+}
+
+html[data-layout='avant'] .app-tabbar > div {
+  padding: 0;
+  max-width: none;
+}
+
+html[data-layout='avant'] .app-tabbar a {
+  min-height: 60px;
+  color: var(--paper);
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+html[data-layout='avant'] .app-tabbar a > span:last-child {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+
+html[data-layout='avant'] .app-tabbar a > span[aria-hidden='true'] {
+  display: none;
+}
+
+html[data-layout='avant'] .app-tabbar a[aria-current='page'] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* Колокол: счётчик — красный квадрат. */
+html[data-layout='avant'] .bell > span {
+  border-radius: 0;
+  background: var(--red);
+  color: #ffffff;
+  font-weight: 900;
+}
+
+/* Ссылка — та же краска, толстая черта. */
+html[data-layout='avant'] :is(.link, a:not([class]), .link-action, button.text-link) {
+  color: var(--link);
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-thickness: 0.14em;
+  text-underline-offset: 0.16em;
+}
+
+html[data-layout='avant'] :is(.link-action, button.text-link) {
+  text-decoration-style: solid;
+}
+
+@media (hover: hover) {
+  html[data-layout='avant'] :is(.link, a:not([class]), .link-action, button.text-link):hover {
+    color: var(--link-hover);
+  }
+}
+
+html[data-layout='avant'] .more-row .link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-transform: uppercase;
+  font-weight: 900;
+  text-decoration: none;
+}
+
+/* Кнопки: рамка в толщину линейки, главная — красная. */
+html[data-layout='avant'] :is(.btn, button.bg-wash, label.bg-wash, a.btn.bg-wash) {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 3px var(--ink);
+  color: var(--ink);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+@media (hover: hover) {
+  html[data-layout='avant'] :is(.btn, button.bg-wash, label.bg-wash, a.btn.bg-wash):hover:not(:disabled):not([role='switch']) {
+    background: var(--ink);
+    color: var(--paper);
+  }
+}
+
+html[data-layout='avant'] :is(.btn, button.bg-wash, label.bg-wash, a.btn.bg-wash):active:not(:disabled):not([role='switch']) {
+  background: var(--ink);
+  color: var(--paper);
+  transform: none;
+}
+
+html[data-layout='avant'] button.bg-accent:not([aria-pressed], [aria-current]),
+html[data-layout='avant'] a.bg-accent,
+html[data-layout='avant'] button.bg-danger {
+  border-radius: 0;
+  background: var(--red);
+  box-shadow: none;
+  color: #ffffff;
+  font-size: 1.1875rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+html[data-layout='avant'] button.bg-danger {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+html[data-layout='avant'] .btn.bg-paper {
+  background: transparent;
+  box-shadow: inset 0 0 0 3px var(--danger);
+  color: var(--danger);
+}
+
+html[data-layout='avant'] [role='switch'] {
+  box-shadow: none;
+  background: transparent;
+  text-transform: none;
+}
+
+html[data-layout='avant'] .command-list {
+  gap: 0;
+  border-top: var(--bar) solid var(--ink);
+}
+
+html[data-layout='avant'] .command-list > button {
+  background: transparent;
+  box-shadow: none;
+  border-bottom: 2px solid var(--ink);
+  padding-left: 0;
+  padding-right: 0;
+}
+
+@media (hover: hover) {
+  html[data-layout='avant'] .command-list > button:hover:not(:disabled) {
+    background: var(--ink);
+    color: var(--paper);
+    padding-left: 0.75rem;
+  }
+
+  html[data-layout='avant'] .command-list > button:hover:not(:disabled) * {
+    color: inherit;
+  }
+}
+
+/* Выбор: клетки в рамке, выбранная залита. */
+html[data-layout='avant'] .segmented {
+  --seg-radius: 0px;
+  padding: 0;
+  gap: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 3px var(--ink);
+}
+
+html[data-layout='avant'] .segmented > button {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: 0.8125rem;
+}
+
+html[data-layout='avant'] .segmented > button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+html[data-layout='avant'] input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not(.time-inline),
+html[data-layout='avant'] textarea,
+html[data-layout='avant'] select {
+  border-radius: 0;
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: inset 0 0 0 3px var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+html[data-layout='avant'] ::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+
+html[data-layout='avant'] :focus-visible {
+  outline: 3px solid var(--red);
+  outline-offset: 2px;
+}
+
+/* Выключатель — квадратный движок в рамке. */
+html[data-layout='avant'] [role='switch'] > span:last-child {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 3px var(--ink);
+}
+
+html[data-layout='avant'] [role='switch'] > span:last-child > span {
+  border-radius: 0;
+  background: var(--ink);
+  box-shadow: none;
+}
+
+html[data-layout='avant'] [role='switch'][aria-checked='true'] > span:last-child {
+  background: var(--red);
+}
+
+html[data-layout='avant'] input[type='range'].pi-slider {
+  height: 6px;
+  border-radius: 0;
+}
+
+html[data-layout='avant'] input[type='range'].pi-slider::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: none;
+}
+
+html[data-layout='avant'] input[type='range'].pi-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: none;
+}
+
+/* Тревога — красная полоса во всю ширину. */
+html[data-layout='avant'] .home-alerts > li,
+html[data-layout='avant'] .home-alerts-plain > li {
+  border-radius: 0;
+  background: var(--red);
+  color: #ffffff;
+  font-size: 1.1875rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+html[data-layout='avant'] .home-alerts-plain > li {
+  padding: 0.75rem 0.9rem;
+}
+
+html[data-layout='avant'] :is(.home-alerts, .home-alerts-plain) > li * {
+  color: inherit;
+}
+
+/* Показатели главной: клетки с цифрой во всю ширину, между ними линейки. */
+html[data-layout='avant'] .home-kpi {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0 1.5rem;
+}
+
+html[data-layout='avant'] .home-kpi > button {
+  border-top: var(--bar) solid var(--ink);
+  padding: 0.75rem 0 1.5rem;
+}
+
+html[data-layout='avant'] .home-rest {
+  border-top: var(--bar) solid var(--ink);
+}
+
+html[data-layout='avant'] .sheet {
+  border-radius: 0;
+  border-top: var(--bar) solid var(--ink);
+  box-shadow: none;
+}
+
+@media (min-width: 640px) {
+  html[data-layout='avant'] .sheet {
+    border: var(--bar) solid var(--ink);
+  }
+}
+
+html[data-layout='avant'] .animate-toast {
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: none;
+  font-weight: 800;
+}
+
+html[data-layout='avant'] nav[aria-label='Разделы настроек'] button {
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: 0.875rem;
+}
+
+html[data-layout='avant'] nav[aria-label='Разделы настроек'] button[aria-current='page'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* Цифра плитки — главный предмет: самая жирная и крупная, график уходит под неё во всю ширину. */
+html[data-layout='avant'] .home-kpi > button > span:first-child {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+html[data-layout='avant'] .home-kpi > button > span:last-child {
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+}
+
+html[data-layout='avant'] .home-kpi > button > span:last-child > span:first-child {
+  font-size: clamp(3.5rem, 17vw, 5rem);
+  line-height: 0.85;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+}

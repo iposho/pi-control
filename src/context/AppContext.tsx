@@ -19,8 +19,18 @@ export type ThemeMode = 'dark' | 'light' | 'system';
  * tj — серый холст, белые скруглённые листы и синий акцент;
  * minimal — чистый монохром, нулевые скругления, тонкие линии без теней.
  */
-export type LayoutMode = 'tables' | 'text' | 'charts' | 'tj' | 'minimal';
-export const LAYOUT_MODES: LayoutMode[] = ['tables', 'text', 'charts', 'tj', 'minimal'];
+export type LayoutMode = 'tables' | 'text' | 'charts' | 'tj' | 'minimal' | 'dashboard' | 'avant';
+export const LAYOUT_MODES: LayoutMode[] = ['tables', 'text', 'charts', 'tj', 'minimal', 'dashboard', 'avant'];
+/** Цвет системной полосы над приложением: [светлая тема, тёмная]. Тот же список — в index.html. */
+export const LAYOUT_THEME_COLOR: Record<LayoutMode, [string, string]> = {
+  tables: ['#ffffff', '#141414'],
+  text: ['#ffffff', '#000000'],
+  charts: ['#ffffff', '#111111'],
+  tj: ['#f0f0f0', '#121212'],
+  minimal: ['#c0c0c0', '#2b2b2b'],
+  dashboard: ['#f6f7f9', '#0b0d12'],
+  avant: ['#ffd800', '#000000'],
+};
 
 export interface NotificationSettings {
   highCpuTemp: boolean;
@@ -217,18 +227,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     document.documentElement.dataset.layout = settings.layout;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      const themeColor =
-        settings.layout === 'tj'
-          ? isDark
-            ? '#121212'
-            : '#f0f0f0'
-          : settings.layout === 'minimal'
-            ? isDark
-              ? '#000000'
-              : '#ffffff'
-            : isDark
-              ? '#141414'
-              : '#ffffff';
+      const themeColor = LAYOUT_THEME_COLOR[settings.layout][isDark ? 1 : 0];
       meta.setAttribute('content', themeColor);
     }
   }, [resolvedTheme, settings.layout]);

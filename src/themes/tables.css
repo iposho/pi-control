@@ -1,0 +1,38 @@
+/*
+ * Команды в «Таблицах»: не плашки, а строки таблицы — подпись слева, пояснение справа,
+ * между строками линейка. Нажатие подсвечивает строку.
+ */
+html[data-layout='tables'] .command-list {
+  gap: 0;
+  border-top: 1px solid var(--rule);
+}
+
+html[data-layout='tables'] .command-list > button {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--rule);
+  padding-left: 0;
+  padding-right: 0;
+  transform: none;
+}
+
+html[data-layout='tables'] .command-list > button:active:not(:disabled) {
+  background: var(--wash);
+  box-shadow: none;
+  transform: none;
+}
+
+@media (hover: hover) {
+  html[data-layout='tables'] .command-list > button:hover:not(:disabled) {
+    background: var(--wash);
+  }
+}
+
+/*
+ * Строки таблиц разделяет воздух, а не линейка: сетка из серых линий спорит с числами.
+ * Чёрная линейка остаётся одна — над разделом.
+ */
+html[data-layout='tables'] {
+  --rule: transparent;
+}

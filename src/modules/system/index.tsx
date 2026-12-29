@@ -1203,6 +1203,9 @@ const SystemScreen: React.FC = () => {
         {/* Диски */}
         <div className="surface-card">
           <h2 className="section-title text-ink">Диски</h2>
+          {disksQuery.data && disksQuery.data.volumes.length === 0 && (
+            <p className="mt-2 text-sm text-mute">Сервер не сообщил ни об одном диске.</p>
+          )}
           <div className="mt-3 space-y-3">
             {(disksQuery.data?.volumes ?? []).map((volume) => (
               <div key={volume.mount}>

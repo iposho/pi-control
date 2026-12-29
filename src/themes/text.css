@@ -761,3 +761,33 @@ html[data-layout='text'] .device-card :is(button, a) {
   justify-content: flex-start;
   text-align: left;
 }
+
+/*
+ * Пунктир — у всего, что действует на этом же экране: кнопки-слова, команды, переключатели периода и выключатели.
+ * Сплошная линия остаётся у настоящих ссылок, которые уводят на другой экран.
+ */
+html[data-layout='text'] button:is(.btn, .bg-wash, .bg-accent, .bg-danger):not([aria-pressed='true'], [aria-current], [role='switch'], .command-list > *),
+html[data-layout='text'] label:is(.btn, .bg-wash),
+html[data-layout='text'] .command-list > button > span:first-child :is(.text-ink, .text-danger) {
+  text-decoration-style: dashed;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
+}
+
+html[data-layout='text'] .segmented > button[aria-pressed='false'],
+html[data-layout='text'] [role='switch'] > span:last-child::before {
+  text-decoration: underline dashed;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
+}
+
+html[data-layout='text'] :is(button:is(.btn, .bg-wash, .bg-accent, .bg-danger), label:is(.btn, .bg-wash), .segmented > button):active:not(:disabled) {
+  text-decoration-style: solid;
+}
+
+/* У команды подчёркнуто только её название, поэтому линию самой кнопки снимаем наверняка. */
+html[data-layout='text'] .command-list.command-list > button {
+  text-decoration: none;
+}

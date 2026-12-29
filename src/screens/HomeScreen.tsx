@@ -611,6 +611,181 @@ const HomeCharts: React.FC<{data: HomeData}> = ({data}) => {
   );
 };
 
+/** Вид «Минимализм»: тонкие линейки, ключевые цифры и единый список разделов. */
+const HomeMinimal: React.FC<{data: HomeData}> = ({data}) => {
+  const {navigateTo} = useApp();
+  const primarySensor = data.sensors.find((sensor) => sensor.id !== 'balcony') ?? data.sensors[0];
+
+  const vitals: Array<{id: string; label: string; value: string; bad: boolean; route: string}> = [];
+  if (data.weather) {
+    vitals.push({
+      id: 'weather',
+      label: data.weather.place.name,
+      value: degrees(data.weather.current.temperature),
+      bad: false,
+      route: 'daily',
+    });
+  }
+  if (primarySensor && primarySensor.temperature !== null) {
+    vitals.push({
+      id: 'room',
+      label: primarySensor.name,
+      value: degrees(primarySensor.temperature, 1),
+      bad: false,
+      route: 'climate',
+    });
+  }
+  if (data.status?.cpuLoad != null) {
+    vitals.push({
+      id: 'cpu',
+      label: 'Процессор',
+      value: withUnit(data.status.cpuLoad, '%'),
+      bad: outOfNorm(data.status.cpuLoad, NORMS.cpuLoad),
+      route: 'system',
+    });
+  }
+  if (data.status?.cpuTemp != null) {
+    vitals.push({
+      id: 'temp',
+      label: 'Нагрев',
+      value: degrees(data.status.cpuTemp),
+      bad: outOfNorm(data.status.cpuTemp, NORMS.cpuTemp),
+      route: 'system',
+    });
+  }
+
+  return (
+    <>
+      {data.attention.length > 0 && (
+        <ul aria-label="Требует внимания" className="max-w-2xl border-t border-ink">
+          {data.attention.map((item) => {
+            const [title, detail] = item.text.split(' — ');
+            return (
+              <li key={item.id} className="border-b border-rule">
+                <button
+                  type="button"
+                  onClick={() => navigateTo(item.route)}
+                  className="flex min-h-[44px] w-full items-baseline justify-between gap-4 py-2 text-left"
+                >
+                  <span className={`text-base font-medium ${item.level === 'danger' ? 'text-danger' : 'text-ink'}`}>
+                    {title}
+                  </span>
+                  {detail && <span className="shrink-0 text-right text-xs text-mute">{detail}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {vitals.length > 0 && (
+        <div className="grid max-w-2xl grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4">
+          {vitals.slice(0, 4).map((vital) => (
+            <button
+              key={vital.id}
+              type="button"
+              onClick={() => navigateTo(vital.route)}
+              className="border-t border-rule pt-2.5 text-left"
+            >
+              <span className="block truncate text-xs text-mute">{vital.label}</span>
+              <span className="mt-1 block">
+                <Reading text={vital.value} bad={vital.bad} className="figure text-ink" />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <ul aria-label="Разделы" className="max-w-2xl border-t border-rule">
+        {data.sensors.map((sensor) => (
+          <li key={`sensor-${sensor.id}`} className="border-b border-rule">
+            <button
+              type="button"
+              onClick={() => navigateTo('climate')}
+              className="flex min-h-[44px] w-full items-baseline justify-between gap-4 py-2 text-left"
+            >
+              <span className="shrink-0 text-base text-mute">{sensor.name}</span>
+              <span className="min-w-0 text-right text-base tabular-nums text-ink">
+                {sensor.temperature !== null && <span>{degrees(sensor.temperature, 1)}</span>}
+                {sensor.humidity !== null && (
+                  <>
+                    {' · '}
+                    <Reading
+                      text={withUnit(sensor.humidity, '%')}
+                      bad={sensor.id !== 'balcony' && sensor.humidity < DRY_HUMIDITY}
+                    />
+                  </>
+                )}
+                {sensor.co2 !== null && (
+                  <>
+                    {' · '}
+                    <Reading text={withUnit(sensor.co2, 'ppm')} bad={outOfNorm(sensor.co2, NORMS.co2)} />
+                  </>
+                )}
+                {outOfNorm(sensor.pm25, NORMS.pm25) && (
+                  <>
+                    {' · '}
+                    PM2.5 <span className={BAD}>{num(sensor.pm25 as number)}</span>
+                  </>
+                )}
+              </span>
+            </button>
+          </li>
+        ))}
+        {data.status && (
+          <li className="border-b border-rule">
+            <button
+              type="button"
+              onClick={() => navigateTo('system')}
+              className="flex min-h-[44px] w-full items-baseline justify-between gap-4 py-2 text-left"
+            >
+              <span className="shrink-0 text-base text-mute">Сервер</span>
+              <span className="min-w-0 text-right text-base tabular-nums text-ink">
+                {durationWords(data.status.uptimeSeconds)}
+                {data.status.memoryPercent !== null && (
+                  <>
+                    {' · '}
+                    <Reading
+                      text={`ОЗУ ${withUnit(data.status.memoryPercent, '%')}`}
+                      bad={outOfNorm(data.status.memoryPercent, NORMS.memory)}
+                    />
+                  </>
+                )}
+                {data.status.diskPercent !== null && (
+                  <>
+                    {' · '}
+                    <Reading
+                      text={`диск ${withUnit(data.status.diskPercent, '%')}`}
+                      bad={outOfNorm(data.status.diskPercent, NORMS.disk)}
+                    />
+                  </>
+                )}
+              </span>
+            </button>
+          </li>
+        )}
+        {data.tiles.map((tile) => (
+          <li key={tile.id} className="border-b border-rule">
+            <button
+              type="button"
+              onClick={() => navigateTo(tile.route)}
+              className="flex min-h-[44px] w-full items-baseline justify-between gap-4 py-2 text-left"
+            >
+              <span className="shrink-0 text-base text-mute">{tile.label}</span>
+              <span className="min-w-0 text-right">
+                <span className={`block text-base tabular-nums ${tile.level === 'danger' ? BAD : tile.level === 'warn' ? WARN : 'text-ink'}`}>
+                  {tile.lines ? tile.lines.join(' · ') : tile.value}
+                </span>
+                {tile.note && <span className="block truncate text-xs text-mute">{tile.note}</span>}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+};
+
 /** «Настроить блоки»: порядок строк главной и что из них скрыть. Действует на этом устройстве. */
 const TilesEditor: React.FC<{tiles: Tile[]}> = ({tiles}) => {
   const {settings, updateSettings} = useApp();
@@ -679,6 +854,8 @@ export const HomeScreen: React.FC = () => {
         <HomeText data={data} />
       ) : settings.layout === 'charts' ? (
         <HomeCharts data={data} />
+      ) : settings.layout === 'minimal' ? (
+        <HomeMinimal data={data} />
       ) : (
         <HomeTables data={data} />
       )}

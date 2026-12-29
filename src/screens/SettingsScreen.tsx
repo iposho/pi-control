@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   LineChart,
   LogOut,
+  Minus,
   Monitor,
   Moon,
   Smartphone,
@@ -88,6 +89,13 @@ const LAYOUT_OPTIONS: {
     word: 'карточки Т—Ж',
     description: 'Серый холст, белые скруглённые листы и синий акцент.',
     icon: LayoutGrid,
+  },
+  {
+    value: 'minimal',
+    label: 'Минимализм',
+    word: 'минимализм',
+    description: 'Чистый монохром, нулевые скругления, тонкие линии без теней и лишних рамок.',
+    icon: Minus,
   },
 ];
 const LAYOUT_NOTE = 'Все экраны подстраиваются под выбранный вид. Данные те же.';
@@ -715,7 +723,7 @@ export const SettingsScreen: React.FC = () => {
             Вид экранов
           </h2>
 
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
             {LAYOUT_OPTIONS.map((opt) => {
               const Icon = opt.icon;
               const active = settings.layout === opt.value;

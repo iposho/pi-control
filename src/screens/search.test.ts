@@ -16,6 +16,8 @@ test('поиск: разделы, настройки, контейнеры и с
   // «ё» и «е» — одно и то же; порядок групп: разделы, настройки, справка.
   const dark = search(index, 'темная');
   assert.equal(dark[0].title, 'Оформление и тема');
+  const minimal = search(index, 'минимализм');
+  assert.deepEqual([minimal[0].title, minimal[0].route], ['Оформление и тема', 'settings']);
   const sensors = search(index, 'датчики');
   assert.deepEqual([sensors[0].group, sensors[0].route], ['Разделы', 'boards']);
   assert.ok(sensors.some((item) => item.group === 'Справка'));

@@ -831,3 +831,402 @@ html[data-layout='charts'] .segmented {
     padding: 0 8px;
   }
 }
+
+/*
+ * Режим «Минимализм»: чистый монохром (в тёмной теме — настоящий чёрный OLED #000000),
+ * нулевые скругления, без теней и лишнего движения. Разделы отделяются тонкими линиями.
+ * Применяется ко всем экранам через data-layout="minimal" на <html>.
+ */
+html[data-layout='minimal'] {
+  --paper: #ffffff;
+  --ink: #000000;
+  --mute: #666666;
+  --faint: #8f8f8f;
+  --rule: rgba(0, 0, 0, 0.12);
+  --wash: #f6f6f6;
+  --wash-2: #e8e8e8;
+  --link: #000000;
+  --link-hover: #666666;
+  --accent: #000000;
+  --on-accent: #ffffff;
+  --danger: #cc0000;
+  --warn: #7a4c00;
+  --ok: #000000;
+  --radius-ui: 0px;
+}
+
+html.dark[data-layout='minimal'] {
+  --paper: #000000;
+  --ink: #ffffff;
+  --mute: #888888;
+  --faint: #5c5c5c;
+  --rule: rgba(255, 255, 255, 0.14);
+  --wash: #0e0e0e;
+  --wash-2: #1c1c1c;
+  --link: #ffffff;
+  --link-hover: #888888;
+  --accent: #ffffff;
+  --on-accent: #000000;
+  --danger: #ff3b30;
+  --warn: #c9922c;
+  --ok: #ffffff;
+  --radius-ui: 0px;
+}
+
+/* Нулевые скругления, без теней и без декоративных анимаций. */
+html[data-layout='minimal'] [class*='rounded-'] {
+  border-radius: 0;
+}
+
+html[data-layout='minimal'] [class*='shadow-'] {
+  box-shadow: none;
+}
+
+html[data-layout='minimal'] .animate-sheet-up,
+html[data-layout='minimal'] .animate-backdrop,
+html[data-layout='minimal'] .animate-toast {
+  animation: none;
+}
+
+html[data-layout='minimal'] [class*='shadow-lg'],
+html[data-layout='minimal'] [class*='shadow-md'] {
+  border-color: var(--ink);
+}
+
+html[data-layout='minimal'] .animate-toast {
+  border: 1px solid var(--ink);
+  box-shadow: none;
+  border-radius: 0;
+}
+
+/* Типографика: спокойная, лёгкая, с жёсткой иерархией. */
+html[data-layout='minimal'] body {
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+html[data-layout='minimal'] .screen-title {
+  font-weight: 400;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+html[data-layout='minimal'] .section-title {
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+html[data-layout='minimal'] .figure {
+  font-weight: 300;
+  letter-spacing: -0.045em;
+}
+
+html[data-layout='minimal'] .figure-unit {
+  font-weight: 400;
+  color: var(--faint);
+}
+
+/* Поверхности и шторки: только тонкие линейки. */
+html[data-layout='minimal'] .surface-card {
+  border-top: 1px solid var(--rule);
+  padding-top: 1rem;
+}
+
+html[data-layout='minimal'] .sheet {
+  border-top: 1px solid var(--ink);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@media (min-width: 640px) {
+  html[data-layout='minimal'] .sheet {
+    border: 1px solid var(--ink);
+  }
+}
+
+/* Навигация: боковое меню, вкладки настроек, нижняя панель. */
+html[data-layout='minimal'] aside {
+  border-right: 1px solid var(--rule);
+}
+
+html[data-layout='minimal'] aside nav button {
+  font-size: 0.9375rem;
+  color: var(--mute);
+  background: transparent;
+}
+
+html[data-layout='minimal'] aside nav button[aria-current='page'] {
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+
+html[data-layout='minimal'] aside nav button[aria-current='page'] > span:last-child:not(:first-child) {
+  color: var(--mute);
+}
+
+html[data-layout='minimal'] nav[aria-label='Разделы настроек'] button {
+  color: var(--mute);
+}
+
+html[data-layout='minimal'] nav[aria-label='Разделы настроек'] button[aria-current='page'] {
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (min-width: 1024px) {
+  html[data-layout='minimal'] nav[aria-label='Разделы настроек'] button[aria-current='page'] {
+    box-shadow: inset 2px 0 0 var(--ink);
+  }
+}
+
+html[data-layout='minimal'] nav[aria-label='Мобильная навигация'] {
+  border-top-color: var(--rule);
+}
+
+html[data-layout='minimal'] nav[aria-label='Мобильная навигация'] svg {
+  stroke-width: 1.35;
+}
+
+html[data-layout='minimal'] nav[aria-label='Мобильная навигация'] button[aria-current='page'] > span[aria-hidden='true'] {
+  height: 1px;
+}
+
+/* Кнопки, списки команд и ссылки. */
+html[data-layout='minimal'] .btn,
+html[data-layout='minimal'] button.bg-wash,
+html[data-layout='minimal'] label.bg-wash,
+html[data-layout='minimal'] a.btn.bg-wash {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 26%, transparent);
+  font-weight: 400;
+  transform: none;
+}
+
+@media (hover: hover) {
+  html[data-layout='minimal'] .btn:hover:not(:disabled),
+  html[data-layout='minimal'] button.bg-wash:hover:not(:disabled):not([role='switch']),
+  html[data-layout='minimal'] label.bg-wash:hover,
+  html[data-layout='minimal'] a.btn.bg-wash:hover {
+    background: var(--wash);
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+}
+
+html[data-layout='minimal'] .btn:active:not(:disabled):not([role='switch']),
+html[data-layout='minimal'] button.bg-wash:active:not(:disabled):not([role='switch']),
+html[data-layout='minimal'] label.bg-wash:active,
+html[data-layout='minimal'] a.btn.bg-wash:active {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--ink);
+  transform: none;
+}
+
+html[data-layout='minimal'] .btn:active:not(:disabled):not([role='switch']) *,
+html[data-layout='minimal'] button.bg-wash:active:not(:disabled):not([role='switch']) *,
+html[data-layout='minimal'] label.bg-wash:active *,
+html[data-layout='minimal'] a.btn.bg-wash:active * {
+  color: var(--paper);
+}
+
+html[data-layout='minimal'] button.bg-accent,
+html[data-layout='minimal'] a.bg-accent,
+html[data-layout='minimal'] button.bg-danger {
+  border-radius: 0;
+  box-shadow: none;
+  font-weight: 500;
+}
+
+html[data-layout='minimal'] button.bg-accent:active:not(:disabled),
+html[data-layout='minimal'] a.bg-accent:active,
+html[data-layout='minimal'] button.bg-danger:active:not(:disabled) {
+  opacity: 0.78;
+  box-shadow: none;
+  transform: none;
+}
+
+html[data-layout='minimal'] .btn.bg-paper {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+html[data-layout='minimal'] .command-list {
+  gap: 0;
+  border-top: 1px solid var(--rule);
+}
+
+html[data-layout='minimal'] .command-list > button {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--rule);
+  padding-left: 0;
+  padding-right: 0;
+  transform: none;
+}
+
+@media (hover: hover) {
+  html[data-layout='minimal'] .command-list > button:hover:not(:disabled) {
+    background: var(--wash);
+    box-shadow: none;
+  }
+}
+
+html[data-layout='minimal'] .command-list > button:active:not(:disabled) {
+  background: var(--wash);
+  color: var(--ink);
+  box-shadow: none;
+  transform: none;
+}
+
+html[data-layout='minimal'] .command-list > button:active:not(:disabled) * {
+  color: inherit;
+}
+
+html[data-layout='minimal'] .link,
+html[data-layout='minimal'] a:not([class]),
+html[data-layout='minimal'] .link-action,
+html[data-layout='minimal'] button.text-link {
+  text-underline-offset: 0.28em;
+  text-decoration-color: var(--rule);
+}
+
+@media (hover: hover) {
+  html[data-layout='minimal'] .link:hover,
+  html[data-layout='minimal'] a:not([class]):hover,
+  html[data-layout='minimal'] .link-action:hover,
+  html[data-layout='minimal'] button.text-link:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* Переключатель вкладок: чистые текстовые вкладки с нижним подчёркиванием. */
+html[data-layout='minimal'] .segmented {
+  background: transparent;
+  padding: 0;
+  gap: 1.25rem;
+  border-radius: 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+html[data-layout='minimal'] .segmented > button {
+  flex: 0 0 auto;
+  min-width: auto;
+  padding: 0 0 6px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mute);
+  font-weight: 400;
+  box-shadow: none;
+}
+
+html[data-layout='minimal'] .segmented > button[aria-pressed='true'] {
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 -1.5px 0 var(--ink);
+}
+
+html[data-layout='minimal'] .segmented > button[aria-pressed='false']:active:not(:disabled) {
+  background: transparent;
+  color: var(--ink);
+}
+
+@media (hover: hover) {
+  html[data-layout='minimal'] .segmented > button[aria-pressed='false']:hover:not(:disabled) {
+    background: transparent;
+    color: var(--ink);
+  }
+}
+
+@media (max-width: 639px) {
+  html[data-layout='minimal'] .segmented-wide {
+    width: 100%;
+    gap: 1rem;
+  }
+
+  html[data-layout='minimal'] .segmented-wide > button {
+    padding: 0 0 6px;
+  }
+}
+
+/* Поля ввода, переключатели, ползунки. */
+html[data-layout='minimal'] input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not(.time-inline),
+html[data-layout='minimal'] textarea,
+html[data-layout='minimal'] select {
+  border-radius: 0;
+  border-color: transparent;
+  background-color: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+html[data-layout='minimal'] input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not(.time-inline):focus-visible,
+html[data-layout='minimal'] textarea:focus-visible,
+html[data-layout='minimal'] select:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+html[data-layout='minimal'] [role='switch'][aria-checked='false'] > span:last-child {
+  border-radius: 0;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+html[data-layout='minimal'] [role='switch'][aria-checked='false'] > span:last-child > span {
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--ink);
+}
+
+html[data-layout='minimal'] [role='switch'][aria-checked='true'] > span:last-child {
+  border-radius: 0;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+html[data-layout='minimal'] [role='switch'][aria-checked='true'] > span:last-child > span {
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--paper);
+}
+
+html[data-layout='minimal'] input[type='range'].pi-slider {
+  height: 1px;
+  border-radius: 0;
+}
+
+html[data-layout='minimal'] input[type='range'].pi-slider::-webkit-slider-thumb {
+  width: 10px;
+  height: 20px;
+  border-radius: 0;
+  border: 0;
+  background: var(--ink);
+  box-shadow: none;
+}
+
+html[data-layout='minimal'] input[type='range'].pi-slider::-moz-range-thumb {
+  width: 10px;
+  height: 20px;
+  border-radius: 0;
+  border: 0;
+  background: var(--ink);
+  box-shadow: none;
+}
+
+/* Чат помощника: плоские пузырьки и аватары с тонкой рамкой. */
+html[data-layout='minimal'] div.rounded-2xl.bg-wash {
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-right: 2px solid var(--ink);
+}
+
+html[data-layout='minimal'] div.rounded-full.bg-wash {
+  background: transparent;
+  border: 1px solid var(--rule);
+}

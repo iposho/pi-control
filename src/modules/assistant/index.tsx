@@ -7,9 +7,11 @@ import {
   ChevronDown,
   HelpCircle,
   MessageSquare,
+  Mic,
   Paperclip,
   Plus,
   SlidersHorizontal,
+  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -30,6 +32,7 @@ import type {AppModule} from '../../types/module';
 import {Answer} from './Answer';
 import {errorHint, groupItems, lookedSentence, type ServiceGroup} from './conversation';
 import {rate, usageSentence, usd} from './money';
+import {useVoiceInput} from './voice';
 
 // Правило округления денег живёт в money.ts; отсюда оно по-прежнему доступно под старым именем.
 export {usd};
@@ -209,6 +212,11 @@ const AssistantScreen: React.FC = () => {
     (title: string, err: unknown) => showToast({title, description: errorHint(err), variant: 'error'}),
     [showToast]
   );
+
+  const voice = useVoiceInput({
+    onText: setText,
+    onError: (description) => showToast({title: 'Голосовой ввод не сработал', description, variant: 'error'}),
+  });
 
   const refreshList = useCallback(() => api.assistant.listSessions().then(setList).catch(() => {}), []);
 
@@ -398,6 +406,7 @@ const AssistantScreen: React.FC = () => {
 
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (voice.listening) voice.stop();
     const message = text.trim();
     if ((!message && files.length === 0) || busy || locked) return;
     setBusy(true);
@@ -464,7 +473,7 @@ const AssistantScreen: React.FC = () => {
 
   return (
     <div
-      className="-mb-16 flex h-[calc(100dvh-11.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full flex-col lg:mb-0 lg:h-[calc(100dvh-11rem)]"
+      className="-mt-2 -mb-24 flex h-[calc(100dvh-9.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full flex-col lg:mt-0 lg:mb-0 lg:h-[calc(100dvh-10rem)]"
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
@@ -472,7 +481,7 @@ const AssistantScreen: React.FC = () => {
       }}
     >
       {/* Верхняя панель чата: выбор разговора, новый чат, справка */}
-      <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-rule pb-2.5">
+      <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-rule pb-1.5">
         <div className="relative min-w-0 flex-1" ref={sessionsMenuRef}>
           {list.length > 0 ? (
             <button
@@ -662,7 +671,7 @@ const AssistantScreen: React.FC = () => {
         <div
           ref={scrollRef}
           onScroll={handleScroll}
-          className="h-full overflow-y-auto overscroll-contain px-0.5 py-4 pr-1.5"
+          className="h-full overflow-y-auto overscroll-contain px-0.5 py-2 pr-1 sm:py-3"
         >
           {items.length === 0 ? (
             <div className="flex min-h-full flex-col items-center justify-center py-6 text-center">
@@ -687,19 +696,19 @@ const AssistantScreen: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="flex min-w-0 flex-col gap-4 pb-2">
+            <div className="flex min-w-0 flex-col gap-2.5 pb-1 sm:gap-3">
               {shown.map((item, index) => {
                 if (item.kind === 'service') {
                   return (
-                    <div key={item.id} className="pl-9">
+                    <div key={item.id} className="sm:pl-9">
                       <ServiceLine group={item} />
                     </div>
                   );
                 }
                 if (item.kind === 'user') {
                   return (
-                    <div key={item.id} className={`flex justify-end ${index === 0 ? '' : 'mt-2'}`}>
-                      <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-wash px-4 py-2.5 text-base leading-relaxed text-ink">
+                    <div key={item.id} className={`flex justify-end ${index === 0 ? '' : 'mt-1'}`}>
+                      <div className="max-w-[88%] rounded-2xl rounded-br-sm bg-wash px-3.5 py-2 text-[15px] leading-snug text-ink sm:max-w-[85%] sm:px-4 sm:py-2.5 sm:text-base sm:leading-relaxed">
                         <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</p>
                         {item.attachments && item.attachments.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -722,10 +731,10 @@ const AssistantScreen: React.FC = () => {
                   const continues = shown[index - 1]?.kind === 'assistant';
                   return (
                     <div key={item.id} className="flex items-start gap-2.5">
-                      <div className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-wash text-ink ${continues ? 'invisible' : ''}`}>
+                      <div className={`mt-0.5 hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-wash text-ink sm:flex ${continues ? 'invisible' : ''}`}>
                         <Bot className="h-4 w-4" />
                       </div>
-                      <div className="min-w-0 flex-1 pt-0.5">
+                      <div className="min-w-0 flex-1 sm:pt-0.5">
                         <Answer text={item.text} />
                       </div>
                     </div>
@@ -733,7 +742,7 @@ const AssistantScreen: React.FC = () => {
                 }
                 if (item.kind === 'note') {
                   return (
-                    <p key={item.id} className="pl-9 text-xs text-mute [overflow-wrap:anywhere]">
+                    <p key={item.id} className="text-xs text-mute [overflow-wrap:anywhere] sm:pl-9">
                       {item.text}
                     </p>
                   );
@@ -745,7 +754,7 @@ const AssistantScreen: React.FC = () => {
                 return (
                   <div
                     key={item.id}
-                    className={`ml-9 rounded-ui border p-3.5 ${
+                    className={`rounded-ui border p-3 sm:ml-9 ${
                       isPending ? 'border-warn/60 bg-wash' : 'border-rule bg-paper'
                     }`}
                   >
@@ -815,7 +824,7 @@ const AssistantScreen: React.FC = () => {
 
               {working && (
                 <div className="flex items-center gap-2.5 text-sm text-mute">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-wash text-ink">
+                  <div className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-wash text-ink sm:flex">
                     <Bot className="h-4 w-4 animate-pulse" />
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -830,7 +839,7 @@ const AssistantScreen: React.FC = () => {
               )}
 
               {state?.status === 'error' && state.error && (
-                <p className="ml-9 rounded-ui border border-danger/40 bg-wash px-3 py-2 text-sm text-danger">
+                <p className="rounded-ui border border-danger/40 bg-wash px-3 py-2 text-sm text-danger sm:ml-9">
                   {state.error}
                 </p>
               )}
@@ -856,7 +865,7 @@ const AssistantScreen: React.FC = () => {
       {/* Единая форма ввода (composer) в стиле современных чат-помощников */}
       <form
         onSubmit={send}
-        className="relative shrink-0 pt-2 pb-1"
+        className="relative shrink-0 pt-1.5 pb-0.5"
       >
         {/* Поповер выбора модели и глубины рассуждений */}
         {showModel && models && (
@@ -927,7 +936,7 @@ const AssistantScreen: React.FC = () => {
           </div>
         )}
 
-        <div className="rounded-2xl border border-rule bg-paper px-3 pt-2 pb-2 transition-colors focus-within:border-ink">
+        <div className="rounded-2xl border border-rule bg-paper px-2.5 pt-1.5 pb-1.5 transition-colors focus-within:border-ink">
           {files.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-1.5">
               {files.map((file, index) => (
@@ -971,10 +980,12 @@ const AssistantScreen: React.FC = () => {
                 ? 'Сначала нужен ключ или другая модель'
                 : waiting
                   ? 'Сначала ответьте на предложение выше'
-                  : 'Спросите о сервере…'
+                  : voice.listening
+                    ? 'Слушаю…'
+                    : 'Спросите о сервере…'
             }
             disabled={!configured || locked}
-            className="w-full resize-none bg-transparent! px-1 py-1.5 text-base leading-relaxed text-ink shadow-none! outline-none disabled:opacity-60"
+            className="w-full resize-none bg-transparent! px-1 py-1 text-[15px] leading-snug text-ink shadow-none! outline-none disabled:opacity-60 sm:text-base sm:leading-relaxed"
           />
 
           <div className="mt-1 flex items-center justify-between gap-2">
@@ -1023,19 +1034,43 @@ const AssistantScreen: React.FC = () => {
               )}
             </div>
 
-            <button
-              type="submit"
-              aria-label="Отправить"
-              disabled={!configured || locked || busy || (text.trim() === '' && files.length === 0)}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-opacity disabled:bg-wash disabled:text-faint"
-            >
-              <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {voice.supported && (
+                <button
+                  type="button"
+                  aria-label={voice.listening ? 'Остановить голосовой ввод' : 'Голосовой ввод'}
+                  aria-pressed={voice.listening}
+                  title={voice.listening ? 'Остановить голосовой ввод' : 'Голосовой ввод'}
+                  disabled={!configured || locked || busy}
+                  onClick={() => (voice.listening ? voice.stop() : voice.start(text))}
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
+                    voice.listening
+                      ? 'animate-pulse bg-accent text-on-accent'
+                      : 'text-mute hover:bg-wash hover:text-ink'
+                  }`}
+                >
+                  {voice.listening ? (
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                  ) : (
+                    <Mic className="h-4 w-4" />
+                  )}
+                </button>
+              )}
+
+              <button
+                type="submit"
+                aria-label="Отправить"
+                disabled={!configured || locked || busy || (text.trim() === '' && files.length === 0)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-opacity disabled:bg-wash disabled:text-faint"
+              >
+                <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
+              </button>
+            </div>
           </div>
         </div>
 
         {usageLine && (
-          <p className="mt-1.5 px-1 text-xs text-mute tabular-nums">{usageLine}</p>
+          <p className="mt-1 px-1 text-[11px] text-mute tabular-nums sm:text-xs">{usageLine}</p>
         )}
       </form>
 

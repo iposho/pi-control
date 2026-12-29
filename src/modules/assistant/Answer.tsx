@@ -51,7 +51,7 @@ function renderInline(parts: Inline[]): React.ReactNode {
 const List: React.FC<{list: ListBlock; nested?: boolean}> = ({list, nested = false}) => {
   const Tag = list.ordered ? 'ol' : 'ul';
   return (
-    <Tag className={nested ? 'mt-1 space-y-1' : 'space-y-1.5 lg:-ml-7'}>
+    <Tag className={nested ? 'mt-1 space-y-1' : 'space-y-1 lg:-ml-7'}>
       {list.items.map((item, index) => (
         <li key={index} className="flex gap-2">
           <span aria-hidden="true" className="w-5 shrink-0 text-mute tabular-nums lg:text-right">
@@ -93,9 +93,9 @@ const isHeading = (block: Block | undefined) =>
 export const Answer: React.FC<{text: string}> = ({text}) => {
   const blocks = React.useMemo(() => parseMarkdown(text), [text]);
   return (
-    <div className="break-words text-base leading-relaxed text-ink">
+    <div className="break-words text-[15px] leading-[1.5] text-ink sm:text-base sm:leading-relaxed">
       {blocks.map((block, index) => (
-        <div key={index} className={index === 0 ? '' : isHeading(block) ? 'mt-7' : isHeading(blocks[index - 1]) ? 'mt-1' : 'mt-3'}>
+        <div key={index} className={index === 0 ? '' : isHeading(block) ? 'mt-4 sm:mt-6' : isHeading(blocks[index - 1]) ? 'mt-1' : 'mt-2 sm:mt-2.5'}>
           {renderBlock(block)}
         </div>
       ))}

@@ -15,10 +15,12 @@ export type ThemeMode = 'dark' | 'light' | 'system';
 /**
  * Вид экранов. Меняет подачу, а не данные:
  * tables — выводы и таблицы; text — экран как записка словами, отмена вместо вопроса;
- * charts — у каждой цифры график за сутки и полоса нормы.
+ * charts — у каждой цифры график за сутки и полоса нормы;
+ * tj — серый холст, белые скруглённые листы и синий акцент;
+ * minimal — чистый монохром, нулевые скругления, тонкие линии без теней.
  */
-export type LayoutMode = 'tables' | 'text' | 'charts' | 'tj';
-export const LAYOUT_MODES: LayoutMode[] = ['tables', 'text', 'charts', 'tj'];
+export type LayoutMode = 'tables' | 'text' | 'charts' | 'tj' | 'minimal';
+export const LAYOUT_MODES: LayoutMode[] = ['tables', 'text', 'charts', 'tj', 'minimal'];
 
 export interface NotificationSettings {
   highCpuTemp: boolean;
@@ -215,10 +217,19 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     document.documentElement.dataset.layout = settings.layout;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute(
-        'content',
-        settings.layout === 'tj' ? (isDark ? '#121212' : '#f0f0f0') : isDark ? '#141414' : '#ffffff',
-      );
+      const themeColor =
+        settings.layout === 'tj'
+          ? isDark
+            ? '#121212'
+            : '#f0f0f0'
+          : settings.layout === 'minimal'
+            ? isDark
+              ? '#000000'
+              : '#ffffff'
+            : isDark
+              ? '#141414'
+              : '#ffffff';
+      meta.setAttribute('content', themeColor);
     }
   }, [resolvedTheme, settings.layout]);
 

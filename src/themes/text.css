@@ -670,3 +670,94 @@ html[data-layout='text'] .surface-card.device-card {
 html[data-layout='text'] .app-main > .grid > .device-card:not(:last-child) {
   margin-block-end: 0;
 }
+
+/*
+ * Две ступени кегля вместо четырёх: всё, что читают, набрано кеглем текста, подписи и пояснения — на ступень мельче.
+ * Раньше абзац, пояснение под ним и строка формы стояли рядом в 16, 14 и 19 px, и экран рябил.
+ */
+html[data-layout='text'] {
+  --text-sm: var(--text-base);
+  --text-xs: 1rem;
+  --text-base--line-height: 1.3;
+  --text-sm--line-height: 1.3;
+  --text-xs--line-height: 1.3;
+}
+
+html[data-layout='text'] .app-main :is([class*='text-[10px]'], [class*='text-[11px]'], [class*='text-[12px]'], [class*='text-[13px]']) {
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+/* Адреса, имена и версии — тем же кеглем, что подписи: моноширинный 13 px рядом с антиквой 19 px терялся. */
+html[data-layout='text'] :not(pre).font-mono-data,
+html[data-layout='text'] .app-main :not(pre).font-mono-data[class] {
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+/* Слово, по которому нажимают, синее, даже если внутри кнопки оно размечено цветом текста. */
+html[data-layout='text'] .app-main :is(button, a[href]):not([aria-current], [aria-pressed='true'], [role='switch'], :disabled) .text-ink:not(.text-danger) {
+  color: var(--link);
+}
+
+@media (hover: hover) {
+  html[data-layout='text'] .app-main :is(button, a[href]):not([aria-current], [aria-pressed='true'], [role='switch'], :disabled):hover .text-ink:not(.text-danger) {
+    color: var(--link-hover);
+  }
+}
+
+/* Действие стоит у левого края, как строка текста, а не по центру во всю ширину. */
+html[data-layout='text'] .app-main :is(button, a, label):is(.bg-wash, .bg-accent, .bg-danger, .btn):not(.command-list > *) {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+html[data-layout='text'] .app-main :is(button, a, label).w-full:is(.bg-wash, .bg-accent, .bg-danger, .btn):not(.command-list > *) {
+  width: auto;
+}
+
+/* Команды обслуживания: подчёркнуто только название команды, пояснение справа и под ним — обычный текст. */
+html[data-layout='text'] .command-list > button,
+html[data-layout='text'] .command-list > button.btn {
+  text-decoration: none;
+  min-height: 44px;
+  padding-block: 0.3lh;
+  align-items: baseline;
+  gap: 1em;
+}
+
+html[data-layout='text'] .command-list > button > span:first-child :is(.text-ink, .text-danger) {
+  font-size: var(--text-base);
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-thickness: 0.045em;
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+html[data-layout='text'] .command-list > button > span:first-child .text-danger {
+  font-weight: 700;
+}
+
+html[data-layout='text'] .command-list > button .text-mute {
+  font-family: var(--font-read);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* Пункт с галочкой — часть текста, а не подпись поля: набран антиквой, как абзац рядом. */
+html[data-layout='text'] label:has(> input:is([type='checkbox'], [type='radio'])) {
+  font-family: var(--font-read);
+}
+
+/* Произвольные кегли 14–17 px встают на общую ступень текста: описание погоды не мельче строки под ним. */
+html[data-layout='text'] .app-main :is([class*='text-[14px]'], [class*='text-[15px]'], [class*='text-[16px]'], [class*='text-[17px]']) {
+  font-size: var(--text-base);
+  line-height: 1.3;
+}
+
+/* Ссылки-действия внутри карточки устройства стоят у левого края, как остальной её текст. */
+html[data-layout='text'] .device-card :is(button, a) {
+  justify-content: flex-start;
+  text-align: left;
+}

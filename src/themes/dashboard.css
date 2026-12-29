@@ -1,0 +1,423 @@
+/*
+ * Вид «Дашборд»: плотная панель показателей.
+ * Холодный светлый холст, белые панели с тонкой рамкой, системный гротеск на 15 px,
+ * мелкие подписи, один фиолетово-синий акцент. На широком экране меню — колонка во всю
+ * высоту, а разделы встают в несколько колонок, чтобы меньше прокручивать.
+ * Применяется ко всем экранам через data-layout="dashboard" на <html>.
+ */
+html[data-layout='dashboard'] {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --paper: #f6f7f9;
+  --sheet: #ffffff;
+  --ink: #0f1419;
+  --mute: #56606e;
+  --faint: #7d8794;
+  --rule: #e4e7ec;
+  --wash: #eef0f3;
+  --wash-2: #e1e5ea;
+  --link: #3f3bd1;
+  --link-hover: #2a279c;
+  --accent: #4f46e5;
+  --on-accent: #ffffff;
+  --danger: #c8281c;
+  --warn: #a8530a;
+  --ok: #067647;
+  --radius-ui: 8px;
+  --panel-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  font-family: var(--font-sans);
+}
+
+html.dark[data-layout='dashboard'] {
+  --paper: #0b0d12;
+  --sheet: #12151c;
+  --ink: #f1f3f6;
+  --mute: #9aa3b2;
+  --faint: #6f7887;
+  --rule: #232834;
+  --wash: #1a1e27;
+  --wash-2: #252b38;
+  --link: #a5b4fc;
+  --link-hover: #c7d2fe;
+  --accent: #6366f1;
+  --on-accent: #ffffff;
+  --danger: #f97066;
+  --warn: #fdb022;
+  --ok: #47cd89;
+  --panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+html[data-layout='dashboard'] body,
+html[data-layout='dashboard'] button,
+html[data-layout='dashboard'] input,
+html[data-layout='dashboard'] textarea,
+html[data-layout='dashboard'] select {
+  font-family: var(--font-sans);
+}
+
+html[data-layout='dashboard'] body {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Заголовки сдержанные: размер держит плотность, а не плакат. */
+html[data-layout='dashboard'] .screen-title {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+html[data-layout='dashboard'] .section-title {
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+}
+
+html[data-layout='dashboard'] .figure {
+  font-size: 2rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+
+/* Панель: белый лист с тонкой рамкой. */
+html[data-layout='dashboard'] .surface-card {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: var(--panel-shadow);
+}
+
+@media (min-width: 640px) {
+  html[data-layout='dashboard'] .surface-card {
+    padding: 18px 20px;
+  }
+}
+
+html[data-layout='dashboard'] .border-ink {
+  border-color: var(--rule);
+}
+
+/* Каркас: на широком экране меню — панель во всю высоту у левого края, содержимое на всю ширину. */
+html[data-layout='dashboard'] .app-shell {
+  max-width: none;
+}
+
+html[data-layout='dashboard'] .app-aside {
+  width: 15rem;
+  padding: 1.25rem 1rem;
+  background: var(--sheet);
+  border-right: 1px solid var(--rule);
+}
+
+html[data-layout='dashboard'] .app-aside nav {
+  margin-top: 1.25rem;
+}
+
+html[data-layout='dashboard'] .app-aside nav a {
+  margin: 0;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 0.625rem;
+  border-radius: 6px;
+  color: var(--mute);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  html[data-layout='dashboard'] .app-aside nav a:hover {
+    background: var(--wash);
+    color: var(--ink);
+  }
+}
+
+html[data-layout='dashboard'] .app-aside nav a[aria-current='page'] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--link);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+html[data-layout='dashboard'] .app-aside nav a[aria-current='page'] > span:last-child:not(:first-child) {
+  color: var(--link);
+}
+
+@media (min-width: 1024px) {
+  html[data-layout='dashboard'] .app-header {
+    padding: 1.25rem 1.75rem 0;
+  }
+
+  html[data-layout='dashboard'] .app-main {
+    padding: 1.25rem 1.75rem 2.5rem;
+  }
+}
+
+/* Нижнее меню на телефоне: белая панель, текущий раздел цветом акцента. */
+html[data-layout='dashboard'] .app-tabbar {
+  background: var(--sheet);
+  border-top-color: var(--rule);
+}
+
+html[data-layout='dashboard'] .app-tabbar a[aria-current='page'] {
+  color: var(--link);
+}
+
+/*
+ * На широком экране разделы встают в две колонки, каждая панель остаётся целой.
+ * Экран, который сам раскладывает панели сеткой, не трогаем: две сетки друг в друге тесны.
+ */
+@media (min-width: 1280px) {
+  html[data-layout='dashboard'] .app-main > [class*='space-y-']:not(.home, :has([class*='lg:grid-cols'], [class*='xl:grid-cols'], nav)) {
+    column-count: 2;
+    column-gap: 1.25rem;
+    max-width: 1500px;
+  }
+
+  html[data-layout='dashboard'] .app-main > [class*='space-y-']:not(.home) > * {
+    break-inside: avoid;
+  }
+}
+
+html[data-layout='dashboard'] .app-main > [class*='space-y-'] > :not(:last-child) {
+  margin-block-end: 1.25rem;
+}
+
+html[data-layout='dashboard'] .app-main > [class*='space-y-'] > * {
+  margin-block-start: 0;
+}
+
+/* Главная: тревоги — узкие строки с цветной меткой, показатели — плитки с графиками. */
+html[data-layout='dashboard'] .home > * {
+  max-width: 1500px;
+}
+
+html[data-layout='dashboard'] .home-alerts-plain {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+
+html[data-layout='dashboard'] .home-alerts-plain > li {
+  background: color-mix(in srgb, var(--danger) 8%, var(--sheet));
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--rule));
+  border-radius: 10px;
+  padding: 0.25rem 0.875rem;
+}
+
+html[data-layout='dashboard'] .home-alerts-plain > li > button {
+  width: 100%;
+  min-height: 40px;
+  font-size: 0.875rem;
+}
+
+html[data-layout='dashboard'] .home-kpi {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 0.75rem;
+  border-top: 0;
+  padding-top: 0;
+}
+
+@media (max-width: 479px) {
+  html[data-layout='dashboard'] .home-kpi {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+html[data-layout='dashboard'] .home-kpi > button {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: var(--panel-shadow);
+}
+
+@media (hover: hover) {
+  html[data-layout='dashboard'] .home-kpi > button:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--rule));
+  }
+}
+
+html[data-layout='dashboard'] .home-kpi > button > span:first-child {
+  color: var(--mute);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+html[data-layout='dashboard'] .home-kpi > button > span:last-child {
+  margin-top: 0.375rem;
+}
+
+html[data-layout='dashboard'] .home-rest {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  column-gap: 2rem;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 4px 16px;
+  box-shadow: var(--panel-shadow);
+}
+
+html[data-layout='dashboard'] .home-rest > li > button {
+  min-height: 40px;
+}
+
+html[data-layout='dashboard'] .home-rest > li > button > span:first-child,
+html[data-layout='dashboard'] .home-rest > li > button > span:last-child > span:first-child {
+  font-size: 0.875rem;
+}
+
+/* Ссылки цвета акцента; подчёркивание остаётся — без него ссылку не узнать. */
+html[data-layout='dashboard'] .link,
+html[data-layout='dashboard'] a:not([class]),
+html[data-layout='dashboard'] .link-action,
+html[data-layout='dashboard'] button.text-link {
+  color: var(--link);
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+}
+
+/* Кнопки: белая с рамкой — обычная, залитая акцентом — главная. Без продавливания. */
+html[data-layout='dashboard'] .btn,
+html[data-layout='dashboard'] button.bg-wash,
+html[data-layout='dashboard'] label.bg-wash,
+html[data-layout='dashboard'] a.btn.bg-wash {
+  background: var(--sheet);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 1px var(--wash-2),
+    var(--panel-shadow);
+  font-weight: 500;
+  transition: background-color 0.12s ease;
+}
+
+html[data-layout='dashboard'] button.bg-accent:not([aria-pressed], [aria-current]),
+html[data-layout='dashboard'] a.bg-accent,
+html[data-layout='dashboard'] button.bg-danger {
+  border-radius: 8px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 2px rgba(16, 24, 40, 0.18);
+  font-weight: 600;
+}
+
+html[data-layout='dashboard'] .btn:active:not(:disabled),
+html[data-layout='dashboard'] button.bg-wash:active:not(:disabled),
+html[data-layout='dashboard'] label.bg-wash:active {
+  background: var(--wash);
+  transform: none;
+}
+
+html[data-layout='dashboard'] button.bg-accent:active:not(:disabled),
+html[data-layout='dashboard'] button.bg-danger:active:not(:disabled) {
+  filter: brightness(0.92);
+  transform: none;
+}
+
+@media (hover: hover) {
+  html[data-layout='dashboard'] button.bg-wash:hover:not(:disabled),
+  html[data-layout='dashboard'] label.bg-wash:hover {
+    background: var(--wash);
+  }
+}
+
+html[data-layout='dashboard'] .btn.bg-paper {
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 45%, var(--rule));
+}
+
+html[data-layout='dashboard'] button.bg-accent[aria-pressed] {
+  border-radius: 8px;
+}
+
+html[data-layout='dashboard'] .command-list {
+  gap: 0;
+  border-top: 1px solid var(--rule);
+}
+
+html[data-layout='dashboard'] .command-list > button {
+  background: transparent;
+  border-radius: 0;
+  border-bottom: 1px solid var(--rule);
+  box-shadow: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+html[data-layout='dashboard'] .segmented {
+  --seg-radius: 8px;
+  --seg-on: var(--sheet);
+  background: var(--wash);
+}
+
+html[data-layout='dashboard'] .segmented > button {
+  min-height: 32px;
+  font-size: 0.8125rem;
+}
+
+html[data-layout='dashboard'] .segmented > button[aria-pressed='true'] {
+  font-weight: 600;
+  box-shadow:
+    0 0 0 1px var(--rule),
+    var(--panel-shadow);
+}
+
+html[data-layout='dashboard'] input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not(.time-inline),
+html[data-layout='dashboard'] textarea,
+html[data-layout='dashboard'] select {
+  background-color: var(--sheet);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 1px var(--wash-2),
+    var(--panel-shadow);
+}
+
+html[data-layout='dashboard'] input:not([type='range']):not([type='checkbox']):not([type='radio']):not(.time-inline):focus-visible,
+html[data-layout='dashboard'] textarea:focus-visible,
+html[data-layout='dashboard'] select:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+html[data-layout='dashboard'] :focus-visible {
+  outline-color: var(--accent);
+}
+
+html[data-layout='dashboard'] [role='switch'][aria-checked='true'] > span:last-child {
+  background: var(--accent);
+}
+
+html[data-layout='dashboard'] .sheet {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 20px 48px rgba(16, 24, 40, 0.24);
+}
+
+@media (min-width: 640px) {
+  html[data-layout='dashboard'] .sheet {
+    border-radius: 14px;
+  }
+}
+
+html[data-layout='dashboard'] .animate-toast {
+  border-radius: 10px;
+}
+
+/* Разделы настроек: текущий — как в главном меню, подсветкой, а не заливкой. */
+html[data-layout='dashboard'] nav[aria-label='Разделы настроек'] button {
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+
+html[data-layout='dashboard'] nav[aria-label='Разделы настроек'] button[aria-current='page'] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--link);
+  font-weight: 600;
+}

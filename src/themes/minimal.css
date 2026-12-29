@@ -1,0 +1,379 @@
+/*
+ * Вид «Минимализм»: страница из начала девяностых, без фанатизма.
+ * Серый фон первых браузеров, Times, синие подчёркнутые ссылки, выпуклые серые кнопки,
+ * вдавленные поля и рельефные линейки между разделами. Бегущих строк и мигания нет.
+ * Применяется ко всем экранам через data-layout="minimal" на <html>.
+ */
+html[data-layout='minimal'] {
+  --font-sans: 'Times New Roman', Times, 'Liberation Serif', serif;
+  --font-mono: 'Courier New', Courier, monospace;
+  --paper: #c0c0c0;
+  --ink: #000000;
+  --mute: #404040;
+  --faint: #5c5c5c;
+  --rule: #808080;
+  --wash: #c0c0c0;
+  --wash-2: #a8a8a8;
+  --link: #0000ee;
+  --link-hover: #ee0000;
+  --accent: #000080;
+  --on-accent: #ffffff;
+  --danger: #b00000;
+  --warn: #7a4a00;
+  --ok: #006000;
+  --radius-ui: 0px;
+  /* Грани рельефа: свет сверху слева, тень снизу справа. */
+  --bevel-light: #ffffff;
+  --bevel-dark: #808080;
+  --bevel-edge: #000000;
+  --field: #ffffff;
+  font-family: var(--font-sans);
+}
+
+html.dark[data-layout='minimal'] {
+  --paper: #2b2b2b;
+  --ink: #e0e0e0;
+  --mute: #b0b0b0;
+  --faint: #8f8f8f;
+  --rule: #5a5a5a;
+  --wash: #2b2b2b;
+  --wash-2: #3a3a3a;
+  --link: #8ab4ff;
+  --link-hover: #ff8a80;
+  --accent: #8ab4ff;
+  --on-accent: #000000;
+  --danger: #ff8a80;
+  --warn: #f0b060;
+  --ok: #80d090;
+  --bevel-light: #5e5e5e;
+  --bevel-dark: #111111;
+  --bevel-edge: #000000;
+  --field: #1c1c1c;
+}
+
+html[data-layout='minimal'] body,
+html[data-layout='minimal'] button,
+html[data-layout='minimal'] input,
+html[data-layout='minimal'] textarea,
+html[data-layout='minimal'] select {
+  font-family: var(--font-sans);
+}
+
+/* Скруглений, теней и движения тогда не было. */
+html[data-layout='minimal'] [class*='rounded-'] {
+  border-radius: 0;
+}
+
+html[data-layout='minimal'] [class*='shadow-'] {
+  box-shadow: none;
+}
+
+html[data-layout='minimal'] .animate-sheet-up,
+html[data-layout='minimal'] .animate-backdrop,
+html[data-layout='minimal'] .animate-toast {
+  animation: none;
+}
+
+/* Заголовки — жирная антиква, как <h1> и <h2> без единого стиля. */
+html[data-layout='minimal'] .screen-title {
+  font-size: 2rem;
+  line-height: 1.15;
+  letter-spacing: 0;
+}
+
+@media (min-width: 1024px) {
+  html[data-layout='minimal'] .screen-title {
+    font-size: 2.25rem;
+  }
+}
+
+html[data-layout='minimal'] .section-title {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
+html[data-layout='minimal'] h1,
+html[data-layout='minimal'] h2,
+html[data-layout='minimal'] h3 {
+  letter-spacing: 0;
+}
+
+html[data-layout='minimal'] .figure {
+  font-size: 2.25rem;
+  letter-spacing: 0;
+}
+
+html[data-layout='minimal'] code,
+html[data-layout='minimal'] .font-mono-data {
+  font-family: var(--font-mono);
+}
+
+/* Раздел начинается рельефной линейкой — так рисовался <hr>. */
+html[data-layout='minimal'] .surface-card {
+  border-top: 2px groove var(--bevel-light);
+  padding-top: 0.75rem;
+}
+
+html[data-layout='minimal'] .border-ink {
+  border-color: var(--rule);
+}
+
+/* Ссылки: синие и подчёркнутые, под нажатием краснеют. Действие на этом же экране — пунктир. */
+html[data-layout='minimal'] .link,
+html[data-layout='minimal'] a:not([class]),
+html[data-layout='minimal'] .link-action,
+html[data-layout='minimal'] button.text-link {
+  color: var(--link);
+  text-decoration-color: currentColor;
+}
+
+/* Меню — маркированный список ссылок. */
+html[data-layout='minimal'] .app-aside {
+  border-right: 2px groove var(--bevel-light);
+}
+
+html[data-layout='minimal'] .app-aside nav a {
+  background: transparent;
+  color: var(--link);
+  text-decoration: underline;
+}
+
+html[data-layout='minimal'] .app-aside nav a > span:first-child::before {
+  content: '•';
+  display: inline-block;
+  width: 1em;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+html[data-layout='minimal'] .app-aside nav a[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+html[data-layout='minimal'] .app-aside nav a[aria-current='page'] > span:last-child:not(:first-child) {
+  color: var(--mute);
+}
+
+html[data-layout='minimal'] nav[aria-label='Разделы настроек'] button {
+  background: transparent;
+  color: var(--link);
+  text-decoration: underline;
+}
+
+html[data-layout='minimal'] nav[aria-label='Разделы настроек'] button[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* Нижнее меню на телефоне — выпуклая серая панель со словами. */
+html[data-layout='minimal'] .app-tabbar {
+  border-top: 2px solid var(--bevel-light);
+  box-shadow: 0 -1px 0 var(--bevel-dark);
+}
+
+html[data-layout='minimal'] .app-tabbar svg,
+html[data-layout='minimal'] .app-tabbar a > span[aria-hidden='true'] {
+  display: none;
+}
+
+html[data-layout='minimal'] .app-tabbar a {
+  min-height: 48px;
+  color: var(--link);
+}
+
+html[data-layout='minimal'] .app-tabbar a > span:last-child {
+  font-size: 0.9375rem;
+  text-decoration: underline;
+}
+
+html[data-layout='minimal'] .app-tabbar a[aria-current='page'] {
+  color: var(--ink);
+}
+
+html[data-layout='minimal'] .app-tabbar a[aria-current='page'] > span:last-child {
+  text-decoration: none;
+}
+
+/* Кнопка — серая и выпуклая; под нажатием вдавлена. Главная обведена чёрным, как кнопка по умолчанию. */
+html[data-layout='minimal'] .btn,
+html[data-layout='minimal'] button.bg-wash,
+html[data-layout='minimal'] label.bg-wash,
+html[data-layout='minimal'] a.btn.bg-wash,
+html[data-layout='minimal'] button.bg-accent:not([aria-pressed], [aria-current]),
+html[data-layout='minimal'] a.bg-accent,
+html[data-layout='minimal'] button.bg-danger,
+html[data-layout='minimal'] .command-list > button {
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid;
+  border-color: var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+  border-radius: 0;
+  box-shadow: none;
+  font-weight: 400;
+  transform: none;
+  transition: none;
+}
+
+html[data-layout='minimal'] button.bg-accent:not([aria-pressed], [aria-current]),
+html[data-layout='minimal'] a.bg-accent {
+  font-weight: 700;
+  outline: 1px solid var(--bevel-edge);
+}
+
+html[data-layout='minimal'] button.bg-danger,
+html[data-layout='minimal'] .btn.bg-paper {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+html[data-layout='minimal'] .btn:active:not(:disabled),
+html[data-layout='minimal'] button.bg-wash:active:not(:disabled),
+html[data-layout='minimal'] label.bg-wash:active,
+html[data-layout='minimal'] button.bg-accent:not([aria-pressed], [aria-current]):active:not(:disabled),
+html[data-layout='minimal'] button.bg-danger:active:not(:disabled),
+html[data-layout='minimal'] .command-list > button:active:not(:disabled) {
+  border-color: var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+  box-shadow: none;
+  transform: none;
+}
+
+html[data-layout='minimal'] button:disabled {
+  color: var(--faint);
+}
+
+/* Выбранная плитка и выбранное положение — вдавленная кнопка. */
+html[data-layout='minimal'] button.bg-accent[aria-pressed],
+html[data-layout='minimal'] button.min-h-\[68px\].bg-accent {
+  background: var(--wash-2);
+  color: var(--ink);
+  border: 2px solid;
+  border-color: var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+  font-weight: 700;
+}
+
+html[data-layout='minimal'] .segmented {
+  gap: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+html[data-layout='minimal'] .segmented > button {
+  background: var(--paper);
+  border: 2px solid;
+  border-color: var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-layout='minimal'] .segmented > button[aria-pressed='true'] {
+  background: var(--wash-2);
+  border-color: var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+  box-shadow: none;
+}
+
+/* Поля — белые и вдавленные. */
+html[data-layout='minimal'] input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not(.time-inline),
+html[data-layout='minimal'] textarea,
+html[data-layout='minimal'] select {
+  background-color: var(--field);
+  border: 2px solid;
+  border-color: var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-layout='minimal'] input:not([type='range']):not([type='checkbox']):not([type='radio']):not(.time-inline):focus-visible,
+html[data-layout='minimal'] textarea:focus-visible,
+html[data-layout='minimal'] select:focus-visible {
+  outline: 1px dotted var(--ink);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+/* Выключатель — флажок: вдавленный белый квадрат с галочкой. */
+html[data-layout='minimal'] [role='switch'] > span:last-child {
+  width: 20px;
+  height: 20px;
+  justify-content: center;
+  background: var(--field);
+  border: 2px solid;
+  border-color: var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+  border-radius: 0;
+}
+
+html[data-layout='minimal'] [role='switch'] > span:last-child > span {
+  display: none;
+}
+
+html[data-layout='minimal'] [role='switch'][aria-checked='true'] > span:last-child::before {
+  content: '✓';
+  color: var(--ink);
+  font: 700 15px/1 Arial, sans-serif;
+}
+
+html[data-layout='minimal'] input[type='range'].pi-slider {
+  height: 4px;
+  border-radius: 0;
+}
+
+html[data-layout='minimal'] input[type='range'].pi-slider::-webkit-slider-thumb {
+  width: 14px;
+  height: 24px;
+  border: 2px solid;
+  border-color: var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+  border-radius: 0;
+  background: var(--paper);
+  box-shadow: none;
+}
+
+html[data-layout='minimal'] input[type='range'].pi-slider::-moz-range-thumb {
+  width: 14px;
+  height: 24px;
+  border: 2px solid;
+  border-color: var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+  border-radius: 0;
+  background: var(--paper);
+  box-shadow: none;
+}
+
+/* Окно поверх страницы — выпуклая серая панель с чёрным краем. */
+html[data-layout='minimal'] .sheet,
+html[data-layout='minimal'] .animate-toast {
+  border: 2px solid;
+  border-color: var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+  border-radius: 0;
+  outline: 1px solid var(--bevel-edge);
+  box-shadow: none;
+}
+
+/* Тревоги на главной: строка со звёздочкой, без заливки. */
+html[data-layout='minimal'] .home-alerts > li {
+  background: transparent;
+  color: var(--danger);
+  border-left: 0;
+}
+
+/* Чат помощника: реплика — цитата с отбивкой слева. */
+html[data-layout='minimal'] div.rounded-2xl.bg-wash {
+  background: transparent;
+  border-left: 2px groove var(--bevel-light);
+  padding: 0.25rem 0 0.25rem 0.75rem;
+}
+
+html[data-layout='minimal'] div.rounded-full.bg-wash {
+  display: none;
+}
+
+/* Шапка одной высоты на всех экранах: заголовок занимает ровно строку значков, 44 px. */
+@media (max-width: 1023px) {
+  html[data-layout='minimal'] .app-header .screen-title {
+    padding-top: 0;
+    padding-bottom: 0;
+    line-height: 44px;
+  }
+}

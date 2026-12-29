@@ -640,11 +640,18 @@ export interface PhoneStatus {
   checkedAt: string;
 }
 
+/** Устройства экрана «Устройства», которые можно переименовать и убрать. */
+export type DeviceId = 'tv' | 'xbox' | 'secondTv' | 'phone';
+
 export interface DevicesSettings {
   tvUrl: string;
   /** Адрес телевизора, найденный поиском в сети. */
   tvFound: string;
   phoneUrl: string;
+  /** Свои названия устройств; нет записи — название по умолчанию. */
+  names: Partial<Record<DeviceId, string>>;
+  /** Устройства, убранные с экрана. */
+  hidden: DeviceId[];
   canEdit: boolean;
 }
 
@@ -1280,7 +1287,12 @@ export const api = {
     async getSettings(): Promise<DevicesSettings> {
       return request<DevicesSettings>('GET', '/devices/settings');
     },
-    async saveSettings(patch: {tvUrl?: string; phoneUrl?: string}): Promise<ActionResult> {
+    async saveSettings(patch: {
+      tvUrl?: string;
+      phoneUrl?: string;
+      names?: Partial<Record<DeviceId, string>>;
+      hidden?: DeviceId[];
+    }): Promise<ActionResult> {
       return request<ActionResult>('PUT', '/devices/settings', patch);
     },
   },

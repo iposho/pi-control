@@ -117,7 +117,7 @@ const Alerts: React.FC<{items: AttentionItem[]}> = ({items}) => {
   const {navigateTo} = useApp();
   if (items.length === 0) return null;
   return (
-    <ul aria-label="Требует внимания" className="max-w-2xl space-y-2">
+    <ul aria-label="Требует внимания" className="home-alerts max-w-2xl space-y-2">
       {items.map((item) => {
         const [title, detail] = item.text.split(' — ');
         return (
@@ -209,7 +209,7 @@ const ServerSentence: React.FC<{status: SystemStatus | null; data: HomeData; sho
 const Rest: React.FC<{tiles: Tile[]; skip?: string[]}> = ({tiles, skip = []}) => {
   const {navigateTo} = useApp();
   return (
-    <ul aria-label="Разделы" className="max-w-2xl border-t border-ink">
+    <ul aria-label="Разделы" className="home-rest max-w-2xl border-t border-ink">
       {tiles
         .filter((tile) => !skip.includes(tile.id))
         .map((tile) => (
@@ -562,7 +562,7 @@ const HomeCharts: React.FC<{data: HomeData}> = ({data}) => {
   return (
     <>
       {attention.length > 0 && (
-        <ul aria-label="Требует внимания" className="max-w-2xl">
+        <ul aria-label="Требует внимания" className="home-alerts-plain max-w-2xl">
           {attention.map((item) => (
             <li key={item.id}>
               <button
@@ -585,7 +585,7 @@ const HomeCharts: React.FC<{data: HomeData}> = ({data}) => {
         </p>
       )}
       {cells.length > 0 && (
-        <div className="grid max-w-2xl grid-cols-2 gap-x-6 gap-y-4 border-t border-ink pt-3 sm:grid-cols-3">
+        <div className="home-kpi grid max-w-2xl grid-cols-2 gap-x-6 gap-y-4 border-t border-ink pt-3 sm:grid-cols-3">
           {cells.map((cell) => (
             <button key={cell.id} type="button" onClick={() => navigateTo(cell.route)} className="min-w-0 text-left">
               <span className="block truncate text-xs text-mute">{cell.label}</span>
@@ -823,7 +823,7 @@ export const HomeScreen: React.FC = () => {
   const updatedLabel = formatTimeShort(lastUpdatedAt ?? data.statusUpdatedAt);
 
   return (
-    <div className="space-y-7">
+    <div className="home space-y-7">
       {!isOnline && (
         <p className="max-w-2xl text-base">
           <b className="bg-accent px-1 text-on-accent">Нет соединения.</b> Показываю то, что успело загрузиться.
@@ -831,7 +831,7 @@ export const HomeScreen: React.FC = () => {
       )}
       {settings.layout === 'text' ? (
         <HomeText data={data} />
-      ) : settings.layout === 'charts' ? (
+      ) : settings.layout === 'charts' || settings.layout === 'dashboard' || settings.layout === 'avant' ? (
         <HomeCharts data={data} />
       ) : settings.layout === 'minimal' ? (
         <HomeMinimal data={data} />

@@ -31,7 +31,7 @@ export const SearchBox: React.FC<{autoFocus?: boolean}> = ({autoFocus}) => {
           autoFocus={autoFocus}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Раздел, настройка, контейнер, статья справки"
+          placeholder="Раздел, настройка, контейнер"
           className="mt-1 min-h-[44px] w-full rounded-ui border border-rule bg-paper px-3 text-base text-ink outline-none focus:border-ink"
         />
       </label>

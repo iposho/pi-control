@@ -1,0 +1,235 @@
+/*
+ * Вид «Графики» (style-lebedev): у каждой цифры график, а вокруг — студийная вёрстка.
+ * Текст антиквой, подписи и кнопки гротеском, меню на чёрном поле, главное действие —
+ * синяя пилюля, цвета плоские и чистые, пояснения на кремовой подложке.
+ * Шрифты системные: приложение открывается без сети.
+ */
+html[data-layout='charts'] {
+  --font-serif: Charter, 'Bitstream Charter', 'Iowan Old Style', 'PT Serif', Georgia, serif;
+  --font-ui: 'PT Sans', 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif;
+  --paper: #ffffff;
+  --ink: #000000;
+  --mute: #5f5f5f;
+  --faint: #8a8a8a;
+  --rule: rgba(0, 0, 0, 0.16);
+  --wash: #f3f3eb;
+  --wash-2: #e6e6d8;
+  --link: #0064c8;
+  --link-hover: #ed1c24;
+  --accent: #000000;
+  --on-accent: #ffffff;
+  --pill: #3945ef;
+  --danger: #ed1c24;
+  --warn: #a85f00;
+  --ok: #008c44;
+  --radius-ui: 4px;
+  font-family: var(--font-serif);
+}
+
+html.dark[data-layout='charts'] {
+  --paper: #111111;
+  --ink: #f2f2f2;
+  --mute: #a3a3a3;
+  --faint: #7a7a7a;
+  --rule: rgba(255, 255, 255, 0.2);
+  --wash: #22221d;
+  --wash-2: #303029;
+  --link: #5aa9ff;
+  --link-hover: #ff6b6b;
+  --accent: #f2f2f2;
+  --on-accent: #111111;
+  --pill: #5661ff;
+  --danger: #ff5a5f;
+  --warn: #f0a93a;
+  --ok: #3ecf7c;
+}
+
+html[data-layout='charts'] body {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+/* Всё, чем управляют и что подписывает, — гротеском. */
+html[data-layout='charts'] button,
+html[data-layout='charts'] input,
+html[data-layout='charts'] select,
+html[data-layout='charts'] textarea,
+html[data-layout='charts'] label,
+html[data-layout='charts'] nav,
+html[data-layout='charts'] th,
+html[data-layout='charts'] dt,
+html[data-layout='charts'] .figure,
+html[data-layout='charts'] .text-xs,
+html[data-layout='charts'] .text-sm,
+html[data-layout='charts'] .tabular-nums {
+  font-family: var(--font-ui);
+}
+
+/* Заголовок экрана — светлая крупная антиква. */
+html[data-layout='charts'] .screen-title {
+  font-family: var(--font-serif);
+  font-size: 2.5rem;
+  line-height: 1.1;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+@media (min-width: 1024px) {
+  html[data-layout='charts'] .screen-title {
+    font-size: 3.5rem;
+  }
+}
+
+html[data-layout='charts'] .section-title {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* Раздел отбит толстой чёрной линейкой. */
+html[data-layout='charts'] .surface-card {
+  border-top: 3px solid var(--ink);
+  padding-top: 0.875rem;
+}
+
+/* Меню — чёрная полоса: текущее белое и не ссылка, соседи серые. */
+html[data-layout='charts'] .app-aside {
+  background: #000000;
+  color: #ffffff;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+html[data-layout='charts'] .app-aside > div > button,
+html[data-layout='charts'] .app-aside .text-mute {
+  color: #ffffff;
+}
+
+html[data-layout='charts'] .app-aside nav a {
+  background: transparent;
+  color: #c4c4c4;
+}
+
+@media (hover: hover) {
+  html[data-layout='charts'] .app-aside nav a:hover {
+    color: #ffffff;
+  }
+}
+
+html[data-layout='charts'] .app-aside nav a[aria-current='page'] {
+  background: transparent;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+html[data-layout='charts'] .app-aside nav a[aria-current='page'] > span:last-child:not(:first-child) {
+  color: #c4c4c4;
+}
+
+@media (min-width: 1024px) {
+  html[data-layout='charts'] .app-shell {
+    max-width: none;
+  }
+
+  html[data-layout='charts'] .app-main,
+  html[data-layout='charts'] .app-header {
+    max-width: 62rem;
+  }
+}
+
+html[data-layout='charts'] .app-tabbar {
+  background: #000000;
+  border-top-color: #000000;
+}
+
+html[data-layout='charts'] .app-tabbar a {
+  color: #c4c4c4;
+}
+
+html[data-layout='charts'] .app-tabbar a[aria-current='page'] {
+  color: #ffffff;
+}
+
+html[data-layout='charts'] .app-tabbar a > span[aria-hidden='true'] {
+  background: #ffffff;
+}
+
+/* Главное действие — синяя пилюля, одна на экран. */
+html[data-layout='charts'] button.bg-accent:not([aria-pressed], [aria-current]),
+html[data-layout='charts'] a.bg-accent {
+  background: var(--pill);
+  color: #ffffff;
+  border-radius: 999px;
+  box-shadow: none;
+  font-weight: 700;
+}
+
+html[data-layout='charts'] .link,
+html[data-layout='charts'] a:not([class]),
+html[data-layout='charts'] .link-action,
+html[data-layout='charts'] button.text-link {
+  color: var(--link);
+  font-family: inherit;
+}
+
+html[data-layout='charts'] .home-kpi {
+  border-top-width: 3px;
+}
+
+/* Обычная кнопка — кремовая пилюля; под нажатием темнеет, не продавливается. */
+html[data-layout='charts'] .btn,
+html[data-layout='charts'] button.bg-wash,
+html[data-layout='charts'] label.bg-wash,
+html[data-layout='charts'] button.bg-danger {
+  border-radius: 999px;
+  box-shadow: none;
+  font-weight: 700;
+}
+
+html[data-layout='charts'] .btn:not(.bg-accent, .bg-danger, .bg-paper),
+html[data-layout='charts'] button.bg-wash,
+html[data-layout='charts'] label.bg-wash {
+  background: var(--wash);
+}
+
+html[data-layout='charts'] .btn.bg-paper {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+
+html[data-layout='charts'] .btn:active:not(:disabled),
+html[data-layout='charts'] button.bg-wash:active:not(:disabled),
+html[data-layout='charts'] button.bg-accent:active:not(:disabled),
+html[data-layout='charts'] button.bg-danger:active:not(:disabled) {
+  box-shadow: none;
+  transform: none;
+  filter: brightness(0.92);
+}
+
+/* Команды обслуживания — строки на кремовой подложке, а не пилюли во всю ширину. */
+html[data-layout='charts'] .command-list {
+  gap: 2px;
+}
+
+html[data-layout='charts'] .command-list > button {
+  border-radius: 4px;
+}
+
+html[data-layout='charts'] .segmented {
+  --seg-radius: 999px;
+}
+
+html[data-layout='charts'] .figure {
+  letter-spacing: -0.025em;
+}
+
+/* Шапка одной высоты на всех экранах: крупный заголовок занимает ровно строку значков, 44 px. */
+@media (max-width: 1023px) {
+  html[data-layout='charts'] .app-header .screen-title {
+    padding-top: 0;
+    padding-bottom: 0;
+    line-height: 44px;
+  }
+}

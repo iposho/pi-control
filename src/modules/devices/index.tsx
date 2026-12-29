@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Tv} from 'lucide-react';
-import {api, type DevicesSettings, type PhoneStatus, type TvStatus} from '../../api/client';
+import {api, type DeviceId, type DevicesSettings, type PhoneStatus, type TvStatus} from '../../api/client';
 import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/States';
 import {useApp} from '../../context/AppContext';
 import {useApiQuery} from '../../hooks/useApiQuery';
@@ -11,8 +11,6 @@ import type {AppModule} from '../../types/module';
 import {KettleCard} from './Kettle';
 import {degrees, durationWords, formatBytes, num, withUnit} from '../../utils/format';
 
-const card = 'surface-card ';
-const heading = 'section-title text-ink ';
 const muted = 'text-mute ';
 const field =
   'mt-1 min-h-[44px] w-full rounded-ui border border-rule bg-paper px-3 text-sm text-ink outline-none focus:border-ink ';
@@ -61,16 +59,161 @@ function phoneSummary(phone: PhoneStatus): string {
   return phone.battery?.level != null ? charge(phone.battery.level) : 'на связи';
 }
 
+/** Строки «подпись — значение» внутри карточки: на широком экране в две колонки, без линеек. */
 const Rows: React.FC<{rows: (readonly [string, string] | null)[]}> = ({rows}) => (
-  <dl className="mt-3 divide-y divide-rule text-sm">
+  <dl className="grid grid-cols-1 gap-x-12 text-sm sm:grid-cols-2">
     {rows.filter((row) => row !== null).map(([label, value]) => (
-      <div key={label} className="flex items-baseline justify-between gap-4 py-2.5">
+      <div key={label} className="flex items-baseline justify-between gap-4 py-2">
         <dt className={`shrink-0 ${muted}`}>{label}</dt>
         <dd className="min-w-0 break-words text-right tabular-nums text-ink">{value}</dd>
       </div>
     ))}
   </dl>
 );
+
+/** Названия по умолчанию: ими устройство зовётся, пока его не переименовали. */
+const DEFAULT_NAMES: Record<DeviceId, string> = {
+  tv: 'Телевизор',
+  xbox: 'Xbox',
+  secondTv: 'Второй телевизор',
+  phone: 'Телефон',
+};
+
+interface AddressField {
+  key: 'tvUrl' | 'phoneUrl';
+  placeholder: string;
+  hint: string;
+}
+
+/**
+ * Карточка устройства во всю ширину: название, состояние и под ними подробности в две колонки.
+ * Суперпользователь здесь же переименовывает устройство, меняет его адрес и убирает с экрана.
+ */
+const DeviceCard: React.FC<{
+  id: DeviceId;
+  /** Модель или имя из Home Assistant — уточнение после названия. */
+  model?: string | null;
+  status: React.ReactNode;
+  /** Что сейчас на экране устройства; строка под состоянием. */
+  now?: string | null;
+  settings: DevicesSettings | null;
+  address?: AddressField;
+  onChanged: () => void;
+  children?: React.ReactNode;
+}> = ({id, model, status, now, settings, address, onChanged, children}) => {
+  const {showToast} = useApp();
+  const title = settings?.names[id] ?? DEFAULT_NAMES[id];
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const open = () => {
+    setName(settings?.names[id] ?? '');
+    setUrl(address && settings ? settings[address.key] : '');
+    setEditing(true);
+  };
+
+  const send = (patch: Parameters<typeof api.devices.saveSettings>[0], done: string) => {
+    setBusy(true);
+    api.devices
+      .saveSettings(patch)
+      .then(() => {
+        showToast({title: done, variant: 'success'});
+        setEditing(false);
+        onChanged();
+      })
+      .catch((err: unknown) =>
+        showToast({title: 'Не сохранилось', description: err instanceof Error ? err.message : undefined, variant: 'error'})
+      )
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <article className="surface-card device-card">
+      <h2 className={`text-sm ${muted}`}>
+        {title}
+        {model && model !== title ? ` · ${model}` : ''}
+      </h2>
+      <p className="mt-1 section-title tabular-nums text-ink">{status}</p>
+      {now && <p className="mt-1 text-base text-ink">{now}</p>}
+      {children && <div className="mt-3 min-w-0">{children}</div>}
+
+      {settings?.canEdit && !editing && (
+        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <button type="button" onClick={open} className="link-action min-h-[44px] sm:min-h-0">
+            Переименовать{address ? ' или сменить адрес' : ''}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              send(
+                {hidden: [...settings.hidden, id]},
+                `${title}: убрано с экрана. Вернуть можно внизу страницы`
+              )
+            }
+            className="link-action min-h-[44px] sm:min-h-0"
+          >
+            Убрать с экрана
+          </button>
+        </p>
+      )}
+
+      {settings?.canEdit && editing && (
+        <form
+          className="mt-5 grid max-w-3xl grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            send(
+              {names: {[id]: name.trim()}, ...(address ? {[address.key]: url.trim()} : {})},
+              'Сохранено'
+            );
+          }}
+        >
+          <label className={`block text-xs ${muted}`}>
+            Название
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder={DEFAULT_NAMES[id]}
+              maxLength={40}
+              autoFocus
+              className={field}
+            />
+          </label>
+          {address && (
+            <label className={`block text-xs ${muted}`}>
+              Адрес
+              <input
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                placeholder={address.placeholder}
+                inputMode="url"
+                className={field}
+              />
+            </label>
+          )}
+          <p className={`text-xs ${muted} sm:col-span-2`}>
+            Пустое название — «{DEFAULT_NAMES[id]}».{address ? ` ${address.hint}` : ''}
+          </p>
+          <p className="flex flex-wrap items-center gap-x-5 gap-y-2 sm:col-span-2">
+            <button
+              type="submit"
+              disabled={busy}
+              className="min-h-[44px] rounded-ui bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-50"
+            >
+              Сохранить
+            </button>
+            <button type="button" onClick={() => setEditing(false)} className="link-action min-h-[44px] text-sm">
+              Не менять
+            </button>
+          </p>
+        </form>
+      )}
+    </article>
+  );
+};
 
 const DevicesWidget: React.FC = () => {
   const tv = useApiQuery('devices_tv', api.devices.getTv);
@@ -100,53 +243,6 @@ const DevicesWidget: React.FC = () => {
   );
 };
 
-const AddressForm: React.FC<{settings: DevicesSettings; onSaved: () => void}> = ({settings, onSaved}) => {
-  const {showToast} = useApp();
-  const [tvUrl, setTvUrl] = useState(settings.tvUrl);
-  const [phoneUrl, setPhoneUrl] = useState(settings.phoneUrl);
-  const [busy, setBusy] = useState(false);
-
-  return (
-    <form
-      className={card}
-      onSubmit={(event) => {
-        event.preventDefault();
-        setBusy(true);
-        api.devices
-          .saveSettings({tvUrl: tvUrl.trim(), phoneUrl: phoneUrl.trim()})
-          .then((result) => {
-            showToast({title: result.message, variant: 'success'});
-            onSaved();
-          })
-          .catch((err: unknown) =>
-            showToast({title: 'Не сохранилось', description: err instanceof Error ? err.message : undefined, variant: 'error'})
-          )
-          .finally(() => setBusy(false));
-      }}
-    >
-      <h2 className={heading}>Адреса устройств</h2>
-      <label className={`mt-3 block text-xs ${muted}`}>
-        Телевизор
-        <input value={tvUrl} onChange={(event) => setTvUrl(event.target.value)} placeholder={settings.tvFound || 'http://192.168.1.13:8765'} inputMode="url" className={field} />
-      </label>
-      <p className={`mt-1 text-xs ${muted}`}>
-        Пустое поле — сервер сам ищет телевизор в домашней сети
-        {settings.tvFound ? `; сейчас найден ${settings.tvFound}.` : '.'}
-      </p>
-      <label className={`mt-3 block text-xs ${muted}`}>
-        Телефон
-        <input value={phoneUrl} onChange={(event) => setPhoneUrl(event.target.value)} placeholder="http://192.168.1.20:8091" inputMode="url" className={field} />
-      </label>
-      <p className={`mt-1 text-xs ${muted}`}>
-        Адрес телефона в домашней сети и порт приложения, которое отдаёт его состояние.
-      </p>
-      <button type="submit" disabled={busy} className="mt-4 min-h-[44px] rounded-ui bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-50">
-        Сохранить
-      </button>
-    </form>
-  );
-};
-
 const DevicesScreen: React.FC = () => {
   const tv = useApiQuery('devices_tv', api.devices.getTv);
   const phone = useApiQuery('devices_phone', api.devices.getPhone);
@@ -162,63 +258,86 @@ const DevicesScreen: React.FC = () => {
   const media = t.media;
   const p = phone.data;
   const active = t.inputs.filter((input) => input.state !== 'disconnected');
+  const hidden = new Set<DeviceId>(settings?.hidden ?? []);
+  const nameOf = (id: DeviceId) => settings?.names[id] ?? DEFAULT_NAMES[id];
+  /** Название внутри фразы: обычное слово со строчной, своё название и Xbox — как написаны. */
+  const inPhrase = (id: DeviceId, first: boolean) =>
+    settings?.names[id] ?? (first || id === 'xbox' ? DEFAULT_NAMES[id] : DEFAULT_NAMES[id].toLowerCase());
+  const changed = () => {
+    loadSettings();
+    void tv.refetch();
+    void phone.refetch();
+  };
+  const cardProps = {settings, onChanged: changed};
 
   // Вывод одной фразой — раньше подробностей: «Телевизор выключен, телефон на связи.»
-  const summary = [
-    `Телевизор ${tvSummary(t)}`,
-    xboxLine(t).value !== 'Неизвестно' ? `Xbox ${xboxSummary(t)}` : null,
-    p?.configured ? `телефон ${p.reachable ? 'на связи' : 'не отвечает'}` : null,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const parts = [
+    !hidden.has('tv') ? `${inPhrase('tv', true)} ${tvSummary(t)}` : null,
+    !hidden.has('xbox') && xboxLine(t).value !== 'Неизвестно' ? `${inPhrase('xbox', hidden.has('tv'))} ${xboxSummary(t)}` : null,
+    !hidden.has('phone') && p?.configured ? `${inPhrase('phone', false)} ${p.reachable ? 'на связи' : 'не отвечает'}` : null,
+  ].filter((part): part is string => part !== null);
+  const joined = parts.join(', ');
+  const summary = joined ? joined[0].toUpperCase() + joined.slice(1) : '';
 
   return (
-    <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-3">
-      <p className="max-w-2xl text-xl leading-snug font-bold text-ink lg:col-span-3">{summary}.</p>
+    <div className="grid grid-cols-1 gap-y-6">
+      {summary && <p className="max-w-2xl text-xl leading-snug font-bold text-ink">{summary}.</p>}
       <KettleCard />
-      <div className={card}>
-        <p className={`text-sm ${muted}`}>Телевизор{t.model ? ` · ${t.model}` : ''}</p>
-        <p className="mt-1 section-title text-ink">
-          {tvLine(t).value}
-        </p>
-        {t.on && nowPlaying(media?.tv) && <p className="mt-1 text-base text-ink">{nowPlaying(media?.tv)}</p>}
-        {!t.reachable ? (
-          <>
-            {media?.tv && t.source === 'home_assistant' && <Rows rows={playerRows(media.tv)} />}
-            <p className={`mt-3 text-sm ${muted}`}>
-              {t.source === 'home_assistant'
-                ? 'Сам телевизор сейчас не отвечает — состояние известно от Home Assistant. Память, сигнал и входы появятся, когда он выйдет на связь.'
-                : `Телевизор не найден в домашней сети${t.address ? ` (последний адрес — ${t.address})` : ''}. Он отвечает, только когда подключён к сети; поиск повторяется раз в минуту.`}
-            </p>
-          </>
-        ) : (
-          <>
-            <Rows
-              rows={[
-                t.on ? (['Экран', t.homeScreen ? 'главный экран' : (nowPlaying(media?.tv) ?? 'приложение или вход')] as const) : null,
-                t.volume ? (['Звук', t.volume.muted ? 'выключен' : `${num(t.volume.level)} из ${num(t.volume.max)}`] as const) : null,
-                t.memory ? (['Память свободна', `${megabytes(t.memory.availableMb)} из ${megabytes(t.memory.totalMb)}`] as const) : null,
-                t.storageFreeMb !== null ? (['Накопитель свободен', megabytes(t.storageFreeMb)] as const) : null,
-                t.wifiRssi !== null ? (['Сигнал Wi-Fi', signal(t.wifiRssi)] as const) : null,
-                t.uptimeSeconds !== null ? (['Работает без перезагрузки', durationWords(t.uptimeSeconds)] as const) : null,
-                t.android ? (['Версия Android', t.android] as const) : null,
-              ]}
-            />
-            {active.length > 0 && (
-              <p className={`mt-3 text-xs leading-relaxed ${muted}`}>
-                Входы: {active.map((input) => `${input.label} — ${INPUT_STATE[input.state] ?? input.state}`).join(', ')}.
-              </p>
-            )}
-          </>
-        )}
-      </div>
 
-      <div className={card}>
-        <p className={`text-sm ${muted}`}>Xbox{media?.xbox ? ` · ${media.xbox.name}` : ''}</p>
-        <p className="mt-1 section-title text-ink">{xboxLine(t).value}</p>
-        {media?.xbox && media.xbox.power !== 'unknown' ? (
-          <>
-            {xboxLine(t).note && <p className="mt-1 text-base text-ink">{xboxLine(t).note}</p>}
+      {!hidden.has('tv') && (
+        <DeviceCard
+          id="tv"
+          model={t.model}
+          status={tvLine(t).value}
+          now={t.on ? nowPlaying(media?.tv) : null}
+          address={{
+            key: 'tvUrl',
+            placeholder: settings?.tvFound || 'http://192.168.1.13:8765',
+            hint: `Пустой адрес — сервер сам ищет телевизор в домашней сети${settings?.tvFound ? `; сейчас найден ${settings.tvFound}` : ''}.`,
+          }}
+          {...cardProps}
+        >
+          {!t.reachable ? (
+            <>
+              {media?.tv && t.source === 'home_assistant' && <Rows rows={playerRows(media.tv)} />}
+              <p className={`text-sm ${muted}`}>
+                {t.source === 'home_assistant'
+                  ? 'Сам телевизор сейчас не отвечает — состояние известно от Home Assistant. Память, сигнал и входы появятся, когда он выйдет на связь.'
+                  : `Телевизор не найден в домашней сети${t.address ? ` (последний адрес — ${t.address})` : ''}. Он отвечает, только когда подключён к сети; поиск повторяется раз в минуту.`}
+              </p>
+            </>
+          ) : (
+            <>
+              <Rows
+                rows={[
+                  t.on ? (['Экран', t.homeScreen ? 'главный экран' : (nowPlaying(media?.tv) ?? 'приложение или вход')] as const) : null,
+                  t.volume ? (['Звук', t.volume.muted ? 'выключен' : `${num(t.volume.level)} из ${num(t.volume.max)}`] as const) : null,
+                  t.memory ? (['Память свободна', `${megabytes(t.memory.availableMb)} из ${megabytes(t.memory.totalMb)}`] as const) : null,
+                  t.storageFreeMb !== null ? (['Накопитель свободен', megabytes(t.storageFreeMb)] as const) : null,
+                  t.wifiRssi !== null ? (['Сигнал Wi-Fi', signal(t.wifiRssi)] as const) : null,
+                  t.uptimeSeconds !== null ? (['Работает без перезагрузки', durationWords(t.uptimeSeconds)] as const) : null,
+                  t.android ? (['Версия Android', t.android] as const) : null,
+                ]}
+              />
+              {active.length > 0 && (
+                <p className={`mt-2 text-xs leading-relaxed ${muted}`}>
+                  Входы: {active.map((input) => `${input.label} — ${INPUT_STATE[input.state] ?? input.state}`).join(', ')}.
+                </p>
+              )}
+            </>
+          )}
+        </DeviceCard>
+      )}
+
+      {!hidden.has('xbox') && (
+        <DeviceCard
+          id="xbox"
+          model={media?.xbox?.name}
+          status={xboxLine(t).value}
+          now={media?.xbox && media.xbox.power !== 'unknown' ? xboxLine(t).note : null}
+          {...cardProps}
+        >
+          {media?.xbox && media.xbox.power !== 'unknown' ? (
             <Rows
               rows={[
                 ...playerRows(media.xbox).filter((row) => row?.[0] !== 'Сейчас'),
@@ -229,57 +348,69 @@ const DevicesScreen: React.FC = () => {
                 media.xboxInfo?.gamerscore != null ? (['Gamerscore', num(media.xboxInfo.gamerscore)] as const) : null,
               ]}
             />
-          </>
-        ) : (
-          <p className={`mt-3 text-sm ${muted}`}>
-            {!t.reachable || !t.xbox
-              ? 'О приставке сообщает телевизор, а он сейчас не отвечает.'
-              : t.xbox.connected
-                ? 'Телевизор видит приставку и подключён к ней.'
-                : t.xbox.present
-                  ? 'Телевизор видит приставку, но сейчас к ней не подключён.'
-                  : 'Телевизор приставку не видит: скорее всего, она выключена.'}{' '}
-            {media ? 'Home Assistant о ней сейчас ничего не знает.' : 'Home Assistant не подключён — состояние известно только со слов телевизора.'}
-          </p>
-        )}
-      </div>
+          ) : (
+            <p className={`max-w-2xl text-sm ${muted}`}>
+              {!t.reachable || !t.xbox
+                ? 'О приставке сообщает телевизор, а он сейчас не отвечает.'
+                : t.xbox.connected
+                  ? 'Телевизор видит приставку и подключён к ней.'
+                  : t.xbox.present
+                    ? 'Телевизор видит приставку, но сейчас к ней не подключён.'
+                    : 'Телевизор приставку не видит: скорее всего, она выключена.'}{' '}
+              {media ? 'Home Assistant о ней сейчас ничего не знает.' : 'Home Assistant не подключён — состояние известно только со слов телевизора.'}
+            </p>
+          )}
+        </DeviceCard>
+      )}
 
-      {media?.secondTv && (
-        <div className={card}>
-          <p className={`text-sm ${muted}`}>Второй телевизор · {media.secondTv.name}</p>
-          <p className="mt-1 section-title text-ink">{secondTvLine(t)?.value}</p>
-          {nowPlaying(media.secondTv) && <p className="mt-1 text-base text-ink">{nowPlaying(media.secondTv)}</p>}
+      {media?.secondTv && !hidden.has('secondTv') && (
+        <DeviceCard
+          id="secondTv"
+          model={media.secondTv.name}
+          status={secondTvLine(t)?.value}
+          now={nowPlaying(media.secondTv)}
+          {...cardProps}
+        >
           <Rows rows={playerRows(media.secondTv).filter((row) => row?.[0] !== 'Сейчас')} />
-        </div>
+        </DeviceCard>
       )}
 
       {media?.error && (
-        <p className={`text-sm ${muted} lg:col-span-3`}>
+        <p className={`text-sm ${muted}`}>
           {media.error === 'unauthorized'
             ? 'Home Assistant не принял токен: что играет на телевизорах и Xbox, сейчас неизвестно.'
             : 'Home Assistant не ответил: что играет на телевизорах и Xbox, сейчас неизвестно.'}
         </p>
       )}
 
-      <div className={card}>
-        <p className={`text-sm ${muted}`}>Телефон</p>
-        {!p ? (
-          <p className={`mt-3 text-sm ${muted}`}>Загружаю…</p>
-        ) : !p.configured ? (
-          <>
-            <p className="mt-1 section-title text-ink">Не настроен</p>
-            <p className={`mt-3 text-sm ${muted}`}>Адрес телефона задаёт суперпользователь в форме ниже.</p>
-          </>
-        ) : !p.reachable ? (
-          <>
-            <p className="mt-1 section-title text-ink">Не отвечает</p>
-            <p className={`mt-3 text-sm ${muted}`}>По адресу {p.address} никто не ответил: телефон вне дома или приложение на нём закрыто.</p>
-          </>
-        ) : (
-          <>
-            <p className="mt-1 section-title tabular-nums text-ink">
-              {p.battery?.level != null ? `Заряд ${charge(p.battery.level)}` : 'На связи'}
+      {!hidden.has('phone') && (
+        <DeviceCard
+          id="phone"
+          status={
+            !p
+              ? 'Загружаю…'
+              : !p.configured
+                ? 'Не настроен'
+                : !p.reachable
+                  ? 'Не отвечает'
+                  : p.battery?.level != null
+                    ? `Заряд ${charge(p.battery.level)}`
+                    : 'На связи'
+          }
+          address={{
+            key: 'phoneUrl',
+            placeholder: 'http://192.168.1.20:8091',
+            hint: 'Адрес телефона в домашней сети и порт приложения, которое отдаёт его состояние.',
+          }}
+          {...cardProps}
+        >
+          {!p ? null : !p.configured ? (
+            <p className={`text-sm ${muted}`}>
+              {settings?.canEdit ? 'Задайте адрес телефона: «Переименовать или сменить адрес» ниже.' : 'Адрес телефона задаёт суперпользователь.'}
             </p>
+          ) : !p.reachable ? (
+            <p className={`text-sm ${muted}`}>По адресу {p.address} никто не ответил: телефон вне дома или приложение на нём закрыто.</p>
+          ) : (
             <Rows
               rows={[
                 p.battery?.status ? (['Батарея', BATTERY[p.battery.status] ?? p.battery.status] as const) : null,
@@ -290,20 +421,33 @@ const DevicesScreen: React.FC = () => {
                 p.network?.rssi != null ? (['Сигнал Wi-Fi', signal(p.network.rssi)] as const) : null,
               ]}
             />
-          </>
-        )}
-      </div>
+          )}
+        </DeviceCard>
+      )}
 
-      {settings?.canEdit && (
-        <AddressForm
-          key={`${settings.tvUrl}|${settings.phoneUrl}`}
-          settings={settings}
-          onSaved={() => {
-            loadSettings();
-            void tv.refetch();
-            void phone.refetch();
-          }}
-        />
+      {/* Убранное не пропадает: суперпользователь возвращает устройство одним нажатием. */}
+      {settings?.canEdit && settings.hidden.length > 0 && (
+        <p className="text-sm text-ink">
+          Убрано с экрана:{' '}
+          {settings.hidden.map((id, index) => (
+            <React.Fragment key={id}>
+              {index > 0 && ', '}
+              <button
+                type="button"
+                className="link-action"
+                onClick={() =>
+                  void api.devices
+                    .saveSettings({hidden: settings.hidden.filter((other) => other !== id)})
+                    .then(changed)
+                    .catch(() => {})
+                }
+              >
+                вернуть «{nameOf(id)}»
+              </button>
+            </React.Fragment>
+          ))}
+          .
+        </p>
       )}
     </div>
   );

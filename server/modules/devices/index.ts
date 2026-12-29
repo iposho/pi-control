@@ -4,7 +4,7 @@ import os from 'node:os';
 import {isIPv4} from 'node:net';
 import path from 'node:path';
 import express, {Router} from 'express';
-import type {DevicesSettings, PhoneStatus, TvStatus} from '../../../src/api/client.ts';
+import type {DeviceId, DevicesSettings, PhoneStatus, TvStatus} from '../../../src/api/client.ts';
 import {getUser, requireSuperuser} from '../../auth.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
@@ -18,6 +18,33 @@ interface Stored {
   /** Адрес, найденный поиском в прошлый раз. */
   tvFound: string;
   phoneUrl: string;
+  /** Свои названия устройств; нет записи — название по умолчанию. */
+  names: Partial<Record<DeviceId, string>>;
+  /** Устройства, убранные с экрана. */
+  hidden: DeviceId[];
+}
+
+const DEVICE_IDS: readonly DeviceId[] = ['tv', 'xbox', 'secondTv', 'phone'];
+const NAME_LIMIT = 40;
+const isDeviceId = (value: unknown): value is DeviceId => DEVICE_IDS.includes(value as DeviceId);
+
+/** Названия из запроса или файла: только известные устройства, непустые строки не длиннее 40 знаков. */
+export function parseNames(value: unknown): Partial<Record<DeviceId, string>> | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const names: Partial<Record<DeviceId, string>> = {};
+  for (const [id, name] of Object.entries(value)) {
+    if (!isDeviceId(id) || typeof name !== 'string') return null;
+    const clean = name.trim().replace(/\s+/g, ' ');
+    if (clean.length > NAME_LIMIT) return null;
+    if (clean) names[id] = clean;
+  }
+  return names;
+}
+
+/** Список убранных устройств: только известные, без повторов. */
+export function parseHidden(value: unknown): DeviceId[] | null {
+  if (!Array.isArray(value) || !value.every(isDeviceId)) return null;
+  return DEVICE_IDS.filter((id) => value.includes(id));
 }
 
 const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
@@ -169,7 +196,7 @@ export function createDevicesModule(options: {
   const fetchImpl = options.fetchImpl ?? fetch;
   const scan = options.scan ?? scanForTv;
   const now = options.now ?? (() => new Date());
-  let stored: Stored = {tvUrl: '', tvFound: '', phoneUrl: ''};
+  let stored: Stored = {tvUrl: '', tvFound: '', phoneUrl: '', names: {}, hidden: []};
   if (options.filePath) {
     try {
       const raw = JSON.parse(readFileSync(options.filePath, 'utf8')) as Partial<Stored>;
@@ -177,6 +204,8 @@ export function createDevicesModule(options: {
         tvUrl: isDeviceUrl(raw.tvUrl) ? raw.tvUrl : '',
         tvFound: isDeviceUrl(raw.tvFound) ? raw.tvFound : '',
         phoneUrl: isDeviceUrl(raw.phoneUrl) ? raw.phoneUrl : '',
+        names: parseNames(raw.names) ?? {},
+        hidden: parseHidden(raw.hidden) ?? [],
       };
     } catch {
       // Файла ещё нет.
@@ -287,12 +316,14 @@ export function createDevicesModule(options: {
           tvUrl: stored.tvUrl,
           tvFound: stored.tvFound,
           phoneUrl: stored.phoneUrl,
+          names: stored.names,
+          hidden: stored.hidden,
           canEdit: getUser(res).role === 'superuser',
         };
         res.json(view);
       });
 
-      /** PUT /api/v1/devices/settings {tvUrl?, phoneUrl?} — адреса устройств в домашней сети */
+      /** PUT /api/v1/devices/settings {tvUrl?, phoneUrl?, names?, hidden?} — адреса, названия и убранные устройства */
       router.put('/settings', requireSuperuser, (req, res) => {
         const body = (req.body ?? {}) as Record<string, unknown>;
         for (const key of ['tvUrl', 'phoneUrl'] as const) {
@@ -303,13 +334,31 @@ export function createDevicesModule(options: {
           }
           stored[key] = value;
         }
+        // Названия приходят частями: пустая строка возвращает название по умолчанию.
+        if (body.names !== undefined) {
+          const names = parseNames(body.names);
+          if (!names) {
+            return sendError(res, 400, 'BAD_REQUEST', `Название устройства — строка не длиннее ${NAME_LIMIT} знаков`);
+          }
+          const next = {...stored.names};
+          for (const id of Object.keys(body.names as object) as DeviceId[]) {
+            if (names[id]) next[id] = names[id];
+            else delete next[id];
+          }
+          stored.names = next;
+        }
+        if (body.hidden !== undefined) {
+          const hidden = parseHidden(body.hidden);
+          if (!hidden) return sendError(res, 400, 'BAD_REQUEST', 'Неизвестное устройство в списке убранных');
+          stored.hidden = hidden;
+        }
         if (body.tvUrl !== undefined) {
           // Новый адрес отменяет найденный ранее и разрешает искать заново.
           stored.tvFound = '';
           lastScan = 0;
         }
         save();
-        res.json({ok: true, message: 'Адреса устройств сохранены'});
+        res.json({ok: true, message: 'Настройки устройств сохранены'});
       });
 
       return router;

@@ -154,6 +154,16 @@ describe('перенесённое из бота', () => {
       assert.equal((await api.call('PUT', '/settings', {phoneUrl: 'http://192.168.1.20:8091'})).status, 200);
       const unreachable = await (await api.call('GET', '/phone')).json();
       assert.deepEqual([unreachable.configured, unreachable.reachable], [true, false]);
+
+      // Названия и убранные устройства: меняет только суперпользователь, пустое название возвращает обычное.
+      assert.equal((await api.call('PUT', '/settings', {names: {tv: 'Гостиная'}}, 'admin')).status, 403);
+      assert.equal((await api.call('PUT', '/settings', {names: {fridge: 'Холодильник'}})).status, 400);
+      assert.equal((await api.call('PUT', '/settings', {names: {tv: 'x'.repeat(41)}})).status, 400);
+      assert.equal((await api.call('PUT', '/settings', {hidden: ['fridge']})).status, 400);
+      assert.equal((await api.call('PUT', '/settings', {names: {tv: '  Гостиная ', phone: 'Мой'}, hidden: ['xbox', 'xbox']})).status, 200);
+      assert.equal((await api.call('PUT', '/settings', {names: {phone: ''}})).status, 200);
+      const saved = await (await api.call('GET', '/settings')).json();
+      assert.deepEqual([saved.names, saved.hidden, saved.phoneUrl], [{tv: 'Гостиная'}, ['xbox'], 'http://192.168.1.20:8091']);
     } finally {
       await api.close();
     }

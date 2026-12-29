@@ -1,3 +1,4 @@
+import {AvantIcon} from '../components/AvantIcon';
 import React, {useEffect, useRef, useState} from 'react';
 import {TimeField} from '../components/TimeField';
 import {useAuth} from '../context/AuthContext';
@@ -8,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  LayoutDashboard,
   LayoutGrid,
   LineChart,
   LogOut,
@@ -66,21 +68,21 @@ const LAYOUT_OPTIONS: {
     value: 'tables',
     label: 'Таблицы',
     word: 'таблицы',
-    description: 'Вывод словами, потом таблица. Спокойный вид по умолчанию.',
+    description: 'Белая бумага, чёрный гротеск и линейки: вывод словами, потом таблица. Спокойный вид по умолчанию.',
     icon: Table,
   },
   {
     value: 'text',
     label: 'Текст',
     word: 'текст',
-    description: 'Главная читается как записка. Вместо вопроса «вы уверены?» — отмена.',
+    description: 'Только текст: крупная антиква для чтения и жирный гротеск для заголовков. Ни значков, ни плашек, ни рамок; текущее место красно-оранжевое. Главная читается как записка.',
     icon: AlignLeft,
   },
   {
     value: 'charts',
     label: 'Графики',
     word: 'графики',
-    description: 'У каждой цифры график за сутки и полоса нормы.',
+    description: 'У каждой цифры график за сутки и полоса нормы. Антиква, чёрное меню и синяя кнопка-пилюля.',
     icon: LineChart,
   },
   {
@@ -94,8 +96,22 @@ const LAYOUT_OPTIONS: {
     value: 'minimal',
     label: 'Минимализм',
     word: 'минимализм',
-    description: 'Только текст в духе lib.ru: моноширинный шрифт, без иконок, карточек и теней.',
+    description: 'Страница из начала девяностых: серый фон, Times, синие подчёркнутые ссылки и выпуклые серые кнопки.',
     icon: Minus,
+  },
+  {
+    value: 'dashboard',
+    label: 'Дашборд',
+    word: 'дашборд',
+    description: 'Плотная панель показателей: плитки с графиками в несколько колонок, тонкие рамки, мелкий текст.',
+    icon: LayoutDashboard,
+  },
+  {
+    value: 'avant',
+    label: 'Авангард',
+    word: 'авангард',
+    description: 'Плакат: жёлтый лист и чёрная краска, в тёмной теме наоборот. Цифры во всю ширину, толстые линейки, свои значки из круга, полосы и квадрата.',
+    icon: ({className}) => <AvantIcon name="home" className={`!block ${className ?? ''}`} />,
   },
 ];
 const LAYOUT_NOTE = 'Все экраны подстраиваются под выбранный вид. Данные те же.';
@@ -723,7 +739,7 @@ export const SettingsScreen: React.FC = () => {
             Вид экранов
           </h2>
 
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {LAYOUT_OPTIONS.map((opt) => {
               const Icon = opt.icon;
               const active = settings.layout === opt.value;

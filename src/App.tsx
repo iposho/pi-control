@@ -1,4 +1,5 @@
 import React from 'react';
+import {AvantIcon} from './components/AvantIcon';
 import {Logo} from './components/Logo';
 import {HelpScreen} from './screens/HelpScreen';
 import {DigestScreen} from './screens/DigestScreen';
@@ -92,31 +93,44 @@ const AppShell: React.FC = () => {
 
   const isAssistant = currentRoute === 'assistant';
 
+  // Пункт меню — настоящая ссылка с адресом: её можно открыть в новой вкладке и скопировать.
+  // Обычное нажатие ведёт через navigateTo: повторное нажатие на текущий раздел прокручивает наверх.
+  const routeLink = (route: string) => ({
+    href: route === 'home' ? '#/' : `#/${route}`,
+    onClick: (event: React.MouseEvent) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      navigateTo(route);
+    },
+  });
+
   const sideLink = (route: string, label: string, note?: React.ReactNode) => {
     const active = currentRoute === route;
     return (
-      <button
+      <a
         key={route}
-        type="button"
-        onClick={() => navigateTo(route)}
+        {...routeLink(route)}
         aria-current={active ? 'page' : undefined}
         className={`-mx-2 flex min-h-[36px] w-[calc(100%+1rem)] items-baseline justify-between gap-2 px-2 text-left text-base whitespace-nowrap ${
           active ? 'bg-accent font-bold text-on-accent' : 'text-ink hover:text-[var(--link-hover)]'
         }`}
       >
-        <span className="py-1">{label}</span>
+        <span className="py-1">
+          {/* Свой значок раздела виден только в виде «Авангард». */}
+          <AvantIcon name={route} className="h-5 w-5 shrink-0" />
+          {label}
+        </span>
         {note !== undefined && (
           <span className={`text-xs ${active ? 'text-on-accent/60' : 'text-mute'}`}>{note}</span>
         )}
-      </button>
+      </a>
     );
   };
 
   const tab = (route: string, label: string, Icon: React.ElementType, active: boolean) => (
-    <button
+    <a
       key={route}
-      type="button"
-      onClick={() => navigateTo(route)}
+      {...routeLink(route)}
       aria-current={active ? 'page' : undefined}
       className={`relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 ${
         active ? 'text-ink' : 'text-mute'
@@ -124,12 +138,13 @@ const AppShell: React.FC = () => {
     >
       {active && <span aria-hidden="true" className="absolute inset-x-3 bottom-0 h-[3px] bg-accent" />}
       <Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.2 : 1.6} />
+      <AvantIcon name={route} className="h-[26px] w-[26px]" />
       <span
         className={`max-w-full truncate text-[11px] leading-none ${active ? 'font-bold' : ''}`}
       >
         {label}
       </span>
-    </button>
+    </a>
   );
 
   return (
@@ -159,13 +174,13 @@ const AppShell: React.FC = () => {
       <div
         className={
           isAssistant
-            ? 'mx-auto flex min-h-0 w-full max-w-[1180px] flex-1'
-            : 'mx-auto flex min-h-dvh max-w-[1180px]'
+            ? 'app-shell mx-auto flex min-h-0 w-full max-w-[1180px] flex-1'
+            : 'app-shell mx-auto flex min-h-dvh max-w-[1180px]'
         }
       >
         {/* Боковая навигация на экранах от 1024px: простой список разделов */}
         <aside
-          className={`hidden w-56 shrink-0 flex-col justify-between px-8 py-10 lg:flex ${
+          className={`app-aside hidden w-56 shrink-0 flex-col justify-between px-8 py-10 lg:flex ${
             isAssistant ? 'lg:h-full' : 'lg:sticky lg:top-0 lg:h-dvh'
           }`}
         >
@@ -201,7 +216,7 @@ const AppShell: React.FC = () => {
 
         {/* Основная область контента */}
         <div className={`flex min-w-0 flex-1 flex-col pt-safe ${isAssistant ? 'min-h-0' : ''}`}>
-          <header className="shrink-0 px-4 pt-5 lg:px-10 lg:pt-10">
+          <header className="app-header shrink-0 px-4 pt-5 lg:px-10 lg:pt-10">
             <div className="flex items-start justify-between gap-3">
               {/* Стрелка стоит в строке заголовка: высота шапки одна на всех экранах, содержимое не сдвигается. */}
               {showMobileBack && (
@@ -257,8 +272,8 @@ const AppShell: React.FC = () => {
           <main
             className={
               isAssistant
-                ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden px-4 pt-4 pb-2 lg:px-10 lg:pt-6 lg:pb-6'
-                : 'w-full flex-1 px-4 pt-6 pb-28 lg:px-10 lg:pt-8 lg:pb-16'
+                ? 'app-main flex min-h-0 w-full flex-1 flex-col overflow-hidden px-4 pt-4 pb-2 lg:px-10 lg:pt-6 lg:pb-6'
+                : 'app-main w-full flex-1 px-4 pt-6 pb-28 lg:px-10 lg:pt-8 lg:pb-16'
             }
           >
             {renderContent()}
@@ -269,7 +284,7 @@ const AppShell: React.FC = () => {
       {/* Нижняя панель вкладок на мобильном (< 1024px) */}
       <nav
         aria-label="Мобильная навигация"
-        className={`border-t border-ink bg-paper pb-safe lg:hidden ${
+        className={`app-tabbar border-t border-ink bg-paper pb-safe lg:hidden ${
           isAssistant ? 'z-40 shrink-0' : 'fixed inset-x-0 bottom-0 z-40'
         }`}
       >

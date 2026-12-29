@@ -31,8 +31,16 @@
           var raw = localStorage.getItem('pi_control_settings_v1');
           var parsed = raw ? JSON.parse(raw) : {};
           var theme = parsed.theme || 'system';
-          var layouts = ['tables', 'text', 'charts', 'tj', 'minimal'];
-          var layout = layouts.indexOf(parsed.layout) !== -1 ? parsed.layout : 'tables';
+          var colors = {
+            tables: ['#ffffff', '#141414'],
+            text: ['#ffffff', '#000000'],
+            charts: ['#ffffff', '#111111'],
+            tj: ['#f0f0f0', '#121212'],
+            minimal: ['#c0c0c0', '#2b2b2b'],
+            dashboard: ['#f6f7f9', '#0b0d12'],
+            avant: ['#ffd800', '#000000'],
+          };
+          var layout = colors[parsed.layout] ? parsed.layout : 'tables';
           var isDark =
             theme === 'dark' ||
             (theme === 'system' &&
@@ -42,20 +50,7 @@
           root.dataset.layout = layout;
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) {
-            meta.setAttribute(
-              'content',
-              layout === 'tj'
-                ? isDark
-                  ? '#121212'
-                  : '#f0f0f0'
-                : layout === 'minimal'
-                  ? isDark
-                    ? '#000000'
-                    : '#ffffff'
-                  : isDark
-                    ? '#141414'
-                    : '#ffffff'
-            );
+            meta.setAttribute('content', colors[layout][isDark ? 1 : 0]);
           }
         } catch (e) {}
       })();

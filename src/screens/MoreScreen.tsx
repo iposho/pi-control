@@ -1,3 +1,4 @@
+import {AvantIcon} from '../components/AvantIcon';
 import {ThemeToggle} from '../components/ThemeToggle';
 import React from 'react';
 import {api} from '../api/client';
@@ -14,16 +15,16 @@ interface Note {
   bad?: boolean;
 }
 
-const Row: React.FC<{title: string; note?: string; bad?: boolean; onClick: () => void}> = ({title, note, bad, onClick}) => (
+/** Строка раздела — настоящая ссылка с адресом: открывается в новой вкладке, копируется. */
+const Row: React.FC<{title: string; note?: string; bad?: boolean; route: string}> = ({title, note, bad, route}) => (
   <li>
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex min-h-[52px] w-full flex-col justify-center py-1.5 text-left"
-    >
-      <span className="link text-xl leading-tight font-bold">{title}</span>
+    <a href={`#/${route}`} className="more-row flex min-h-[52px] w-full flex-col justify-center py-1.5 text-left">
+      <span className="link text-xl leading-tight font-bold">
+        <AvantIcon name={route} className="h-7 w-7 shrink-0" />
+        {title}
+      </span>
       {note && <span className={`mt-0.5 text-sm ${bad ? 'text-danger' : 'text-mute'}`}>{note}</span>}
-    </button>
+    </a>
   </li>
 );
 
@@ -147,22 +148,20 @@ const LIVE_NOTES: Record<string, () => Note | null> = {
 const noNote = (): Note | null => null;
 
 /** Раздел со своим состоянием. Набор запросов у строки не меняется: она привязана к разделу ключом. */
-const ModuleRow: React.FC<{mod: AppModule; onClick: () => void}> = ({mod, onClick}) => {
+const ModuleRow: React.FC<{mod: AppModule}> = ({mod}) => {
   const useNote = LIVE_NOTES[mod.id] ?? noNote;
   const live = useNote();
-  return <Row title={mod.title} note={live?.text ?? MODULE_NOTES[mod.id]} bad={live?.bad} onClick={onClick} />;
+  return <Row title={mod.title} note={live?.text ?? MODULE_NOTES[mod.id]} bad={live?.bad} route={mod.id} />;
 };
 
 export const MoreScreen: React.FC<{overflowModules: AppModule[]}> = ({overflowModules}) => {
-  const {navigateTo} = useApp();
-
   return (
     <div className="space-y-8">
       <SearchBox />
       {overflowModules.length > 0 && (
         <ul className="surface-card">
           {overflowModules.map((mod) => (
-            <ModuleRow key={mod.id} mod={mod} onClick={() => navigateTo(mod.id)} />
+            <ModuleRow key={mod.id} mod={mod} />
           ))}
         </ul>
       )}
@@ -171,17 +170,17 @@ export const MoreScreen: React.FC<{overflowModules: AppModule[]}> = ({overflowMo
         <Row
           title="Журнал"
           note="Что делали с сервером и о чём он сообщал"
-          onClick={() => navigateTo('log')}
+          route="log"
         />
         <Row
           title="Настройки"
           note="Тема, обновление данных, уведомления"
-          onClick={() => navigateTo('settings')}
+          route="settings"
         />
         <Row
           title="Справка"
           note="Что умеет каждый раздел и где что настраивается"
-          onClick={() => navigateTo('help')}
+          route="help"
         />
       </ul>
 

@@ -75,6 +75,7 @@ describe('API', () => {
       roles,
       modules: serverModules,
       staticDir: null,
+      voiceGuidePath: new URL('./fixtures/voice.md', import.meta.url),
     });
     const server = app.listen(0, '127.0.0.1');
     await new Promise<void>((resolve) => server.once('listening', resolve));

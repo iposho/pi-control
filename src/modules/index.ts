@@ -12,6 +12,7 @@ import {dailyModule} from './daily';
 import {devicesModule} from './devices';
 import {downloadsModule} from './downloads';
 import {boardsModule} from './boards';
+import {shoppingModule} from './shopping';
 
 /**
  * Единственный реестр модулей приложения.
@@ -32,5 +33,6 @@ export const modules: AppModule[] = [
   devicesModule,
   boardsModule,
   downloadsModule,
+  shoppingModule,
   assistantModule,
 ];

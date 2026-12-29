@@ -42,6 +42,8 @@ export interface ServerConfig {
   telegram: TelegramTarget | null;
   /** Home Assistant: оттуда берётся состояние телевизоров и Xbox; null — не подключён. */
   homeAssistant: HomeAssistantConfig | null;
+  /** Контейнер голосового спутника: из его логов собирается статистика команд; null — не собирать. */
+  voiceContainer?: string | null;
   /** Файл базы Uptime Kuma (kuma.db); null — раздел «Сервисы» пуст. */
   uptimeKumaDb: string | null;
   camera: {
@@ -179,6 +181,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
     ytDlpCommand: env.YTDLP_PATH?.trim() || 'yt-dlp',
     telegram: readTelegramTarget(env),
     homeAssistant: readHomeAssistantConfig(env),
+    voiceContainer: env.VOICE_LOG_CONTAINER?.trim() || 'linux-voice-assistant-linux-voice-assistant-1',
     uptimeKumaDb: env.UPTIME_KUMA_DB?.trim() || null,
     camera: {
       snapshotsDir:

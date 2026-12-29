@@ -77,6 +77,7 @@ const PREF_KEYS: (keyof NotificationSettings)[] = [
   'scripts',
   'weeklyReport',
   'kettleReady',
+  'fridgeAnomaly',
 ];
 
 // Появились позже остальных: старая версия приложения их не присылает, и за неё решает значение отсюда.
@@ -87,6 +88,7 @@ const LATE_DEFAULTS: Partial<Record<keyof NotificationSettings, boolean>> = {
   scripts: true,
   weeklyReport: true,
   kettleReady: true,
+  fridgeAnomaly: true,
 };
 
 /** Хочет ли подписка получать события этого вида. */

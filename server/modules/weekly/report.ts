@@ -1,4 +1,4 @@
-import type {ClimateTrends, EnergySummary, WeeklyReport} from '../../../src/api/client.ts';
+import type {ClimateTrends, DeviceStats, EnergySummary, SocketsSummary, VoiceStats, WeeklyReport} from '../../../src/api/client.ts';
 
 const DAY_MS = 24 * 3600_000;
 const pad = (value: number) => String(value).padStart(2, '0');
@@ -59,6 +59,9 @@ export interface WeeklyInput {
   services: {name: string; up: number; down: number; intervalSeconds: number}[] | null;
   /** Обрывы связи плат за неделю; null — база не ответила. */
   boards: {name: string; drops: number}[] | null;
+  devices?: DeviceStats | null;
+  voice?: VoiceStats | null;
+  sockets?: SocketsSummary | null;
   disk: DiskSample[];
 }
 
@@ -99,6 +102,34 @@ export function buildWeekly(input: WeeklyInput): WeeklyReport {
   const climate = input.trends
     ? input.trends.rooms.map((room) => ({name: room.name, summary: room.summary, stuffyHours: room.stuffyHours?.now ?? null, metrics: room.metrics}))
     : null;
+  const devices = input.devices?.available
+    ? {
+        tvSeconds: input.devices.totals.tv.seconds,
+        secondTvSeconds: input.devices.totals.secondTv.seconds,
+        xboxSeconds: input.devices.totals.xbox.seconds,
+        kettleHeatingSeconds: input.devices.totals.kettle.heatingSeconds,
+        kettleWarmSeconds: input.devices.totals.kettle.warmSeconds,
+        kettleBoils: input.devices.totals.kettle.boils,
+        lightSeconds: input.devices.totals.lights.reduce((sum, item) => sum + item.seconds, 0),
+        switchSeconds: input.devices.totals.switches.reduce((sum, item) => sum + item.seconds, 0),
+      }
+    : null;
+  const voice = input.voice && (input.voice.available || input.voice.totals.attempts > 0)
+    ? {
+        attempts: input.voice.totals.attempts,
+        commands: input.voice.totals.commands,
+        successful: input.voice.totals.successful,
+        failed: input.voice.totals.failed,
+        noText: input.voice.totals.noText,
+      }
+    : null;
+  const anomalies = input.sockets
+    ? input.sockets.sockets.flatMap((socket) =>
+        socket.anomaly
+          ? [{name: socket.name, kind: socket.anomaly.kind, date: socket.anomaly.date, kwh: socket.anomaly.kwh, averageKwh: socket.anomaly.averageKwh}]
+          : []
+      )
+    : null;
 
   // Заголовок — что на этой неделе заслуживает внимания; спокойная неделя так и называется.
   const news: string[] = [];
@@ -109,6 +140,8 @@ export function buildWeekly(input: WeeklyInput): WeeklyReport {
   if (disk?.daysLeft !== null && disk?.daysLeft !== undefined && disk.daysLeft < 60) news.push(`места на диске осталось на ${daysWord(disk.daysLeft)}`);
   const stuffy = climate?.filter((room) => (room.stuffyHours ?? 0) >= 20) ?? [];
   if (stuffy.length > 0) news.push(`в комнате «${stuffy[0].name}» было душно ${stuffy[0].stuffyHours} ч`);
+  const odd = anomalies?.filter((item) => item.kind === 'high') ?? [];
+  if (odd.length > 0) news.push(`розетка «${odd[0].name}» потребила ${odd[0].kwh.toFixed(2).replace('.', ',')} кВт·ч за сутки`);
   const headline = news.length === 0 ? 'Спокойная неделя: службы отвечали, место есть.' : `За неделю: ${news.join('; ')}.`;
 
   return {
@@ -118,6 +151,9 @@ export function buildWeekly(input: WeeklyInput): WeeklyReport {
     headline,
     climate,
     energy,
+    devices,
+    voice,
+    anomalies,
     services,
     boards,
     disk,

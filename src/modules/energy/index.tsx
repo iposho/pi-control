@@ -1,6 +1,6 @@
 import React from 'react';
 import {Zap} from 'lucide-react';
-import {api, type EnergySummary} from '../../api/client';
+import {api, type EnergySummary, type SocketsSummary} from '../../api/client';
 import {EnergySettingsForm} from './SettingsForm';
 import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/States';
 import {useApiQuery} from '../../hooks/useApiQuery';
@@ -112,21 +112,46 @@ const Figure: React.FC<{label: string; value: string; unit: string; note?: strin
   </div>
 );
 
+/** Семь столбиков расхода розетки по дням; подсказка при наведении — точный расход. */
+const SocketWeek: React.FC<{socket: SocketsSummary['sockets'][number]; currency: string}> = ({socket, currency}) => {
+  const max = Math.max(0.001, ...socket.week.map((day) => day.kwh));
+  return (
+    <div className="flex h-8 items-end gap-[2px]" role="img" aria-label="Расход за неделю по дням">
+      {socket.week.map((day) => (
+        <div
+          key={day.date}
+          title={`${dayLabel(day.date)}: ${kwh(day.kwh)}${day.kwh > 0 ? `, ${money(day.cost, currency)}` : ''}`}
+          className={`min-w-[4px] flex-1 rounded-[2px] ${day.kwh > 0 ? 'bg-mute' : 'bg-wash-2'}`}
+          style={{height: day.kwh > 0 ? `${Math.max(6, (day.kwh / max) * 100)}%` : '2px'}}
+        />
+      ))}
+    </div>
+  );
+};
+
 /** Измеренный расход по розеткам; без Home Assistant и розеток раздела нет. */
 const Sockets: React.FC = () => {
   const {data} = useApiQuery('energy_sockets', api.energy.getSockets);
   if (!data || data.sockets.length === 0) return null;
+  const anomaly = data.sockets.find((socket) => socket.anomaly)?.anomaly;
 
   return (
     <>
       <h2 className="mt-10 text-base font-bold text-ink">Розетки</h2>
-      <table className="mt-2 w-full max-w-lg text-sm tabular-nums">
+      {anomaly && (
+        <p className="mt-2 max-w-xl border-l-2 border-accent pl-3 text-sm text-ink">
+          {dayLabel(anomaly.date)} расход розетки холодильника {kwh(anomaly.kwh)} против обычных {kwh(anomaly.averageKwh)} в сутки —{' '}
+          {anomaly.kind === 'high' ? 'заметно больше' : 'заметно меньше'} обычного. Проверьте холодильник.
+        </p>
+      )}
+      <table className="mt-2 w-full max-w-xl text-sm tabular-nums">
         <thead className="text-xs text-mute">
           <tr>
             <th className="py-1 text-left font-normal">Где</th>
             <th className="py-1 text-right font-normal">Сейчас</th>
             <th className="py-1 text-right font-normal">Сегодня</th>
             <th className="py-1 text-right font-normal">За месяц</th>
+            <th className="py-1 pl-4 text-right font-normal">7 дней</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-rule">
@@ -140,10 +165,23 @@ const Sockets: React.FC = () => {
               <td className="py-2 text-right text-ink">
                 {kwh(socket.month.kwh)} · {money(socket.month.cost, data.currency)}
               </td>
+              <td className="w-28 py-2 pl-4">
+                <SocketWeek socket={socket} currency={data.currency} />
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
+      {data.sockets.some((socket) => socket.averageKwh !== null) && (
+        <p className="mt-2 text-xs text-mute">
+          Столбики — расход по дням за неделю. Средний суточный расход за прошлую неделю:{' '}
+          {data.sockets
+            .filter((socket) => socket.averageKwh !== null)
+            .map((socket) => `${socket.name} — ${kwh(socket.averageKwh ?? 0)}`)
+            .join(', ')}
+          .
+        </p>
+      )}
     </>
   );
 };

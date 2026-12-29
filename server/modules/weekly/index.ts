@@ -1,7 +1,7 @@
 import {mkdirSync, readdirSync, readFileSync, statfsSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {Router} from 'express';
-import type {ClimateTrends, EnergySummary, WeeklyReport} from '../../../src/api/client.ts';
+import type {ClimateTrends, DeviceStats, EnergySummary, SocketsSummary, VoiceStats, WeeklyReport} from '../../../src/api/client.ts';
 import {sendError} from '../../errors.ts';
 import type {ServerModule} from '../types.ts';
 import {buildWeekly, isReportTime, localDay} from './report.ts';
@@ -14,6 +14,9 @@ export interface WeeklySources {
   boards: () => Promise<NonNullable<WeeklyInput['boards']>>;
   /** Занято и всего на главном разделе, байт. */
   disk: () => {usedBytes: number; totalBytes: number} | null;
+  devices?: () => DeviceStats | null;
+  voice?: () => VoiceStats | null;
+  sockets?: () => SocketsSummary | null;
 }
 
 export const readRootDisk: WeeklySources['disk'] = () => {
@@ -81,12 +84,15 @@ export function createWeekly(options: {dataDir: string | null; sources: WeeklySo
     },
     async build(now = new Date()) {
       weekly.sampleDisk(now);
-      const [trends, services, boards] = await Promise.all([
+      const [trends, services, boards, devices, voice, sockets] = await Promise.all([
         quiet(options.sources.trends),
         options.sources.services ? quiet(options.sources.services) : Promise.resolve(null),
         quiet(options.sources.boards),
+        options.sources.devices ? quiet(options.sources.devices) : Promise.resolve(null),
+        options.sources.voice ? quiet(options.sources.voice) : Promise.resolve(null),
+        options.sources.sockets ? quiet(options.sources.sockets) : Promise.resolve(null),
       ]);
-      return buildWeekly({day: localDay(now), now, trends, energy: options.sources.energy(), services, boards, disk});
+      return buildWeekly({day: localDay(now), now, trends, energy: options.sources.energy(), services, boards, devices, voice, sockets, disk});
     },
     async tick(now = new Date()) {
       weekly.sampleDisk(now);

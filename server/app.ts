@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import path from 'node:path';
 import express from 'express';
@@ -55,6 +56,11 @@ export function createApp(options: AppOptions): Express {
   api.get('/me', (_req, res) => {
     const user = getUser(res);
     res.json({id: user.id, email: user.email, role: user.role});
+  });
+
+  /** GET /api/v1/voice-guide — шпаргалка по голосовым фразам; только после входа. */
+  api.get('/voice-guide', (_req, res, next) => {
+    readFile(new URL('./voice.md', import.meta.url), 'utf8').then((text) => res.json({text}), next);
   });
 
   /** GET /api/v1/modules — модули, доступные на сервере. */

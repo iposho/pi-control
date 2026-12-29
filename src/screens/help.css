@@ -1,0 +1,24 @@
+/* Справка в духе Ильи Бирмана: лист в одну колонку, меню-адрес, без линеек и плашек. */
+.help { --help-link: #0060a0; max-width: 40em; font: 400 1.2rem/1.5rem 'PT Serif', serif; color: var(--ink); }
+.dark .help { --help-link: #7cc0f0; }
+.help :is(h2, h3, b, nav, label, figcaption, small) { font-family: Onest, sans-serif; }
+.help-title { margin: 0 0 1.8rem; font-size: 3rem; line-height: 2.875rem; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
+.help nav { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.25rem; font-size: 1rem; margin-bottom: 0.9rem; }
+.help nav button { min-height: 44px; font: inherit; color: var(--help-link); cursor: pointer; }
+.help nav button[aria-current] { color: #ff2e00; font-weight: 700; cursor: default; }
+.help label { display: block; font-size: 0.875rem; margin-bottom: 0.45rem; }
+.help input { width: 100%; min-height: 48px; padding: 0 0.75rem; font: inherit; color: inherit; background: transparent; border: 1px solid color-mix(in srgb, currentColor 55%, transparent); border-radius: 4px; }
+.help article { margin-top: 2.7rem; }
+.help h3 { margin: 0 0 0.9rem; font-size: inherit; line-height: inherit; font-weight: 700; }
+.help-chapter { margin-top: 2.7rem !important; }
+.help p { margin: 0 0 0.9rem; text-wrap: pretty; }
+.help figure { margin: 1.8rem 0; }
+.help figcaption { font-size: 1rem; font-weight: 700; }
+.help small { display: block; font-size: 0.875rem; margin-top: 0.45rem; }
+.help pre { max-width: 100%; overflow-x: auto; font: 0.8125rem/1.25rem ui-monospace, Menlo, Consolas, monospace; margin: 0.45rem 0 0; }
+.help-link { display: block; min-height: 44px; font: inherit; text-align: left; color: var(--help-link); text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+.help :focus-visible { outline: 2px solid var(--help-link); outline-offset: 2px; }
+@media (min-width: 900px) {
+  .help { font-size: 1.6rem; line-height: 2rem; }
+  .help-title { font-size: 5.25rem; line-height: 5rem; }
+}

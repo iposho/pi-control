@@ -43,6 +43,11 @@ export interface ServiceMonitor {
   uptimeDay: number | null;
 }
 
+export interface ShoppingItem {
+  id: string;
+  title: string;
+}
+
 export interface ServicesState {
   /** Uptime Kuma подключён к серверу. */
   configured: boolean;
@@ -140,7 +145,22 @@ export interface WeeklyReport {
   /** null в любом разделе — источник не ответил или не подключён. */
   climate: {name: string; summary: string; stuffyHours: number | null; metrics: ClimateTrendMetric[]}[] | null;
   energy: {kwh: number; cost: number; days: number; beforeKwh: number | null; currency: string} | null;
-  services: {name: string; downMinutes: number; upPercent: number | null}[] | null;
+  /** Устройства дома за неделю: часы ТВ и Xbox, чайник, свет и розетки. */
+  devices?: {
+    tvSeconds: number;
+    secondTvSeconds: number;
+    xboxSeconds: number;
+    kettleHeatingSeconds: number;
+    kettleWarmSeconds: number;
+    kettleBoils: number;
+    lightSeconds: number;
+    switchSeconds: number;
+  } | null;
+  /** Голосовой ассистент за неделю. */
+  voice?: {attempts: number; commands: number; successful: number; failed: number; noText: number} | null;
+  /** Заметные отклонения расхода розеток за неделю. */
+  anomalies?: {name: string; kind: 'high' | 'low'; date: string; kwh: number; averageKwh: number}[] | null;
+  services: {name: string; upPercent: number | null; downMinutes: number}[] | null;
   boards: {name: string; drops: number}[] | null;
   disk: {
     usedBytes: number;
@@ -759,6 +779,23 @@ export interface EnergySummary {
   model: {idleWatts: number; fullWatts: number; extraWatts: number};
 }
 
+/** Расход розетки за одни сутки. */
+export interface SocketDay {
+  date: string;
+  kwh: number;
+  cost: number;
+}
+
+/** Заметное отклонение суточного расхода розетки от обычного. */
+export interface SocketAnomaly {
+  kind: 'high' | 'low';
+  date: string;
+  kwh: number;
+  averageKwh: number;
+  /** Во сколько раз суточный расход отличается от среднего за прошлую неделю. */
+  ratio: number;
+}
+
 /** Умные розетки из Home Assistant: измеренный расход того, что в них включено. */
 export interface SocketsSummary {
   /** false — Home Assistant не подключён или не отвечает. */
@@ -773,6 +810,11 @@ export interface SocketsSummary {
     amps: number | null;
     today: {kwh: number; cost: number};
     month: {kwh: number; cost: number};
+    /** Последние семь дней, включая сегодняшний. */
+    week: SocketDay[];
+    /** Средний суточный расход за семь полных дней до вчерашнего; null — мало данных. */
+    averageKwh: number | null;
+    anomaly: SocketAnomaly | null;
     /** С какого дня копится расход. */
     since: string | null;
   }[];
@@ -800,6 +842,101 @@ export interface EnergySettings {
   model: {idleWatts: number; fullWatts: number; extraWatts: number};
   tariff: {day: number; night: number; dayStartsAt: number; nightStartsAt: number; currency: string};
   canEdit: boolean;
+}
+
+/** Сколько времени устройство было включено и сколько раз включалось. */
+export interface DeviceUsage {
+  id: string;
+  name: string;
+  seconds: number;
+  activations: number;
+}
+
+/** Статистика устройств за одни сутки. */
+export interface DeviceStatsDay {
+  date: string;
+  tv: {seconds: number; activations: number};
+  secondTv: {seconds: number; activations: number};
+  xbox: {seconds: number; activations: number};
+  kettle: {heatingSeconds: number; warmSeconds: number; boils: number};
+  lights: DeviceUsage[];
+  switches: DeviceUsage[];
+}
+
+/** Статистика устройств дома по дням: телевизоры, Xbox, чайник, свет и розетки. */
+export interface DeviceStats {
+  available: boolean;
+  days: number;
+  generatedAt: string;
+  lastSampleAt: string | null;
+  since: string | null;
+  totals: {
+    tv: DeviceUsage;
+    secondTv: DeviceUsage;
+    xbox: DeviceUsage;
+    kettle: {name: string; heatingSeconds: number; warmSeconds: number; boils: number};
+    lights: DeviceUsage[];
+    switches: DeviceUsage[];
+  };
+  daily: DeviceStatsDay[];
+}
+
+/** Сводка по дому одним ответом: климат, энергия, розетки и устройства. */
+export interface HomeSummary {
+  generatedAt: string;
+  days: number;
+  climate: ClimateSensor[] | null;
+  energy: EnergySummary | null;
+  sockets: SocketsSummary | null;
+  devices: {
+    media: MediaDevices | null;
+    kettle: KettleState | null;
+    stats: DeviceStats | null;
+  };
+  /** Что не удалось прочитать; остальные разделы при этом заполнены. */
+  errors: string[];
+}
+
+/** Статья расхода голосового ассистента по дням. */
+export interface VoiceStatsDay {
+  date: string;
+  /** Распознанные команды (был текст от STT). */
+  commands: number;
+  successful: number;
+  failed: number;
+  /** Сколько раз STT не расслышал текст. */
+  noText: number;
+}
+
+/** Одна голосовая попытка: что сказали и что ответил ассистент. */
+export interface VoiceEvent {
+  at: string;
+  text: string | null;
+  response: string | null;
+  error: string | null;
+  ok: boolean;
+}
+
+/** Статистика голосового ассистента по логам спутника. */
+export interface VoiceStats {
+  available: boolean;
+  days: number;
+  generatedAt: string;
+  lastEventAt: string | null;
+  since: string | null;
+  totals: {
+    attempts: number;
+    commands: number;
+    successful: number;
+    failed: number;
+    noText: number;
+    uniquePhrases: number;
+  };
+  daily: VoiceStatsDay[];
+  topPhrases: {text: string; count: number; failed: number}[];
+  topResponses: {text: string; count: number}[];
+  recentFailed: VoiceEvent[];
+  recent: VoiceEvent[];
 }
 
 /** Ссылка на снимок камеры, которую можно открыть без входа. */
@@ -1265,6 +1402,25 @@ export const api = {
     },
   },
 
+  voiceGuide() {
+    return request<{text: string}>('GET', '/voice-guide');
+  },
+
+  shopping: {
+    get() {
+      return request<{items: ShoppingItem[]}>('GET', '/shopping');
+    },
+    add(title: string) {
+      return request<{items: ShoppingItem[]}>('POST', '/shopping', {title});
+    },
+    done(id: string) {
+      return request<{items: ShoppingItem[]}>('POST', '/shopping/done', {id});
+    },
+    undo(id: string) {
+      return request<{items: ShoppingItem[]}>('POST', '/shopping/undo', {id});
+    },
+  },
+
   kettle: {
     get() {
       return request<KettleView>('GET', '/kettle');
@@ -1294,6 +1450,17 @@ export const api = {
       hidden?: DeviceId[];
     }): Promise<ActionResult> {
       return request<ActionResult>('PUT', '/devices/settings', patch);
+    },
+  },
+
+  stats: {
+    /** GET /api/v1/stats/devices?days=7 — часы работы телевизоров, Xbox, чайника, света и розеток */
+    getDevices(days = 7): Promise<DeviceStats> {
+      return request<DeviceStats>('GET', `/stats/devices?days=${days}`);
+    },
+    /** GET /api/v1/stats/voice?days=7 — статистика голосовых команд */
+    getVoice(days = 7): Promise<VoiceStats> {
+      return request<VoiceStats>('GET', `/stats/voice?days=${days}`);
     },
   },
 

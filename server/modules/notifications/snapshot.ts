@@ -7,7 +7,7 @@ import {buildContainers, runDocker} from '../docker/containers.ts';
 import {DIGEST_HOUR, localDay, parseUpgradable} from './rules.ts';
 import type {Snapshot} from './rules.ts';
 
-async function quiet<T>(read: () => Promise<T>): Promise<T | null> {
+async function quiet<T>(read: () => T | Promise<T>): Promise<T | null> {
   try {
     return await read();
   } catch {
@@ -83,6 +83,8 @@ export function createSnapshotReader(
     readWeekly?: () => Promise<Snapshot['weeklyReport']>;
     /** Когда чайник сообщил о готовой воде. Не задано — Home Assistant не подключён. */
     readKettle?: () => Promise<string | null>;
+    /** Заметное отклонение суточного расхода холодильника; null — всё обычно. */
+    readFridgeAnomaly?: () => Snapshot['fridgeAnomaly'];
   } = {}
 ): () => Promise<Snapshot> {
   let updatesCheckedAt = 0;
@@ -91,7 +93,7 @@ export function createSnapshotReader(
   return async () => {
     const checkUpdates = Date.now() - updatesCheckedAt >= UPDATES_EVERY_MS;
     if (checkUpdates) updatesCheckedAt = Date.now();
-    const [cpuTemp, sensors, containers, updates, climateDigest, driveFreeBytes, weeklyReport, kettleReadyAt] = await Promise.all([
+    const [cpuTemp, sensors, containers, updates, climateDigest, driveFreeBytes, weeklyReport, kettleReadyAt, fridgeAnomaly] = await Promise.all([
       quiet(readCpuTemp),
       quiet(() => readSensors(readRows)),
       quiet(async () =>
@@ -102,6 +104,7 @@ export function createSnapshotReader(
       readDriveFree ? quiet(readDriveFree) : Promise.resolve(null),
       options.readWeekly ? quiet(options.readWeekly) : Promise.resolve(null),
       options.readKettle ? quiet(options.readKettle) : Promise.resolve(null),
+      options.readFridgeAnomaly ? quiet(options.readFridgeAnomaly) : Promise.resolve(null),
     ]);
     return {
       cpuTemp,
@@ -112,6 +115,7 @@ export function createSnapshotReader(
       driveFreeBytes,
       weeklyReport,
       kettleReadyAt,
+      fridgeAnomaly,
     };
   };
 }

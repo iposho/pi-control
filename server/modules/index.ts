@@ -12,6 +12,7 @@ import {gatewayDeps, lanAddress} from './boards/firmware.ts';
 import {createCameraModule} from './camera/index.ts';
 import {createClimateModule} from './climate/index.ts';
 import {createSupabaseRowReader} from './climate/sensors.ts';
+import {bedroomEntities, createHaRoomReader, withHaBedroom} from './climate/ha-room.ts';
 import {createDailyModule} from './daily/index.ts';
 import {createMediaReader} from './devices/homeassistant.ts';
 import {createDevicesModule, phoneUrlFromIp} from './devices/index.ts';
@@ -53,10 +54,11 @@ export function createServerModules(
   }
 ): ServerModule[] {
   const jobs = createJobStore(config.dataDir ? path.join(config.dataDir, 'jobs.json') : null);
-  const readRows = createSupabaseRowReader({
-    supabaseUrl: config.supabaseUrl,
-    anonKey: config.supabaseAnonKey,
-  });
+  // Спальня читается из Home Assistant; остальные датчики — из базы показаний.
+  const readRows = withHaBedroom(
+    createSupabaseRowReader({supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey}),
+    config.homeAssistant ? createHaRoomReader(config.homeAssistant, bedroomEntities()) : null
+  );
 
   let energySummary: (() => EnergySummary) | null = null;
   const weekly = createWeekly({

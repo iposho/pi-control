@@ -44,12 +44,12 @@ test('список плат: известные есть всегда, незн�
     async () => [row('esp32-garage'), row('esp32-flat'), row('bad id; drop'), {device_id: 'esp32-balcony', telemetry_at: null, telemetry: null, status_at: null, status: null}],
     new Date(NOW)
   );
-  assert.equal(boards.length, 6);
+  assert.equal(boards.length, 5);
   assert.deepEqual(boards.filter((board) => board.online).map((board) => board.id).sort(), ['esp32-flat', 'esp32-garage']);
   assert.equal(boards[0].online, false);
   assert.equal(boards.at(-1)?.online, true);
 
-  assert.deepEqual(boardsSummary(boards), {text: 'на связи 2 из 6, молчат: Балкон, Камера кормушки, Спальня, Фламинго', level: 'danger'});
+  assert.deepEqual(boardsSummary(boards), {text: 'на связи 2 из 5, молчат: Балкон, Камера кормушки, Фламинго', level: 'danger'});
   assert.deepEqual(boardsSummary(boards.filter((board) => board.online)), {text: 'на связи все 2', level: null});
   assert.equal(boardsSummary([...boards.filter((board) => board.online), boards[0]]).level, 'warn');
   assert.deepEqual([signalLabel(-55), signalLabel(-65), signalLabel(-75), signalLabel(-88)], ['отличный', 'хороший', 'средний', 'слабый']);

@@ -59,7 +59,7 @@ describe('показания датчиков', () => {
       if (table === 'flat_climate_metrics') {
         return [{created_at: fresh, temperature: 22.4, humidity: 41, pressure: 688, co2: 900}];
       }
-      if (table === 'telemetry') {
+      if (table === 'ha_bedroom') {
         return [{created_at: '2026-12-24T08:00:00.000Z', temperature: 18.5, humidity: 38, pressure: 687}];
       }
       return [];
@@ -78,9 +78,9 @@ describe('показания датчиков', () => {
     assert.equal(balcony.temperature, null);
     assert.equal(balcony.airQuality, null);
 
-    const telemetry = calls.find((call) => call.table === 'telemetry');
-    assert.equal(telemetry?.query.device_id, 'eq.esp32-bedroom');
-    assert.equal(telemetry?.query.limit, '1');
+    const bedroomCall = calls.find((call) => call.table === 'ha_bedroom');
+    assert.equal(bedroomCall?.query.limit, '1');
+    assert.equal(bedroomCall?.query.created_at, undefined);
   });
 
   test('идентификатор датчика проверяется по списку', () => {
@@ -109,7 +109,7 @@ describe('история', () => {
     assert.match(points[23].time, /^\d{2}:00$/);
   });
 
-  test('редкий датчик — один запрос, частый — по одному показанию на час', async () => {
+  test('сутки читаются одним запросом, у спальни тоже', async () => {
     const count = async (id: 'apartment' | 'bedroom') => {
       const queries: Array<Record<string, string>> = [];
       await readHistory(
@@ -127,8 +127,8 @@ describe('история', () => {
     assert.equal(apartment[0].created_at, 'gte.2026-12-23T11:00:00.000Z');
 
     const bedroom = await count('bedroom');
-    assert.equal(bedroom.length, 24);
-    assert.ok(bedroom.every((query) => query.limit === '1' && query.device_id === 'eq.esp32-bedroom'));
+    assert.equal(bedroom.length, 1);
+    assert.equal(bedroom[0].created_at, 'gte.2026-12-23T11:00:00.000Z');
   });
 });
 
@@ -155,7 +155,7 @@ describe('история за неделю', () => {
     assert.equal(new Set(points.map((point) => point.time)).size, 56);
   });
 
-  test('редкий датчик читается сутками, частый — по одному показанию на отрезок', async () => {
+  test('неделя читается сутками, запросы не уходят разом', async () => {
     const count = async (id: 'apartment' | 'bedroom') => {
       const queries: Array<Record<string, string>> = [];
       let running = 0;
@@ -187,9 +187,7 @@ describe('история за неделю', () => {
     assert.ok(Date.parse(edges[6][2]) > NOW.getTime());
 
     const bedroom = await count('bedroom');
-    assert.equal(bedroom.queries.length, 56);
-    assert.ok(bedroom.queries.every((query) => query.limit === '1' && query.device_id === 'eq.esp32-bedroom'));
-    // Десятки запросов не уходят в базу разом.
+    assert.equal(bedroom.queries.length, 7);
     assert.ok(bedroom.peak <= 8);
   });
 
@@ -332,7 +330,7 @@ describe('вечерняя сводка климата', () => {
     };
     const text = await readClimateDigest(read, NOW);
     assert.equal(text, `Квартира: 23°, влажность 41${NBSP}%. Спальня: 23°, влажность 41${NBSP}%. Балкон: −3°.`);
-    assert.deepEqual([...new Set(tables)].sort(), ['flat_climate_metrics', 'telemetry', 'weather_logs']);
+    assert.deepEqual([...new Set(tables)].sort(), ['flat_climate_metrics', 'ha_bedroom', 'weather_logs']);
   });
 
   test('границы нормы совпадают с теми, что рисует приложение', () => {

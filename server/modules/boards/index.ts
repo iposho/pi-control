@@ -13,10 +13,12 @@ import {plural} from '../../../src/utils/format.ts';
 import {ClimateSourceError} from '../climate/sensors.ts';
 import type {ServerModule} from '../types.ts';
 
-/** Устройства, о которых приложение знает заранее: молчащее устройство тоже должно быть в списке. */
+/**
+ * Устройства, о которых приложение знает заранее: молчащее устройство тоже должно быть в списке.
+ * Платы спальни здесь нет: она на ESPHome и пишет не в базу, а в Home Assistant.
+ */
 export const KNOWN_BOARDS: Record<string, string> = {
   'esp32-flat': 'Квартира',
-  'esp32-bedroom': 'Спальня',
   'esp32-balcony': 'Балкон',
   'esp32-bird-cam': 'Камера кормушки',
   'esp32-flamingo': 'Фламинго',

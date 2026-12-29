@@ -44,6 +44,9 @@ export function createSupabaseRowReader(options: {
   };
 }
 
+/** «Таблица» спальни: её показания лежат не в базе, а в Home Assistant. */
+export const HA_BEDROOM_TABLE = 'ha_bedroom';
+
 /** Откуда берутся показания каждого датчика. */
 interface SensorSource {
   id: SensorId;
@@ -52,8 +55,6 @@ interface SensorSource {
   /** Поля ответа: время и шесть показаний (null — датчик этого не измеряет). */
   select: string;
   filter: Record<string, string>;
-  /** Строк в сутки немного — историю можно забрать одним запросом. */
-  sparse: boolean;
   /** Датчик на улице: комнатные нормы к нему не относятся. */
   outdoor: boolean;
 }
@@ -65,18 +66,15 @@ const SOURCES: SensorSource[] = [
     table: 'flat_climate_metrics',
     select: 'created_at,temperature,humidity,pressure,co2:eco2',
     filter: {},
-    sparse: true,
     outdoor: false,
   },
   {
     id: 'bedroom',
     name: 'Спальня',
-    table: 'telemetry',
-    select:
-      'created_at,temperature:payload->temperature,humidity:payload->humidity,pressure:payload->pressure',
-    filter: {device_id: 'eq.esp32-bedroom'},
-    // Спальня пишет каждые 10 секунд: за сутки это тысячи строк.
-    sparse: false,
+    // Плата спальни на ESPHome пишет не в базу, а в Home Assistant: строки отдаёт ha-room.ts.
+    table: HA_BEDROOM_TABLE,
+    select: 'created_at,temperature,humidity,pressure',
+    filter: {},
     outdoor: false,
   },
   {
@@ -86,7 +84,6 @@ const SOURCES: SensorSource[] = [
     // Уличный щуп DS18 точнее датчика в корпусе, поэтому он в приоритете.
     select: 'created_at,temperature,ds18_temperature,humidity,pressure,pm25:pm2_5,pm10:pm10_0',
     filter: {},
-    sparse: true,
     outdoor: true,
   },
 ];
@@ -309,10 +306,7 @@ async function inBatches<T>(tasks: Array<() => Promise<T>>, limit: number): Prom
 
 /**
  * История: за сутки — 24 точки по часу, за неделю — 56 точек по три часа.
- * Строк из базы приходит немного. Редкий датчик (сотни строк в сутки) читается сутками,
- * не больше 1000 строк за запрос: один запрос за сутки, семь за неделю. У частого датчика
- * (спальня пишет каждые 10 секунд) берётся одно последнее показание за отрезок:
- * 24 строки за сутки, 56 за неделю.
+ * Датчик читается сутками, не больше 1000 строк за запрос: один запрос за сутки, семь за неделю.
  */
 export async function readHistory(
   read: RowReader,
@@ -324,53 +318,31 @@ export async function readHistory(
   const buckets = bucketsFor(period, now);
   const iso = (time: number) => new Date(time).toISOString();
 
-  if (source.sparse) {
-    if (period === 'day') {
-      const rows = await read(source.table, {
-        select: source.select,
-        ...source.filter,
-        created_at: `gte.${iso(buckets.since)}`,
-        order: 'created_at.desc',
-        limit: String(PAGE_ROWS),
-      });
-      return bucketReadings(rows.map(toReading), buckets);
-    }
-    // Неделя в один запрос не помещается: читаем по суткам.
-    const dayMs = 24 * HOUR_MS;
-    const end = buckets.since + buckets.count * buckets.sizeMs;
-    const days: Array<() => Promise<Row[]>> = [];
-    for (let start = buckets.since; start < end; start += dayMs) {
-      days.push(() =>
-        read(source.table, {
-          select: source.select,
-          ...source.filter,
-          and: `(created_at.gte.${iso(start)},created_at.lt.${iso(Math.min(start + dayMs, end))})`,
-          order: 'created_at.desc',
-          limit: String(PAGE_ROWS),
-        })
-      );
-    }
-    const rows = (await inBatches(days, PARALLEL_READS)).flat();
+  if (period === 'day') {
+    const rows = await read(source.table, {
+      select: source.select,
+      ...source.filter,
+      created_at: `gte.${iso(buckets.since)}`,
+      order: 'created_at.desc',
+      limit: String(PAGE_ROWS),
+    });
     return bucketReadings(rows.map(toReading), buckets);
   }
-
-  // Частый датчик: вместо тысяч строк берём по одному последнему показанию за каждый отрезок.
-  const readings = await inBatches(
-    Array.from({length: buckets.count}, (_, index) => async () => {
-      const start = buckets.since + index * buckets.sizeMs;
-      const rows = await read(source.table, {
+  // Неделя в один запрос не помещается: читаем по суткам.
+  const dayMs = 24 * HOUR_MS;
+  const end = buckets.since + buckets.count * buckets.sizeMs;
+  const days: Array<() => Promise<Row[]>> = [];
+  for (let start = buckets.since; start < end; start += dayMs) {
+    days.push(() =>
+      read(source.table, {
         select: source.select,
         ...source.filter,
-        and: `(created_at.gte.${iso(start)},created_at.lt.${iso(start + buckets.sizeMs)})`,
+        and: `(created_at.gte.${iso(start)},created_at.lt.${iso(Math.min(start + dayMs, end))})`,
         order: 'created_at.desc',
-        limit: '1',
-      });
-      return rows[0] ? toReading(rows[0]) : null;
-    }),
-    period === 'day' ? buckets.count : PARALLEL_READS
-  );
-  return bucketReadings(
-    readings.filter((reading): reading is Reading => reading !== null),
-    buckets
-  );
+        limit: String(PAGE_ROWS),
+      })
+    );
+  }
+  const rows = (await inBatches(days, PARALLEL_READS)).flat();
+  return bucketReadings(rows.map(toReading), buckets);
 }

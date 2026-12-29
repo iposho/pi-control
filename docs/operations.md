@@ -34,7 +34,7 @@
 
 | Раздел | Что нужно на сервере |
 | --- | --- |
-| Климат | Таблицы Supabase `flat_climate_metrics`, `telemetry`, `weather_logs` |
+| Климат | Таблицы Supabase `flat_climate_metrics` и `weather_logs`; спальня — три датчика платы ESPHome в Home Assistant (имена меняются настройками `HA_BEDROOM_TEMPERATURE_ENTITY`, `HA_BEDROOM_HUMIDITY_ENTITY`, `HA_BEDROOM_PRESSURE_ENTITY`). Без Home Assistant спальня остаётся без показаний |
 | Сводка | Таблица Supabase `exchange_rates` для курсов; погода берётся из Open-Meteo, ключ не нужен |
 | Docker | Доступ пользователя сервера к Docker |
 | Сервисы | Uptime Kuma на том же сервере и путь к её базе в `UPTIME_KUMA_DB` |

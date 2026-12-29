@@ -48,7 +48,10 @@ flowchart LR
 | `src/context/AuthContext.tsx` | Кто вошёл |
 | `src/context/AppContext.tsx` | Настройки, журнал действий, всплывающие сообщения |
 | `src/version.ts` | Номер версии и список изменений |
-| `src/index.css` | Цвета и размеры; правила — в [design.md](design.md) |
+| `src/index.css` | Цвета и размеры вида по умолчанию, общие классы; правила — в [design.md](design.md) |
+| `src/themes/<вид>.css` | Виды экранов: каждый переопределяет цвета, шрифты и общие классы под `html[data-layout='<вид>']` |
+| `src/components/AvantIcon.tsx` | Значки вида «Авангард» |
+| `src/screens/help-topics.ts` | Тексты справки и примеры запросов к API |
 | `src/components/ConfirmAction.tsx` | Подтверждение опасных действий |
 | `public/push-sw.js` | Показ push-уведомлений |
 

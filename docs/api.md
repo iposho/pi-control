@@ -55,7 +55,7 @@
 | `energy` | `GET /summary`, `GET /sockets` (умные розетки из Home Assistant), `GET /settings`; ★ `PUT /settings` |
 | `daily` | `GET /weather`, `GET /places?query=`, `PUT /place`, `GET /rates` |
 | `kettle` | `GET /`, `POST /boil`, `POST /warm`, `POST /stop`; ★ `PUT /settings` |
-| `devices` | `GET /tv`, `/phone`, `/phone/raw`, `/settings`; ★ `PUT /settings` |
+| `devices` | `GET /tv`, `/phone`, `/phone/raw`, `/settings`; ★ `PUT /settings` (адреса, названия и скрытые устройства — [ниже](#устройства-названия-и-скрытые)) |
 | `downloads` | `GET /`, `POST /`, `GET /:id/file`, `DELETE /:id`, `GET /tool`; ★ `POST /update-tool` |
 | `assistant` | `GET`/`POST /sessions`; `GET`/`PATCH`/`DELETE /sessions/:id`; `POST /sessions/:id/message`, `/decide`; `GET /usage`, `/models`, `/settings`; ★ `POST /models/refresh`, `PUT /settings`, `POST /settings/test` |
 | `journal` | `GET /`, `POST /`; ★ `DELETE /` |
@@ -139,6 +139,26 @@ curl -b cookies.txt -X POST -H 'x-pi-control: 1' http://127.0.0.1:5060/api/v1/sy
 | Чайник (выключен) | `GET /api/kettle` | `{online, status, temperature, lifted}`; включить снаружи нельзя. Home Assistant не подключён — `404` |
 | Розетки (выключены) | `GET /api/sockets` | Как `GET /api/v1/energy/sockets` |
 | — | `GET /ping` | `pong`, ключ не нужен |
+
+Примеры запросов и ответов по каждому адресу есть в приложении: «Справка», раздел «API». Они записаны в `src/screens/help-topics.ts`. Коротко:
+
+```bash
+curl -H "X-Api-Key: $KEY" https://pi.example.com/api/kettle
+# {"online": true, "status": "standby", "temperature": 66, "lifted": false}
+
+curl -u "site:$KEY" "https://pi.example.com/api/weather/history?hours=1"
+# {"success": true, "hours": 1, "records": [{"id": 57254, "created_at": "…", "ds18_temperature": 2.47,
+#   "humidity": 52.33, "pressure": 674.98, "pm2_5": 111, "room_temperature": 20.9, "co2": 738, …}, …],
+#  "meta": {"total": 12, "generated_at": "…"}}
+
+curl -X POST -H "X-Api-Key: $KEY" https://pi.example.com/api/camera/snapshot
+# {"success": true, "data": {"filename": "snapshot_20261224_120000.jpg",
+#   "timestamp": "2026-12-24T12:00:00.000Z", "url": "/snapshots/snapshot_20261224_120000.jpg"}}
+```
+
+Ошибки: без ключа — `401` и `{"error": {"code": "UNAUTHORIZED", "message": "Нужен ключ внешнего API"}}`; выключенная группа и несуществующий адрес — `404` с кодом `NOT_FOUND`. Адреса в виде бота (климат, снимок, `/api/phone/status`) при сбое отвечают `{"success": false, "error": "…"}`: занятая камера — `409`, сбой чтения климата — `500`.
+
+В `/api/weather` у датчика пыли `pms5003` свежее показание помечено `"status": "no_data"`, а не `"online"`: так отвечал бот, и сайт к этому привык. Устаревшее показание — `"stale"`.
 
 Управление — за входом: `GET /api/v1/external` (группы и что включено), `PUT /api/v1/external` (`{"enabled": {"phone": true}}`), `GET /api/v1/external/key` и `POST /api/v1/external/key` (показать и заменить ключ) — последние три только для суперпользователя.
 
@@ -270,3 +290,17 @@ node server/import-settings.ts pi-control-settings.json
 `GET /api/v1/kettle` — `{online, status, temperature, lifted, settings, canEdit}`. `POST /api/v1/kettle/boil` греет до `boilTemperature`, `/warm` — до `warmTemperature` и держит тепло `warmMinutes` минут, `/stop` выключает. Снятый с базы или не выходящий на связь чайник не включается (409). `PUT /api/v1/kettle/settings` — `{boilTemperature: 40–99, warmTemperature: 40–90, warmMinutes: 60–1440}`, только суперпользователь.
 
 Уведомление «вода готова» приходит по событиям чайника «вскипел» и «начал держать тепло», с задержкой до минуты; выключается на устройстве в настройках уведомлений.
+
+## Устройства: названия и скрытые
+
+`GET /devices/settings` отвечает `{"tvUrl", "tvFound", "phoneUrl", "names", "hidden", "canEdit"}`. `names` — свои названия устройств, `hidden` — устройства, убранные с экрана «Устройства». Устройств четыре: `tv`, `xbox`, `secondTv`, `phone`.
+
+★ `PUT /devices/settings` принимает любые из полей `tvUrl`, `phoneUrl`, `names`, `hidden`:
+
+```bash
+curl -b cookies.txt -X PUT -H 'x-pi-control: 1' -H 'content-type: application/json' \
+  -d '{"names": {"tv": "Гостиная"}, "hidden": ["xbox"]}' \
+  http://127.0.0.1:5060/api/v1/devices/settings
+```
+
+`names` дополняет сохранённые названия, а не заменяет их: неназванные устройства остаются как были. Название — до 40 знаков; пустая строка возвращает название по умолчанию. `hidden` заменяет список целиком. Неизвестное устройство или слишком длинное название — 400. Скрытое устройство по-прежнему опрашивается и отдаётся по `GET /devices/tv` и `/devices/phone`: скрывается только карточка. Свои названия показывает только экран «Устройства».

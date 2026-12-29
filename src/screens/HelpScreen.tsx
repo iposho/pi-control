@@ -1,6 +1,8 @@
 import React, {useState} from 'react';
 import {useApp} from '../context/AppContext';
-import {HELP_CHAPTERS} from './help-topics';
+import {HELP_CHAPTERS, topicWords} from './help-topics';
+
+const code = 'font-mono-data mt-1 max-w-full overflow-x-auto bg-wash p-3 text-xs leading-relaxed text-ink';
 
 export const HelpScreen: React.FC = () => {
   const {navigateTo} = useApp();
@@ -11,7 +13,7 @@ export const HelpScreen: React.FC = () => {
   const chapters = HELP_CHAPTERS.map((chapter) => ({
     ...chapter,
     topics: chapter.topics.filter(
-      (topic) => !needle || `${topic.title} ${topic.text.join(' ')}`.toLowerCase().includes(needle)
+      (topic) => !needle || topicWords(topic).toLowerCase().includes(needle)
     ),
   })).filter((chapter) => chapter.topics.length > 0);
 
@@ -23,7 +25,7 @@ export const HelpScreen: React.FC = () => {
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Например: копии, ключ, уведомления"
+          placeholder="Например: копии, ключ, API"
           className="mt-1 min-h-[44px] w-full rounded-ui border border-rule bg-paper px-3 text-base text-ink outline-none focus:border-ink"
         />
       </label>
@@ -46,6 +48,18 @@ export const HelpScreen: React.FC = () => {
                     {/* Тире не должно начинать строку: держим его у предыдущего слова. */}
                     {paragraph.replaceAll(' — ', '\u00a0— ')}
                   </p>
+                ))}
+                {topic.examples?.map((example) => (
+                  <figure key={example.title} className="help-example mt-4">
+                    <figcaption className="text-sm font-bold text-ink">{example.title}</figcaption>
+                    <pre className={code}>{example.request}</pre>
+                    {example.response && (
+                      <>
+                        <p className="mt-2 text-xs text-mute">Ответ</p>
+                        <pre className={code}>{example.response}</pre>
+                      </>
+                    )}
+                  </figure>
                 ))}
                 {topic.route && (
                   <button

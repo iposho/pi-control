@@ -253,7 +253,7 @@ const DailyScreen: React.FC = () => {
   if (weather.loading && rates.loading) return <ScreenSkeleton />;
 
   return (
-    <div className="grid gap-x-10 gap-y-10 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-2">
       <div className={`${card} lg:row-span-2`}>
         {weather.error || !weather.data ? (
           <ErrorState compact message={weather.error ?? 'Нет данных о погоде'} onRetry={() => void weather.refetch()} />

@@ -65,8 +65,8 @@ const Rows: React.FC<{rows: (readonly [string, string] | null)[]}> = ({rows}) =>
   <dl className="mt-3 divide-y divide-rule text-sm">
     {rows.filter((row) => row !== null).map(([label, value]) => (
       <div key={label} className="flex items-baseline justify-between gap-4 py-2.5">
-        <dt className={muted}>{label}</dt>
-        <dd className="text-right tabular-nums text-ink">{value}</dd>
+        <dt className={`shrink-0 ${muted}`}>{label}</dt>
+        <dd className="min-w-0 break-words text-right tabular-nums text-ink">{value}</dd>
       </div>
     ))}
   </dl>
@@ -173,7 +173,7 @@ const DevicesScreen: React.FC = () => {
     .join(', ');
 
   return (
-    <div className="grid gap-x-10 gap-y-10 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-3">
       <p className="max-w-2xl text-xl leading-snug font-bold text-ink lg:col-span-3">{summary}.</p>
       <KettleCard />
       <div className={card}>

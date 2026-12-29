@@ -834,44 +834,56 @@ html[data-layout='charts'] .segmented {
 }
 
 /*
- * Режим «Минимализм»: чистый монохром (в тёмной теме — настоящий чёрный OLED #000000),
- * нулевые скругления, без теней и лишнего движения. Разделы отделяются тонкими линиями.
+ * Режим «Минимализм»: только текст в духе lib.ru × eieio.games/shellvetica/.
+ * Моноширинный шрифт Courier / Courier New (полная кириллица, работает без сети),
+ * без иконок, карточек, скруглений, теней и лишних анимаций.
  * Применяется ко всем экранам через data-layout="minimal" на <html>.
  */
 html[data-layout='minimal'] {
+  --font-sans: Courier, 'Courier New', monospace;
+  --font-mono: Courier, 'Courier New', monospace;
   --paper: #ffffff;
   --ink: #000000;
-  --mute: #666666;
-  --faint: #8f8f8f;
-  --rule: rgba(0, 0, 0, 0.12);
-  --wash: #f6f6f6;
-  --wash-2: #e8e8e8;
-  --link: #000000;
-  --link-hover: #666666;
+  --mute: #555555;
+  --faint: #777777;
+  --rule: #cccccc;
+  --wash: #efefef;
+  --wash-2: #dcdcdc;
+  --link: #0000ee;
+  --link-hover: #0000aa;
   --accent: #000000;
   --on-accent: #ffffff;
   --danger: #cc0000;
-  --warn: #7a4c00;
+  --warn: #995500;
   --ok: #000000;
   --radius-ui: 0px;
+  font-family: Courier, 'Courier New', monospace;
 }
 
 html.dark[data-layout='minimal'] {
   --paper: #000000;
-  --ink: #ffffff;
+  --ink: #dddddd;
   --mute: #888888;
-  --faint: #5c5c5c;
-  --rule: rgba(255, 255, 255, 0.14);
-  --wash: #0e0e0e;
-  --wash-2: #1c1c1c;
+  --faint: #666666;
+  --rule: #333333;
+  --wash: #1a1a1a;
+  --wash-2: #2a2a2a;
   --link: #ffffff;
-  --link-hover: #888888;
+  --link-hover: #aaaaaa;
   --accent: #ffffff;
   --on-accent: #000000;
-  --danger: #ff3b30;
-  --warn: #c9922c;
-  --ok: #ffffff;
+  --danger: #ff4444;
+  --warn: #ffaa33;
+  --ok: #dddddd;
   --radius-ui: 0px;
+}
+
+html[data-layout='minimal'] body,
+html[data-layout='minimal'] button,
+html[data-layout='minimal'] input,
+html[data-layout='minimal'] textarea,
+html[data-layout='minimal'] select {
+  font-family: Courier, 'Courier New', monospace;
 }
 
 /* Нулевые скругления, без теней и без декоративных анимаций. */
@@ -883,15 +895,15 @@ html[data-layout='minimal'] [class*='shadow-'] {
   box-shadow: none;
 }
 
+html[data-layout='minimal'] [class*='shadow-lg'],
+html[data-layout='minimal'] [class*='shadow-md'] {
+  border-color: var(--ink);
+}
+
 html[data-layout='minimal'] .animate-sheet-up,
 html[data-layout='minimal'] .animate-backdrop,
 html[data-layout='minimal'] .animate-toast {
   animation: none;
-}
-
-html[data-layout='minimal'] [class*='shadow-lg'],
-html[data-layout='minimal'] [class*='shadow-md'] {
-  border-color: var(--ink);
 }
 
 html[data-layout='minimal'] .animate-toast {
@@ -900,38 +912,98 @@ html[data-layout='minimal'] .animate-toast {
   border-radius: 0;
 }
 
-/* Типографика: спокойная, лёгкая, с жёсткой иерархией. */
+/* Типографика в духе Shellvetica / lib.ru. */
 html[data-layout='minimal'] body {
-  font-size: 1rem;
-  line-height: 1.55;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+@media (min-width: 640px) {
+  html[data-layout='minimal'] body {
+    font-size: 1rem;
+  }
 }
 
 html[data-layout='minimal'] .screen-title {
-  font-weight: 400;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
+  font-size: 1.125rem;
+  line-height: 1.25;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
-html[data-layout='minimal'] .section-title {
+@media (min-width: 1024px) {
+  html[data-layout='minimal'] .screen-title {
+    font-size: 1.25rem;
+  }
+}
+
+html[data-layout='minimal'] h2.section-title,
+html[data-layout='minimal'] h3.section-title {
   font-size: 1rem;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  line-height: 1.3;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+html[data-layout='minimal'] p.section-title {
+  font-size: 1rem;
+  line-height: 1.3;
+  font-weight: 700;
 }
 
 html[data-layout='minimal'] .figure {
-  font-weight: 300;
-  letter-spacing: -0.045em;
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 
 html[data-layout='minimal'] .figure-unit {
+  font-size: 0.75em;
   font-weight: 400;
-  color: var(--faint);
+  color: var(--mute);
 }
 
-/* Поверхности и шторки: только тонкие линейки. */
+html[data-layout='minimal'] code {
+  background: var(--wash);
+  padding: 0 0.25em;
+}
+
+/* Только текст: скрываем декоративные логотипы и иконки (функциональные иконки-кнопки остаются). */
+html[data-layout='minimal'] aside > div > button svg,
+html[data-layout='minimal'] header h1 svg,
+html[data-layout='minimal'] img[src='/icon.svg'],
+html[data-layout='minimal'] svg.h-20 {
+  display: none;
+}
+
+html[data-layout='minimal'] header h1 .sr-only {
+  position: static;
+  width: auto;
+  height: auto;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  white-space: normal;
+}
+
+html[data-layout='minimal'] button.min-h-\[68px\] {
+  min-height: 36px;
+  padding: 0.35rem 0.5rem;
+}
+
+html[data-layout='minimal'] button.min-h-\[68px\] svg {
+  display: none;
+}
+
+/* Поверхности и шторки: пунктирные разделители, плоские границы. */
 html[data-layout='minimal'] .surface-card {
-  border-top: 1px solid var(--rule);
-  padding-top: 1rem;
+  border-top: 1px dashed var(--rule);
+  padding-top: 0.85rem;
 }
 
 html[data-layout='minimal'] .sheet {
@@ -946,22 +1018,28 @@ html[data-layout='minimal'] .sheet {
   }
 }
 
-/* Навигация: боковое меню, вкладки настроек, нижняя панель. */
+/* Навигация: текстовые ссылки, активный пункт помечен «> » или «[ ]». */
 html[data-layout='minimal'] aside {
-  border-right: 1px solid var(--rule);
+  border-right: 1px dashed var(--rule);
 }
 
 html[data-layout='minimal'] aside nav button {
   font-size: 0.9375rem;
-  color: var(--mute);
+  color: var(--link);
   background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 html[data-layout='minimal'] aside nav button[aria-current='page'] {
   background: transparent;
   color: var(--ink);
-  font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+html[data-layout='minimal'] aside nav button[aria-current='page'] > span:first-child::before {
+  content: '> ';
 }
 
 html[data-layout='minimal'] aside nav button[aria-current='page'] > span:last-child:not(:first-child) {
@@ -969,43 +1047,92 @@ html[data-layout='minimal'] aside nav button[aria-current='page'] > span:last-ch
 }
 
 html[data-layout='minimal'] nav[aria-label='Разделы настроек'] button {
-  color: var(--mute);
+  color: var(--link);
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 html[data-layout='minimal'] nav[aria-label='Разделы настроек'] button[aria-current='page'] {
   background: transparent;
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
+  text-decoration: none;
 }
 
-@media (min-width: 1024px) {
-  html[data-layout='minimal'] nav[aria-label='Разделы настроек'] button[aria-current='page'] {
-    box-shadow: inset 2px 0 0 var(--ink);
-  }
+html[data-layout='minimal'] nav[aria-label='Разделы настроек'] button[aria-current='page'] > span:first-child::before {
+  content: '> ';
 }
 
 html[data-layout='minimal'] nav[aria-label='Мобильная навигация'] {
-  border-top-color: var(--rule);
+  border-top: 1px dashed var(--rule);
 }
 
 html[data-layout='minimal'] nav[aria-label='Мобильная навигация'] svg {
-  stroke-width: 1.35;
+  display: none;
+}
+
+html[data-layout='minimal'] nav[aria-label='Мобильная навигация'] button {
+  min-height: 44px;
+  padding: 4px 2px;
 }
 
 html[data-layout='minimal'] nav[aria-label='Мобильная навигация'] button[aria-current='page'] > span[aria-hidden='true'] {
-  height: 1px;
+  display: none;
 }
 
-/* Кнопки, списки команд и ссылки. */
+html[data-layout='minimal'] nav[aria-label='Мобильная навигация'] button[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+html[data-layout='minimal'] nav[aria-label='Мобильная навигация'] button[aria-current='page'] > span:last-child::before {
+  content: '[';
+}
+
+html[data-layout='minimal'] nav[aria-label='Мобильная навигация'] button[aria-current='page'] > span:last-child::after {
+  content: ']';
+}
+
+/* Кнопки в квадратных скобках, инвертированные акценты и пунктирные списки команд. */
 html[data-layout='minimal'] .btn,
 html[data-layout='minimal'] button.bg-wash,
 html[data-layout='minimal'] label.bg-wash,
 html[data-layout='minimal'] a.btn.bg-wash {
   background: transparent;
+  border: 0;
   border-radius: 0;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 26%, transparent);
+  box-shadow: none;
+  color: var(--link);
   font-weight: 400;
   transform: none;
+  padding-left: 0.35rem;
+  padding-right: 0.35rem;
+}
+
+html[data-layout='minimal'] .btn::before,
+html[data-layout='minimal'] button.bg-wash::before,
+html[data-layout='minimal'] label.bg-wash::before,
+html[data-layout='minimal'] a.btn.bg-wash::before {
+  content: '[';
+  color: var(--mute);
+  margin-right: 0.15em;
+}
+
+html[data-layout='minimal'] .btn::after,
+html[data-layout='minimal'] button.bg-wash::after,
+html[data-layout='minimal'] label.bg-wash::after,
+html[data-layout='minimal'] a.btn.bg-wash::after {
+  content: ']';
+  color: var(--mute);
+  margin-left: 0.15em;
+}
+
+html[data-layout='minimal'] .command-list > button::before,
+html[data-layout='minimal'] .command-list > button::after,
+html[data-layout='minimal'] [role='switch']::before,
+html[data-layout='minimal'] [role='switch']::after {
+  content: none;
 }
 
 @media (hover: hover) {
@@ -1013,8 +1140,8 @@ html[data-layout='minimal'] a.btn.bg-wash {
   html[data-layout='minimal'] button.bg-wash:hover:not(:disabled):not([role='switch']),
   html[data-layout='minimal'] label.bg-wash:hover,
   html[data-layout='minimal'] a.btn.bg-wash:hover {
-    background: var(--wash);
-    box-shadow: inset 0 0 0 1px var(--ink);
+    text-decoration: underline;
+    color: var(--link-hover);
   }
 }
 
@@ -1024,23 +1151,36 @@ html[data-layout='minimal'] label.bg-wash:active,
 html[data-layout='minimal'] a.btn.bg-wash:active {
   background: var(--ink);
   color: var(--paper);
-  box-shadow: inset 0 0 0 1px var(--ink);
+  box-shadow: none;
   transform: none;
 }
 
 html[data-layout='minimal'] .btn:active:not(:disabled):not([role='switch']) *,
 html[data-layout='minimal'] button.bg-wash:active:not(:disabled):not([role='switch']) *,
 html[data-layout='minimal'] label.bg-wash:active *,
-html[data-layout='minimal'] a.btn.bg-wash:active * {
+html[data-layout='minimal'] a.btn.bg-wash:active *,
+html[data-layout='minimal'] .btn:active:not(:disabled):not([role='switch'])::before,
+html[data-layout='minimal'] .btn:active:not(:disabled):not([role='switch'])::after,
+html[data-layout='minimal'] button.bg-wash:active:not(:disabled):not([role='switch'])::before,
+html[data-layout='minimal'] button.bg-wash:active:not(:disabled):not([role='switch'])::after {
   color: var(--paper);
 }
 
 html[data-layout='minimal'] button.bg-accent,
-html[data-layout='minimal'] a.bg-accent,
-html[data-layout='minimal'] button.bg-danger {
+html[data-layout='minimal'] a.bg-accent {
+  background: var(--ink);
+  color: var(--paper);
   border-radius: 0;
   box-shadow: none;
-  font-weight: 500;
+  font-weight: 700;
+}
+
+html[data-layout='minimal'] button.bg-danger {
+  background: var(--danger);
+  color: #ffffff;
+  border-radius: 0;
+  box-shadow: none;
+  font-weight: 700;
 }
 
 html[data-layout='minimal'] button.bg-accent:active:not(:disabled),
@@ -1054,27 +1194,30 @@ html[data-layout='minimal'] button.bg-danger:active:not(:disabled) {
 html[data-layout='minimal'] .btn.bg-paper {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--danger);
+  color: var(--danger);
 }
 
 html[data-layout='minimal'] .command-list {
   gap: 0;
-  border-top: 1px solid var(--rule);
+  border-top: 1px dashed var(--rule);
 }
 
 html[data-layout='minimal'] .command-list > button {
   background: transparent;
   box-shadow: none;
   border-radius: 0;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px dashed var(--rule);
   padding-left: 0;
   padding-right: 0;
+  color: var(--ink);
   transform: none;
 }
 
 @media (hover: hover) {
   html[data-layout='minimal'] .command-list > button:hover:not(:disabled) {
     background: var(--wash);
-    box-shadow: none;
+    text-decoration: none;
+    color: var(--ink);
   }
 }
 
@@ -1089,12 +1232,19 @@ html[data-layout='minimal'] .command-list > button:active:not(:disabled) * {
   color: inherit;
 }
 
+/* Ссылки. */
 html[data-layout='minimal'] .link,
 html[data-layout='minimal'] a:not([class]),
 html[data-layout='minimal'] .link-action,
 html[data-layout='minimal'] button.text-link {
-  text-underline-offset: 0.28em;
-  text-decoration-color: var(--rule);
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+html[data-layout='minimal'] .link-action,
+html[data-layout='minimal'] button.text-link {
+  text-decoration-style: dashed;
 }
 
 @media (hover: hover) {
@@ -1102,68 +1252,72 @@ html[data-layout='minimal'] button.text-link {
   html[data-layout='minimal'] a:not([class]):hover,
   html[data-layout='minimal'] .link-action:hover,
   html[data-layout='minimal'] button.text-link:hover {
-    text-decoration-color: currentColor;
+    color: var(--link-hover);
   }
 }
 
-/* Переключатель вкладок: чистые текстовые вкладки с нижним подчёркиванием. */
+/* Переключатель вкладок: текстовые ссылки и инверсия активной. */
 html[data-layout='minimal'] .segmented {
   background: transparent;
-  padding: 0;
-  gap: 1.25rem;
+  padding: 0 0 0.35rem;
+  gap: 0.75rem;
+  border: 0;
+  border-bottom: 1px dashed var(--rule);
   border-radius: 0;
-  border-bottom: 1px solid var(--rule);
 }
 
 html[data-layout='minimal'] .segmented > button {
   flex: 0 0 auto;
   min-width: auto;
-  padding: 0 0 6px;
+  min-height: 32px;
+  padding: 0 0.25rem;
   border-radius: 0;
   background: transparent;
-  color: var(--mute);
-  font-weight: 400;
+  color: var(--link);
+  text-decoration: underline;
   box-shadow: none;
+  font-weight: 400;
 }
 
 html[data-layout='minimal'] .segmented > button[aria-pressed='true'] {
-  background: transparent;
-  color: var(--ink);
-  font-weight: 600;
-  box-shadow: inset 0 -1.5px 0 var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  text-decoration: none;
+  font-weight: 700;
+  box-shadow: none;
 }
 
 html[data-layout='minimal'] .segmented > button[aria-pressed='false']:active:not(:disabled) {
-  background: transparent;
-  color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  text-decoration: none;
 }
 
 @media (hover: hover) {
   html[data-layout='minimal'] .segmented > button[aria-pressed='false']:hover:not(:disabled) {
-    background: transparent;
-    color: var(--ink);
+    color: var(--link-hover);
   }
 }
 
 @media (max-width: 639px) {
   html[data-layout='minimal'] .segmented-wide {
     width: 100%;
-    gap: 1rem;
+    gap: 0.5rem;
   }
 
   html[data-layout='minimal'] .segmented-wide > button {
-    padding: 0 0 6px;
+    padding: 0 0.25rem;
   }
 }
 
-/* Поля ввода, переключатели, ползунки. */
+/* Поля ввода, ASCII-переключатели [вкл]/[выкл], ползунки. */
 html[data-layout='minimal'] input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not(.time-inline),
 html[data-layout='minimal'] textarea,
 html[data-layout='minimal'] select {
   border-radius: 0;
   border-color: transparent;
   background-color: var(--paper);
-  box-shadow: inset 0 0 0 1px var(--rule);
+  box-shadow: inset 0 0 0 1px var(--mute);
 }
 
 html[data-layout='minimal'] input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not(.time-inline):focus-visible,
@@ -1173,38 +1327,38 @@ html[data-layout='minimal'] select:focus-visible {
   box-shadow: inset 0 0 0 1px var(--ink);
 }
 
-html[data-layout='minimal'] [role='switch'][aria-checked='false'] > span:last-child {
-  border-radius: 0;
-  background: var(--paper);
-  box-shadow: inset 0 0 0 1px var(--ink);
-}
-
-html[data-layout='minimal'] [role='switch'][aria-checked='false'] > span:last-child > span {
-  border-radius: 0;
+html[data-layout='minimal'] [role='switch'] > span:last-child {
+  width: auto;
+  height: auto;
+  background: transparent;
   box-shadow: none;
-  background: var(--ink);
+  border-radius: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
-html[data-layout='minimal'] [role='switch'][aria-checked='true'] > span:last-child {
-  border-radius: 0;
-  background: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
+html[data-layout='minimal'] [role='switch'] > span:last-child > span {
+  display: none;
 }
 
-html[data-layout='minimal'] [role='switch'][aria-checked='true'] > span:last-child > span {
-  border-radius: 0;
-  box-shadow: none;
-  background: var(--paper);
+html[data-layout='minimal'] [role='switch'][aria-checked='true'] > span:last-child::before {
+  content: '[вкл]';
+  color: var(--ink);
+}
+
+html[data-layout='minimal'] [role='switch'][aria-checked='false'] > span:last-child::before {
+  content: '[выкл]';
+  color: var(--mute);
 }
 
 html[data-layout='minimal'] input[type='range'].pi-slider {
-  height: 1px;
+  height: 2px;
   border-radius: 0;
 }
 
 html[data-layout='minimal'] input[type='range'].pi-slider::-webkit-slider-thumb {
-  width: 10px;
-  height: 20px;
+  width: 8px;
+  height: 18px;
   border-radius: 0;
   border: 0;
   background: var(--ink);
@@ -1212,22 +1366,37 @@ html[data-layout='minimal'] input[type='range'].pi-slider::-webkit-slider-thumb 
 }
 
 html[data-layout='minimal'] input[type='range'].pi-slider::-moz-range-thumb {
-  width: 10px;
-  height: 20px;
+  width: 8px;
+  height: 18px;
   border-radius: 0;
   border: 0;
   background: var(--ink);
   box-shadow: none;
 }
 
-/* Чат помощника: плоские пузырьки и аватары с тонкой рамкой. */
+/* Чат помощника: чистый текст, без кружков-аватаров и лишних отступов. */
 html[data-layout='minimal'] div.rounded-2xl.bg-wash {
   background: transparent;
-  border: 1px solid var(--rule);
-  border-right: 2px solid var(--ink);
+  border: 0;
+  border-left: 2px solid var(--ink);
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  max-width: 100%;
 }
 
 html[data-layout='minimal'] div.rounded-full.bg-wash {
-  background: transparent;
-  border: 1px solid var(--rule);
+  display: none;
+}
+
+html[data-layout='minimal'] [class*='pl-9'] {
+  padding-left: 0;
+}
+
+html[data-layout='minimal'] [class*='ml-9'] {
+  margin-left: 0;
+}
+
+/* Подписи шкалы чайника: компактнее для моноширинного шрифта на мобильном. */
+html[data-layout='minimal'] [role='img'] b.text-xl {
+  font-size: 0.9375rem;
+  line-height: 1.2;
 }

@@ -611,101 +611,62 @@ const HomeCharts: React.FC<{data: HomeData}> = ({data}) => {
   );
 };
 
-/** Вид «Минимализм»: тонкие линейки, ключевые цифры и единый список разделов. */
+/** Вид «Минимализм»: только текст в духе lib.ru — тревоги списком и один реестр разделов. */
 const HomeMinimal: React.FC<{data: HomeData}> = ({data}) => {
   const {navigateTo} = useApp();
-  const primarySensor = data.sensors.find((sensor) => sensor.id !== 'balcony') ?? data.sensors[0];
-
-  const vitals: Array<{id: string; label: string; value: string; bad: boolean; route: string}> = [];
-  if (data.weather) {
-    vitals.push({
-      id: 'weather',
-      label: data.weather.place.name,
-      value: degrees(data.weather.current.temperature),
-      bad: false,
-      route: 'daily',
-    });
-  }
-  if (primarySensor && primarySensor.temperature !== null) {
-    vitals.push({
-      id: 'room',
-      label: primarySensor.name,
-      value: degrees(primarySensor.temperature, 1),
-      bad: false,
-      route: 'climate',
-    });
-  }
-  if (data.status?.cpuLoad != null) {
-    vitals.push({
-      id: 'cpu',
-      label: 'Процессор',
-      value: withUnit(data.status.cpuLoad, '%'),
-      bad: outOfNorm(data.status.cpuLoad, NORMS.cpuLoad),
-      route: 'system',
-    });
-  }
-  if (data.status?.cpuTemp != null) {
-    vitals.push({
-      id: 'temp',
-      label: 'Нагрев',
-      value: degrees(data.status.cpuTemp),
-      bad: outOfNorm(data.status.cpuTemp, NORMS.cpuTemp),
-      route: 'system',
-    });
-  }
 
   return (
     <>
       {data.attention.length > 0 && (
-        <ul aria-label="Требует внимания" className="max-w-2xl border-t border-ink">
-          {data.attention.map((item) => {
-            const [title, detail] = item.text.split(' — ');
-            return (
-              <li key={item.id} className="border-b border-rule">
-                <button
-                  type="button"
-                  onClick={() => navigateTo(item.route)}
-                  className="flex min-h-[44px] w-full items-baseline justify-between gap-4 py-2 text-left"
-                >
-                  <span className={`text-base font-medium ${item.level === 'danger' ? 'text-danger' : 'text-ink'}`}>
-                    {title}
-                  </span>
-                  {detail && <span className="shrink-0 text-right text-xs text-mute">{detail}</span>}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <section aria-label="Требует внимания" className="max-w-2xl">
+          <h2 className="section-title text-ink">Требует внимания</h2>
+          <ul className="mt-2 space-y-1">
+            {data.attention.map((item) => {
+              const [title, detail] = item.text.split(' — ');
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo(item.route)}
+                    className={`min-h-[36px] text-left [overflow-wrap:anywhere] ${
+                      item.level === 'danger' ? 'text-danger' : 'text-ink'
+                    }`}
+                  >
+                    <span aria-hidden="true" className="mr-1.5 text-mute">*</span>
+                    <span className="underline underline-offset-2">{title}</span>
+                    {detail && <span className="text-mute"> — {detail}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
-      {vitals.length > 0 && (
-        <div className="grid max-w-2xl grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4">
-          {vitals.slice(0, 4).map((vital) => (
+      <ul aria-label="Разделы" className="max-w-2xl divide-y divide-rule border-t border-dashed border-rule">
+        {data.weather && (
+          <li>
             <button
-              key={vital.id}
               type="button"
-              onClick={() => navigateTo(vital.route)}
-              className="border-t border-rule pt-2.5 text-left"
+              onClick={() => navigateTo('daily')}
+              className="flex min-h-[40px] w-full items-baseline justify-between gap-4 py-1.5 text-left"
             >
-              <span className="block truncate text-xs text-mute">{vital.label}</span>
-              <span className="mt-1 block">
-                <Reading text={vital.value} bad={vital.bad} className="figure text-ink" />
+              <span className="shrink-0 text-mute">{data.weather.place.name}</span>
+              <span className="min-w-0 break-words text-right tabular-nums text-ink">
+                {degrees(data.weather.current.temperature)} · {weatherLine(data.weather)}
               </span>
             </button>
-          ))}
-        </div>
-      )}
-
-      <ul aria-label="Разделы" className="max-w-2xl border-t border-rule">
+          </li>
+        )}
         {data.sensors.map((sensor) => (
-          <li key={`sensor-${sensor.id}`} className="border-b border-rule">
+          <li key={`sensor-${sensor.id}`}>
             <button
               type="button"
               onClick={() => navigateTo('climate')}
-              className="flex min-h-[44px] w-full items-baseline justify-between gap-4 py-2 text-left"
+              className="flex min-h-[40px] w-full items-baseline justify-between gap-4 py-1.5 text-left"
             >
-              <span className="shrink-0 text-base text-mute">{sensor.name}</span>
-              <span className="min-w-0 text-right text-base tabular-nums text-ink">
+              <span className="shrink-0 text-mute">{sensor.name}</span>
+              <span className="min-w-0 break-words text-right tabular-nums text-ink">
                 {sensor.temperature !== null && <span>{degrees(sensor.temperature, 1)}</span>}
                 {sensor.humidity !== null && (
                   <>
@@ -733,15 +694,33 @@ const HomeMinimal: React.FC<{data: HomeData}> = ({data}) => {
           </li>
         ))}
         {data.status && (
-          <li className="border-b border-rule">
+          <li>
             <button
               type="button"
               onClick={() => navigateTo('system')}
-              className="flex min-h-[44px] w-full items-baseline justify-between gap-4 py-2 text-left"
+              className="flex min-h-[40px] w-full items-baseline justify-between gap-4 py-1.5 text-left"
             >
-              <span className="shrink-0 text-base text-mute">Сервер</span>
-              <span className="min-w-0 text-right text-base tabular-nums text-ink">
+              <span className="shrink-0 text-mute">Сервер</span>
+              <span className="min-w-0 break-words text-right tabular-nums text-ink">
                 {durationWords(data.status.uptimeSeconds)}
+                {data.status.cpuLoad !== null && (
+                  <>
+                    {' · '}
+                    <Reading
+                      text={`CPU ${withUnit(data.status.cpuLoad, '%')}`}
+                      bad={outOfNorm(data.status.cpuLoad, NORMS.cpuLoad)}
+                    />
+                  </>
+                )}
+                {data.status.cpuTemp !== null && (
+                  <>
+                    {' · '}
+                    <Reading
+                      text={degrees(data.status.cpuTemp)}
+                      bad={outOfNorm(data.status.cpuTemp, NORMS.cpuTemp)}
+                    />
+                  </>
+                )}
                 {data.status.memoryPercent !== null && (
                   <>
                     {' · '}
@@ -765,18 +744,18 @@ const HomeMinimal: React.FC<{data: HomeData}> = ({data}) => {
           </li>
         )}
         {data.tiles.map((tile) => (
-          <li key={tile.id} className="border-b border-rule">
+          <li key={tile.id}>
             <button
               type="button"
               onClick={() => navigateTo(tile.route)}
-              className="flex min-h-[44px] w-full items-baseline justify-between gap-4 py-2 text-left"
+              className="flex min-h-[40px] w-full items-baseline justify-between gap-4 py-1.5 text-left"
             >
-              <span className="shrink-0 text-base text-mute">{tile.label}</span>
-              <span className="min-w-0 text-right">
-                <span className={`block text-base tabular-nums ${tile.level === 'danger' ? BAD : tile.level === 'warn' ? WARN : 'text-ink'}`}>
+              <span className="shrink-0 text-mute">{tile.label}</span>
+              <span className="min-w-0 break-words text-right">
+                <span className={`block tabular-nums ${tile.level === 'danger' ? BAD : tile.level === 'warn' ? WARN : 'text-ink'}`}>
                   {tile.lines ? tile.lines.join(' · ') : tile.value}
                 </span>
-                {tile.note && <span className="block truncate text-xs text-mute">{tile.note}</span>}
+                {tile.note && <span className="block break-words text-xs text-mute">{tile.note}</span>}
               </span>
             </button>
           </li>

@@ -27,6 +27,8 @@ export interface Snapshot {
   driveFreeBytes?: number | null;
   /** Когда чайник в последний раз сообщил, что вода готова. */
   kettleReadyAt?: string | null;
+  /** Заметное отклонение суточного расхода холодильника; null — всё обычно. */
+  fridgeAnomaly?: {day: string; kind: 'high' | 'low'; kwh: number; averageKwh: number; ratio: number} | null;
 }
 
 /** Что уже известно и о чём уже сообщено — чтобы не повторяться. */
@@ -46,6 +48,8 @@ export interface RuleState {
   lowDrive: boolean;
   /** Последняя готовность воды, о которой известно. */
   kettleReadyAt?: string | null;
+  /** День и вид отклонения по холодильнику, о котором уже сообщено. */
+  fridgeAlertKey?: string | null;
 }
 
 export const INITIAL_STATE: RuleState = {
@@ -212,6 +216,22 @@ export function evaluate(prev: RuleState, snap: Snapshot, now: number = Date.now
     const repeat = prev.kettleReadyAt ? at - Date.parse(prev.kettleReadyAt) < KETTLE_SAME_MS : false;
     if (!repeat && now - at < KETTLE_FRESH_MS) {
       events.push({kind: 'kettleReady', title: 'Вода готова', body: 'Чайник нагрелся.', tag: 'kettle-ready', url: '/#/devices'});
+    }
+  }
+
+  if (snap.fridgeAnomaly) {
+    const anomaly = snap.fridgeAnomaly;
+    const key = `${anomaly.day}:${anomaly.kind}`;
+    if (prev.fridgeAlertKey !== key) {
+      state.fridgeAlertKey = key;
+      const more = anomaly.kind === 'high';
+      events.push({
+        kind: 'fridgeAnomaly',
+        title: more ? 'Холодильник: вырос расход' : 'Холодильник: упал расход',
+        body: `${anomaly.day}: ${anomaly.kwh.toFixed(2).replace('.', ',')} кВт·ч против обычных ${anomaly.averageKwh.toFixed(2).replace('.', ',')} кВт·ч в сутки (${more ? 'больше' : 'меньше'} в ${anomaly.ratio.toFixed(1).replace('.', ',')} раза). Проверьте холодильник.`,
+        tag: 'fridge-anomaly',
+        url: '/#/energy',
+      });
     }
   }
 

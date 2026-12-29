@@ -10,6 +10,7 @@ import type {PriceBook, ProviderId} from './prices.ts';
 import {createProviderClients, explain, isProvider, providerInfo, PROVIDERS} from './providers.ts';
 import type {ModelClient} from './providers.ts';
 import {HOME_PROMPT} from './home.ts';
+import {STATS_PROMPT} from './stats.ts';
 import {createSessionStore} from './sessions.ts';
 import type {Session, SessionStore} from './sessions.ts';
 import {createSettingsStore, EFFORTS, isEffort, validLimit, validSteps} from './settings.ts';
@@ -83,6 +84,9 @@ const LOOKED: Record<string, (input: Record<string, unknown>) => string> = {
   largest_directories: (input) => (shown(input.path) ? `размеры папок в ${shown(input.path)}` : 'размеры папок'),
   network_info: () => 'сеть',
   home_devices: () => 'устройства дома',
+  device_stats: () => 'статистику устройств',
+  voice_stats: () => 'статистику голоса',
+  sockets_energy: () => 'расход розеток',
 };
 
 export const lookedAt = (tool: string, input: Record<string, unknown>): string | null => LOOKED[tool]?.(input) ?? null;
@@ -102,6 +106,8 @@ export function createAssistantModule(options: {
   exec?: Exec;
   /** Инструменты для устройств дома; пусто — Home Assistant не подключён. */
   homeTools?: AssistantTool[];
+  /** Инструменты статистики: устройства, голос, розетки. */
+  extraTools?: AssistantTool[];
   settings?: SettingsStore;
   usage?: UsageMeter;
   prices?: PriceBook;
@@ -119,8 +125,9 @@ export function createAssistantModule(options: {
   const providerOf = (model: string): ProviderId => prices.get(model).provider;
   const exec = options.exec ?? realExec;
   const homeTools = options.homeTools ?? [];
-  const tools = [...TOOLS, ...homeTools];
-  const system = homeTools.length > 0 ? SYSTEM + HOME_PROMPT : SYSTEM;
+  const extraTools = options.extraTools ?? [];
+  const tools = [...TOOLS, ...homeTools, ...extraTools];
+  const system = SYSTEM + (homeTools.length > 0 ? HOME_PROMPT : '') + (extraTools.length > 0 ? STATS_PROMPT : '');
   const apiTools: Anthropic.Beta.BetaTool[] = tools.map((tool) => ({
     name: tool.name,
     description: tool.description,

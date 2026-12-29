@@ -150,6 +150,7 @@ describe('API', () => {
       {id: 'energy', title: 'Энергия'},
       {id: 'daily', title: 'Сводка'},
       {id: 'devices', title: 'Устройства'},
+      {id: 'shopping', title: 'Покупки'},
     ]);
   });
 

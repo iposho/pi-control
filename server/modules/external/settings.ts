@@ -60,6 +60,27 @@ export const GROUPS = [
     endpoints: ['GET /api/sockets'],
     defaultOn: false,
   },
+  {
+    id: 'devices',
+    title: 'Статистика устройств',
+    description: 'Сколько времени работали телевизоры, Xbox и чайник, когда включался свет и розетки — по дням.',
+    endpoints: ['GET /api/devices/stats'],
+    defaultOn: true,
+  },
+  {
+    id: 'home',
+    title: 'Сводка дома',
+    description: 'Климат, энергия, розетки и устройства одним ответом.',
+    endpoints: ['GET /api/home/summary'],
+    defaultOn: true,
+  },
+  {
+    id: 'voice',
+    title: 'Голосовой ассистент',
+    description: 'Статистика голосовых команд: что просили, что не распозналось, частые фразы и ответы.',
+    endpoints: ['GET /api/voice/stats'],
+    defaultOn: true,
+  },
 ] as const;
 
 export type GroupId = (typeof GROUPS)[number]['id'];

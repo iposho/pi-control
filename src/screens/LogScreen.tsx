@@ -242,6 +242,7 @@ const KIND_ROUTES: Record<string, [route: string, label: string]> = {
   weeklyReport: ['weekly', 'Итоги недели'],
   containerStopped: ['docker', 'Docker'],
   kettleReady: ['devices', 'Устройства'],
+  fridgeAnomaly: ['energy', 'Энергия'],
 };
 
 const Notifications: React.FC = () => {

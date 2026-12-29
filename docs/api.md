@@ -138,6 +138,8 @@ curl -b cookies.txt -X POST -H 'x-pi-control: 1' http://127.0.0.1:5060/api/v1/sy
 | Телефон (выключен) | `GET /api/phone/info` | Как `GET /api/v1/devices/phone` |
 | Чайник (выключен) | `GET /api/kettle` | `{online, status, temperature, lifted}`; включить снаружи нельзя. Home Assistant не подключён — `404` |
 | Розетки (выключены) | `GET /api/sockets` | Как `GET /api/v1/energy/sockets` |
+| Статистика устройств | `GET /api/devices/stats?days=7` | Время работы телевизоров, Xbox и чайника, включения света и розеток по дням; `days` — от 1 до 90 |
+| Сводка дома | `GET /api/home/summary?days=7` | Климат, энергия, розетки и устройства одним ответом; сбой одного раздела виден в `errors` |
 | — | `GET /ping` | `pong`, ключ не нужен |
 
 Примеры запросов и ответов по каждому адресу есть в приложении: «Справка», раздел «API». Они записаны в `src/screens/help-topics.ts`. Коротко:
@@ -279,9 +281,19 @@ node server/import-settings.ts pi-control-settings.json
 
 Существующие файлы не перезаписываются без `--force`; незнакомые имена не пишутся вовсе. `.env` переносится отдельно.
 
+## Статистика устройств и сводка дома
+
+`GET /api/v1/stats/devices?days=7` — `{available, days, generatedAt, lastSampleAt, since, totals, daily}`. Раз в минуту сервер запоминает состояние телевизоров и Xbox из Home Assistant, режим чайника, лампы и видимые переключатели (технические сущности `xiaomi*`, `raspberry*` и `*_child_lock` пропускаются). Для каждой единицы копятся секунды включённого состояния и число включений, для чайника — нагрев, поддержание тепла и число кипячений. `days` — от 1 до 90, по умолчанию 7; пустые дни тоже присутствуют в `daily`, с нулями. История хранится в `data/device-stats.json`; после перерыва связи больше пяти минут время не досчитывается, чтобы не приписать устройству лишние часы.
+
+`GET /api/v1/stats/home?days=7` — `{generatedAt, days, climate, energy, sockets, devices: {media, kettle, stats}, errors}`. Собирает климат, энергию, розетки, медиа, чайник и статистику в один ответ; сбой одного источника не роняет остальные, а попадает строкой в `errors`.
+
+`GET /api/v1/stats/voice?days=7` — `{available, days, generatedAt, lastEventAt, since, totals, daily, topPhrases, topResponses, recentFailed, recent}`. Сервер раз в минуту читает `docker logs --timestamps` контейнера голосового спутника (`VOICE_LOG_CONTAINER`, по умолчанию `linux-voice-assistant-linux-voice-assistant-1`) и разбирает события `linux_voice_assistant.pipeline.standard`: распознанный текст, ответ и ошибки STT/интентов. В `totals` — попытки, команды, успешные, неудачные и осечки STT (`noText`), в `topPhrases` — частые фразы и сколько раз они не распознались, в `recentFailed` — последние неудачные попытки с текстом и ответом. История хранится в `data/voice-stats.json` до 90 дней.
+
+Внешний API отдаёт те же данные по адресам `GET /api/devices/stats?days=7`, `GET /api/home/summary?days=7` и `GET /api/voice/stats?days=7` (группы «Статистика устройств», «Сводка дома» и «Голосовой ассистент», включены по умолчанию).
+
 ## Умные розетки
 
-`GET /api/v1/energy/sockets` — `{available, currency, sockets}`: по каждой розетке из Home Assistant мощность, напряжение, ток и расход за сегодня и за месяц по тарифу раздела. Розетка находится сама: `switch.<имя>_socket` класса `outlet` и датчики `sensor.<имя>_power`, `_voltage`, `_current`, `_total_energy`; подписывается названием комнаты. Нужны те же `HA_URL` и `HA_TOKEN`, что и для телевизора.
+`GET /api/v1/energy/sockets` — `{available, currency, sockets}`: по каждой розетке из Home Assistant мощность, напряжение, ток, расход за сегодня, за месяц и за последние семь дней (`week`), средний суточный расход за прошлую неделю (`averageKwh`) и заметное отклонение вчерашнего дня (`anomaly`: `{kind: 'high' | 'low', date, kwh, averageKwh, ratio}`). Аномалия считается при хотя бы трёх полных днях истории и среднем расходе от 0,15 кВт·ч в сутки: рост от +50 % или падение от −50 %. По розетке холодильника (`gostinaia_rozetka`) это превращается в уведомление «Холодильник». Розетка находится сама: `switch.<имя>_socket` класса `outlet` и датчики `sensor.<имя>_power`, `_voltage`, `_current`, `_total_energy`; подписывается названием комнаты. Нужны те же `HA_URL` и `HA_TOKEN`, что и для телевизора.
 
 Расход — прибавка счётчика самой розетки, история копится с первого запуска в `data/energy-sockets.json`. Прибавка после перерыва больше часа не учитывается: неизвестно, на какой день и тариф она пришлась. `available: false` — Home Assistant не подключён или не отвечает.
 

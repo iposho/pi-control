@@ -54,7 +54,7 @@ const link = 'min-h-[44px] text-sm font-medium text-ink underline underline-offs
 /** Вода на шкале; подписи стоят слева от своей черты, чтобы не наезжать друг на друга. */
 const Scale: React.FC<{temperature: number | null; warm: number; boil: number}> = ({temperature, warm, boil}) => (
   <div
-    className="relative mt-5 h-[104px]"
+    className="relative mt-5 h-[104px] overflow-hidden"
     role="img"
     aria-label={`${temperature === null ? 'Температура неизвестна' : `Сейчас ${Math.round(temperature)} °C`}, тепло ${warm} °C, по кнопке «Вскипятить» ${boil} °C`}
   >
@@ -163,7 +163,7 @@ export const KettleCard: React.FC = () => {
       .finally(() => setBusy(false));
   };
   return (
-    <div className="lg:col-span-3">
+    <div className="min-w-0 lg:col-span-3">
       <KettlePanel data={data} sockets={sockets.data?.sockets ?? []} busy={busy} onRun={run} onSaved={() => void refetch()} />
     </div>
   );

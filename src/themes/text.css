@@ -203,6 +203,11 @@ html[data-layout='text'] :is(.border-t, .border-b, .border-y)[class*='border-rul
   border-color: transparent;
 }
 
+/* Чёрная линия над списком тоже лишняя: список отделяет отступ. Линия остаётся только под шапкой таблицы. */
+html[data-layout='text'] .app-main :is(.border-t, .border-b, .border-y).border-ink:not(tr, thead, th, td) {
+  border-color: transparent;
+}
+
 html[data-layout='text'] .sheet {
   border-top: 2px solid var(--ink);
   border-radius: 0;

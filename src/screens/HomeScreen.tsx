@@ -27,23 +27,51 @@ const WhatsNew: React.FC = () => {
   };
 
   return (
-    <p className="text-sm text-mute">
-      Приложение обновилось до версии {release.version}.{' '}
-      <button
-        type="button"
-        onClick={() => {
-          dismiss();
-          navigateTo(CHANGELOG_ROUTE);
-        }}
-        className="link min-h-[32px]"
-      >
-        Что изменилось
-      </button>
-      {' · '}
-      <button type="button" onClick={dismiss} className="link-action min-h-[32px]">
+    <div className="flex flex-wrap items-baseline gap-x-5">
+      <p className="text-sm text-ink">
+        Вышла{' '}
+        <button
+          type="button"
+          title="Что изменилось"
+          onClick={() => {
+            dismiss();
+            navigateTo(CHANGELOG_ROUTE);
+          }}
+          className="link min-h-[44px] whitespace-nowrap"
+        >
+          версия {release.version}
+        </button>
+      </p>
+      <button type="button" onClick={dismiss} className="link-action ml-auto min-h-[44px] text-sm whitespace-nowrap">
         Скрыть
       </button>
-    </p>
+    </div>
+  );
+};
+
+/** Маленький последний снимок: и сам ответ «что дома», и ссылка на раздел «Камера». */
+const CameraPreview: React.FC<{camera: HomeData['camera']}> = ({camera}) => {
+  const {navigateTo} = useApp();
+  if (!camera || camera.snapshotUrl === null || camera.capturedAt === null) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => navigateTo('camera')}
+      className="home-camera flex max-w-2xl items-center gap-3 text-left"
+    >
+      <img
+        src={camera.snapshotUrl}
+        alt={`Камера ${camera.cameraName}`}
+        loading="lazy"
+        className="aspect-video w-32 shrink-0 bg-wash object-cover sm:w-40"
+      />
+      <span className="min-w-0 text-sm">
+        <span className="link">Камера</span>
+        <span className="block text-mute">
+          {camera.isStreaming ? 'идёт трансляция' : `снимок в${NBSP}${formatTimeShort(camera.capturedAt)}`}
+        </span>
+      </span>
+    </button>
   );
 };
 
@@ -107,6 +135,7 @@ function useHomeData() {
     tiles,
     allTiles,
     attention,
+    camera: cameraQuery.data,
   };
 }
 
@@ -778,13 +807,13 @@ const TilesEditor: React.FC<{tiles: Tile[]}> = ({tiles}) => {
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="link-action min-h-[32px] text-sm">
+      <button type="button" onClick={() => setOpen(true)} className="link-action min-h-[44px] text-sm whitespace-nowrap">
         Настроить блоки{setup.hidden.length > 0 ? ` (скрыто ${setup.hidden.length})` : ''}
       </button>
     );
   }
   return (
-    <section aria-label="Настройка блоков главной" className="max-w-2xl">
+    <section aria-label="Настройка блоков главной" className="mt-3 w-full max-w-2xl basis-full">
       <h2 className="section-title text-ink">Блоки главной</h2>
       <p className="mt-1 text-sm text-mute">
         Порядок и видимость строк — на этом устройстве. Скрытый раздел остаётся в меню; тревоги показываются всегда.
@@ -839,20 +868,23 @@ export const HomeScreen: React.FC = () => {
         <HomeTables data={data} />
       )}
 
-      <div className="space-y-1">
-        <p className="text-sm text-mute">
-          Данные на&nbsp;{updatedLabel}.{' '}
+      <CameraPreview camera={data.camera} />
+
+      {/* Служебный низ: слева — что известно, справа — что с этим сделать. */}
+      <div className="home-footer max-w-2xl">
+        <WhatsNew />
+        <div className="flex flex-wrap items-baseline justify-end gap-x-5">
+          <p className="mr-auto text-sm text-mute">Данные на&nbsp;{updatedLabel}</p>
           <button
             type="button"
             onClick={triggerGlobalRefresh}
-            className="link-action whitespace-nowrap py-1.5"
+            className="link-action min-h-[44px] text-sm whitespace-nowrap"
           >
             <RefreshCw className={`mr-1.5 inline-block h-4 w-4 align-[-0.15em] ${data.isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
             Обновить
           </button>
-        </p>
-        <WhatsNew />
-        <TilesEditor tiles={data.allTiles} />
+          <TilesEditor tiles={data.allTiles} />
+        </div>
       </div>
     </div>
   );

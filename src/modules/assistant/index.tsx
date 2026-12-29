@@ -481,7 +481,7 @@ const AssistantScreen: React.FC = () => {
       }}
     >
       {/* Верхняя панель чата: выбор разговора, новый чат, справка */}
-      <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-rule pb-1.5">
+      <div className="assistant-bar relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-rule pb-1.5">
         <div className="relative min-w-0 flex-1" ref={sessionsMenuRef}>
           {list.length > 0 ? (
             <button
@@ -674,7 +674,7 @@ const AssistantScreen: React.FC = () => {
           className="h-full overflow-y-auto overscroll-contain px-0.5 py-2 pr-1 sm:py-3"
         >
           {items.length === 0 ? (
-            <div className="flex min-h-full flex-col items-center justify-center py-6 text-center">
+            <div className="assistant-empty flex min-h-full flex-col items-center justify-center py-6 text-center">
               <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-wash text-ink">
                 <Bot className="h-5 w-5" />
               </div>
@@ -682,7 +682,7 @@ const AssistantScreen: React.FC = () => {
               <p className="mt-1 max-w-md text-sm text-mute">
                 Помощник сам посмотрит состояние системы, контейнеры и журналы. Опасное действие он предложит, а выполните его вы.
               </p>
-              <div className="mt-5 flex w-full max-w-lg flex-wrap justify-center gap-2">
+              <div className="assistant-examples mt-5 flex w-full max-w-lg flex-wrap justify-center gap-2">
                 {EXAMPLES.map((question) => (
                   <button
                     key={question}
@@ -936,7 +936,7 @@ const AssistantScreen: React.FC = () => {
           </div>
         )}
 
-        <div className="rounded-2xl border border-rule bg-paper px-2.5 pt-1.5 pb-1.5 transition-colors focus-within:border-ink">
+        <div className="assistant-composer rounded-2xl border border-rule bg-paper px-2.5 pt-1.5 pb-1.5 transition-colors focus-within:border-ink">
           {files.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-1.5">
               {files.map((file, index) => (
@@ -988,7 +988,7 @@ const AssistantScreen: React.FC = () => {
             className="w-full resize-none bg-transparent! px-1 py-1 text-[15px] leading-snug text-ink shadow-none! outline-none disabled:opacity-60 sm:text-base sm:leading-relaxed"
           />
 
-          <div className="mt-1 flex items-center justify-between gap-2">
+          <div className="assistant-tools mt-1 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1">
               <input
                 ref={fileRef}

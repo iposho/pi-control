@@ -605,3 +605,16 @@ html[data-layout] :is(.link, .link-action).text-danger:hover {
   color: var(--danger);
   text-decoration-color: color-mix(in srgb, var(--danger) 45%, transparent);
 }
+
+/* Включённый выключатель зелёный в любом виде; виды, где он нарисован словом или галочкой, красят их сами. */
+[role='switch'][aria-checked='true'] > span:last-child {
+  background-color: var(--on, var(--ok));
+}
+
+/* Путь адреса API в списке: моноширинный без подложки, какой бы ни был вид. */
+html[data-layout] code.api-path,
+code.api-path {
+  font-family: var(--font-mono);
+  background: transparent;
+  padding: 0;
+}

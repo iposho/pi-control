@@ -390,7 +390,7 @@ html[data-layout='dashboard'] :focus-visible {
 }
 
 html[data-layout='dashboard'] [role='switch'][aria-checked='true'] > span:last-child {
-  background: var(--accent);
+  background: var(--ok);
 }
 
 html[data-layout='dashboard'] .sheet {

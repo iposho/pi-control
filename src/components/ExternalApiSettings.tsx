@@ -68,13 +68,10 @@ export const ExternalApiSettings: React.FC = () => {
 
       <ul className="mt-3 divide-y divide-rule">
         {state.groups.map((group) => (
-          <li key={group.id} className="flex items-start justify-between gap-3 py-3">
+          <li key={group.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 py-3">
             <div className="min-w-0">
-              <p className="text-sm font-medium text-ink">{group.title}</p>
+              <p className="text-sm font-bold text-ink">{group.title}</p>
               <p className="mt-0.5 text-xs text-mute">{group.description}</p>
-              <p className="mt-1 break-all font-mono-data text-[12px] text-mute">
-                {group.endpoints.join(' · ')}
-              </p>
             </div>
             {state.canManage ? (
               <button
@@ -103,6 +100,18 @@ export const ExternalApiSettings: React.FC = () => {
                 {group.enabled ? 'включено' : 'выключено'}
               </span>
             )}
+            {/* Адреса — списком, по одному в строке: метод отдельной колонкой, путь переносится целиком. */}
+            <ul className="api-endpoints col-span-2 mt-1.5 space-y-1">
+              {group.endpoints.map((endpoint) => {
+                const [method, ...rest] = endpoint.split(' ');
+                return (
+                  <li key={endpoint} className="flex items-baseline gap-2 text-xs">
+                    <span className="w-11 shrink-0 text-mute">{rest.length > 0 ? method : ''}</span>
+                    <code className="api-path min-w-0 break-all text-ink">{rest.length > 0 ? rest.join(' ') : method}</code>
+                  </li>
+                );
+              })}
+            </ul>
           </li>
         ))}
       </ul>

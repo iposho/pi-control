@@ -290,21 +290,33 @@ const Notifications: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {items.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
           <p className="text-sm text-mute">
             {unread > 0 ? `Непрочитанных: ${unread} из ${items.length}` : `Всё прочитано, всего ${items.length}`}
           </p>
-          {unread > 0 && (
-            <button type="button" disabled={busy} onClick={() => void run(() => api.journal.markNotificationsRead())} className="link-action min-h-[44px] text-sm disabled:opacity-50">
-              Прочитать все
-            </button>
-          )}
           {!confirmClear ? (
-            <button type="button" disabled={busy} onClick={() => setConfirmClear(true)} className="link-action ml-auto min-h-[44px] text-sm text-danger disabled:opacity-50">
-              Очистить
-            </button>
+            <div className="flex items-center gap-x-4">
+              {unread > 0 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void run(() => api.journal.markNotificationsRead())}
+                  className="link-action min-h-[44px] whitespace-nowrap text-sm disabled:opacity-50"
+                >
+                  Прочитать все
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmClear(true)}
+                className="link-action min-h-[44px] whitespace-nowrap text-sm text-danger disabled:opacity-50"
+              >
+                Очистить
+              </button>
+            </div>
           ) : (
             <span className="flex flex-wrap items-center gap-x-4 text-sm">
               <span className="text-ink">Удалить все {items.length}?</span>
@@ -312,11 +324,11 @@ const Notifications: React.FC = () => {
                 type="button"
                 disabled={busy}
                 onClick={() => void run(() => api.journal.deleteNotifications()).then(() => setConfirmClear(false))}
-                className="link-action min-h-[44px] font-bold text-danger disabled:opacity-50"
+                className="link-action min-h-[44px] whitespace-nowrap font-bold text-danger disabled:opacity-50"
               >
                 Удалить
               </button>
-              <button type="button" onClick={() => setConfirmClear(false)} className="link-action min-h-[44px]">
+              <button type="button" onClick={() => setConfirmClear(false)} className="link-action min-h-[44px] whitespace-nowrap">
                 Оставить
               </button>
             </span>
@@ -367,7 +379,7 @@ const Notifications: React.FC = () => {
               <p className={`mt-0.5 text-sm ${item.read ? 'text-mute' : 'text-ink'}`}>{item.body}</p>
               {item.sent === 0 && <p className="mt-0.5 text-xs text-mute">На телефон не отправлено: подписанных устройств не было.</p>}
               <NoteLine noteKey={`n:${item.id}`} notes={notes} />
-              <div className="mt-1 flex flex-wrap gap-x-5 text-sm">
+              <div className="mt-1 flex flex-wrap gap-x-3.5 text-sm sm:gap-x-5">
                 {target && (
                   <button
                     type="button"
@@ -382,17 +394,17 @@ const Notifications: React.FC = () => {
                             : target[0]
                       );
                     }}
-                    className="link min-h-[44px]"
+                    className="link min-h-[44px] whitespace-nowrap"
                   >
                     Открыть «{target[1]}»
                   </button>
                 )}
                 {!item.read && (
-                  <button type="button" disabled={busy} onClick={() => void run(() => api.journal.markNotificationsRead([item.id]))} className="link-action min-h-[44px] disabled:opacity-50">
+                  <button type="button" disabled={busy} onClick={() => void run(() => api.journal.markNotificationsRead([item.id]))} className="link-action min-h-[44px] whitespace-nowrap disabled:opacity-50">
                     Прочитано
                   </button>
                 )}
-                <button type="button" disabled={busy} onClick={() => void run(() => api.journal.deleteNotifications([item.id]))} className="link-action ml-auto min-h-[44px] text-danger disabled:opacity-50">
+                <button type="button" disabled={busy} onClick={() => void run(() => api.journal.deleteNotifications([item.id]))} className="link-action ml-auto min-h-[44px] whitespace-nowrap text-danger disabled:opacity-50">
                   Удалить
                 </button>
               </div>

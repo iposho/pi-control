@@ -404,7 +404,7 @@ const Notifications: React.FC = () => {
                     Прочитано
                   </button>
                 )}
-                <button type="button" disabled={busy} onClick={() => void run(() => api.journal.deleteNotifications([item.id]))} className="link-action ml-auto min-h-[44px] whitespace-nowrap text-danger disabled:opacity-50">
+                <button type="button" disabled={busy} onClick={() => void run(() => api.journal.deleteNotifications([item.id]))} className="link-action min-h-[44px] whitespace-nowrap text-danger disabled:opacity-50">
                   Удалить
                 </button>
               </div>

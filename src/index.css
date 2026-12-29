@@ -598,3 +598,10 @@ html[data-layout='tj']:not(.dark) .segmented {
     padding: 0 8px;
   }
 }
+
+/* Опасная ссылка-действие («Удалить») остаётся красной в любом виде: виды красят ссылки своим цветом. */
+html[data-layout] :is(.link, .link-action).text-danger,
+html[data-layout] :is(.link, .link-action).text-danger:hover {
+  color: var(--danger);
+  text-decoration-color: color-mix(in srgb, var(--danger) 45%, transparent);
+}

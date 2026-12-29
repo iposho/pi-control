@@ -1402,6 +1402,10 @@ export const api = {
     },
   },
 
+  voiceGuide() {
+    return request<{text: string}>('GET', '/voice-guide');
+  },
+
   shopping: {
     get() {
       return request<{items: ShoppingItem[]}>('GET', '/shopping');

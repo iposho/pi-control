@@ -4,12 +4,7 @@ import {api} from '../../api/client';
 import {ErrorState, ScreenSkeleton, WidgetSkeleton} from '../../components/States';
 import {useApiQuery} from '../../hooks/useApiQuery';
 import type {AppModule} from '../../types/module';
-import '@fontsource/onest/cyrillic-400.css';
-import '@fontsource/onest/latin-400.css';
-import '@fontsource/onest/cyrillic-700.css';
-import '@fontsource/onest/latin-700.css';
-import '@fontsource/pt-serif/cyrillic-400.css';
-import '@fontsource/pt-serif/latin-400.css';
+import '../../components/birman-fonts';
 import './shopping.css';
 
 const headline = (count: number) => {

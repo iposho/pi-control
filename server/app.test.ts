@@ -135,6 +135,12 @@ describe('API', () => {
     assert.equal(admin.role, 'admin');
   });
 
+  test('шпаргалка по фразам отдаётся только после входа', async () => {
+    assert.equal((await get('/api/v1/voice-guide')).status, 401);
+    const res = await get('/api/v1/voice-guide', 'admin-token');
+    assert.match((await res.json()).text, /Дом голосом/);
+  });
+
   test('modules отдаёт реестр', async () => {
     const res = await get('/api/v1/modules', 'admin-token');
     assert.equal(res.status, 200);

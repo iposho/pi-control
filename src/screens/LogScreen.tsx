@@ -399,14 +399,17 @@ const Notifications: React.FC = () => {
                     Открыть «{target[1]}»
                   </button>
                 )}
-                {!item.read && (
-                  <button type="button" disabled={busy} onClick={() => void run(() => api.journal.markNotificationsRead([item.id]))} className="link-action min-h-[44px] whitespace-nowrap disabled:opacity-50">
-                    Прочитано
+                {/* Что сделать с самим уведомлением — отдельной группой у правого края. */}
+                <span className="ml-auto flex gap-x-3.5 sm:gap-x-5">
+                  {!item.read && (
+                    <button type="button" disabled={busy} onClick={() => void run(() => api.journal.markNotificationsRead([item.id]))} className="link-action min-h-[44px] whitespace-nowrap disabled:opacity-50">
+                      Прочитано
+                    </button>
+                  )}
+                  <button type="button" disabled={busy} onClick={() => void run(() => api.journal.deleteNotifications([item.id]))} className="link-action min-h-[44px] whitespace-nowrap text-danger disabled:opacity-50">
+                    Удалить
                   </button>
-                )}
-                <button type="button" disabled={busy} onClick={() => void run(() => api.journal.deleteNotifications([item.id]))} className="link-action min-h-[44px] whitespace-nowrap text-danger disabled:opacity-50">
-                  Удалить
-                </button>
+                </span>
               </div>
             </li>
           );

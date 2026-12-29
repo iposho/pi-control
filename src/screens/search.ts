@@ -1,4 +1,4 @@
-import {HELP_CHAPTERS} from './help-topics.ts';
+import {HELP_CHAPTERS, topicWords} from './help-topics.ts';
 
 export interface SearchItem {
   group: 'Разделы' | 'Настройки и действия' | 'Контейнеры' | 'Справка';
@@ -56,7 +56,7 @@ export function buildSearchIndex(source: SearchSource): SearchItem[] {
           title: topic.title,
           note: topic.text[0],
           route: `help?q=${encodeURIComponent(topic.title)}`,
-          words: topic.text.join(' '),
+          words: topicWords(topic),
         })
       )
     ),

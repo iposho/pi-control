@@ -7,7 +7,24 @@ export interface HelpTopic {
   /** Раздел приложения, в который ведёт ссылка «Открыть». */
   route?: string;
   text: string[];
+  /** Примеры запросов и ответов: показываются под текстом как есть. */
+  examples?: HelpExample[];
 }
+
+export interface HelpExample {
+  title: string;
+  request: string;
+  /** Ответ сервера; длинные ответы сокращены многоточием. */
+  response?: string;
+}
+
+/** Весь текст темы одной строкой — для поиска. */
+export const topicWords = (topic: HelpTopic): string =>
+  [
+    topic.title,
+    ...topic.text,
+    ...(topic.examples ?? []).flatMap((example) => [example.title, example.request, example.response ?? '']),
+  ].join(' ');
 
 export interface HelpChapter {
   title: string;
@@ -215,6 +232,16 @@ export const HELP_CHAPTERS: HelpChapter[] = [
         ],
       },
       {
+        id: 'devices',
+        title: 'Устройства',
+        route: 'devices',
+        text: [
+          'Телевизор, подключённая к нему Xbox, второй телевизор и телефон — каждое устройство на своей карточке: состояние, что играет, память, сигнал Wi-Fi, заряд.',
+          'Суперпользователь настраивает их там же. «Переименовать» даёт устройству своё название; пустое поле возвращает обычное. У телевизора и телефона в той же форме меняется адрес.',
+          '«Убрать с экрана» прячет карточку, само устройство продолжает опрашиваться. Вернуть его можно строкой внизу страницы.',
+        ],
+      },
+      {
         id: 'kettle',
         title: 'Чайник',
         route: 'devices',
@@ -266,7 +293,9 @@ export const HELP_CHAPTERS: HelpChapter[] = [
         title: 'Оформление',
         route: 'settings',
         text: [
-          'Тема светлая, тёмная или как в системе. Вид экранов переключается между таблицами, текстом, графиками, карточками Т—Ж и минимализмом — данные те же, меняется подача.',
+          'Тема светлая, тёмная или как в системе.',
+          'Вид экранов меняет подачу, данные остаются теми же. Видов семь: «Таблицы», «Текст» без значков и кнопок, «Графики» с графиком у каждой цифры, «Карточки Т—Ж», «Минимализм» в духе сайтов начала девяностых, плотный «Дашборд» и плакатный «Авангард» со своими значками.',
+          'Вид и тема запоминаются на устройстве: на телефоне и на компьютере они могут быть разными.',
         ],
       },
       {
@@ -291,6 +320,7 @@ export const HELP_CHAPTERS: HelpChapter[] = [
         route: 'settings',
         text: [
           'Приложение ставится на домашний экран кнопкой «Установить» в настройках. Без сети оно показывает последние полученные данные и пишет, от какого они времени.',
+          'В установленном приложении страница не увеличивается щипком и двойным касанием и не обновляется, если потянуть её вниз. Во вкладке браузера масштаб работает как обычно.',
         ],
       },
       {
@@ -298,6 +328,323 @@ export const HELP_CHAPTERS: HelpChapter[] = [
         title: 'Версии',
         route: CHANGELOG_ROUTE,
         text: ['Что менялось от версии к версии, записано в чейнджлоге.'],
+      },
+    ],
+  },
+  {
+    title: 'API',
+    topics: [
+      {
+        id: 'api-start',
+        title: 'API: с чего начать',
+        route: 'settings',
+        text: [
+          'У сервера два набора адресов. Внешний API — для сайта и своих программ: отдельный ключ и только чтение, кроме команды «сделать снимок». API приложения — тот, которым пользуется само приложение: в нём есть всё, но нужен вход.',
+          'Ключ внешнего API и основа адресов показаны в настройках, в блоке «Внешний API». В примерах вместо основы стоит https://pi.example.com, а ключ лежит в переменной KEY. Значения в ответах — для примера.',
+          'Ключ передаётся заголовком X-Api-Key или паролем Basic-авторизации с любым логином. Обращаться нужно с сервера, а не со страницы в браузере: заголовков CORS у API нет.',
+        ],
+        examples: [
+          {title: 'Жив ли сервер — ключ не нужен', request: 'curl https://pi.example.com/ping', response: 'pong'},
+          {
+            title: 'Ключ в заголовке',
+            request: 'curl -H "X-Api-Key: $KEY" https://pi.example.com/api/kettle',
+            response: '{"online": true, "status": "standby", "temperature": 66, "lifted": false}',
+          },
+          {
+            title: 'Тот же запрос с ключом вместо пароля',
+            request: 'curl -u "site:$KEY" https://pi.example.com/api/kettle',
+          },
+        ],
+      },
+      {
+        id: 'api-errors',
+        title: 'API: ошибки',
+        text: [
+          'Без ключа или с неверным ключом сервер отвечает 401. Адрес из выключенной группы отвечает 404 — так же, как адрес, которого нет: включите группу в настройках.',
+          'Адреса климата, снимка и телефона при сбое отвечают в старом виде, с полем success: false и текстом ошибки. Остальные — общим видом с кодом и сообщением.',
+        ],
+        examples: [
+          {
+            title: 'Нет ключа — 401',
+            request: 'curl -i https://pi.example.com/api/tv',
+            response: `HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Basic realm="Pi Control API"
+
+{"error": {"code": "UNAUTHORIZED", "message": "Нужен ключ внешнего API"}}`,
+          },
+          {
+            title: 'Группа выключена или адреса нет — 404',
+            request: 'curl -H "X-Api-Key: $KEY" https://pi.example.com/api/sockets',
+            response: '{"error": {"code": "NOT_FOUND", "message": "Такого адреса в API нет"}}',
+          },
+          {
+            title: 'Камера занята — 409',
+            request: 'curl -X POST -H "X-Api-Key: $KEY" https://pi.example.com/api/camera/snapshot',
+            response: '{"success": false, "error": "камера занята"}',
+          },
+        ],
+      },
+      {
+        id: 'api-climate',
+        title: 'API: климат',
+        route: 'climate',
+        text: [
+          'Группа «Климат» включена с самого начала. Готовый ответ хранится 30 секунд, так что спрашивать чаще нет смысла.',
+          'Поле status у датчика: online — показание свежее, stale — устарело, error — записи нет. У датчика пыли pms5003 свежее показание помечено no_data, а не online: так отвечал прежний бот, и сайт к этому привык. В истории и графике параметр hours задаёт глубину в часах: по умолчанию 24, не больше 720.',
+        ],
+        examples: [
+          {
+            title: 'Температура на балконе и в квартире',
+            request: 'curl -H "X-Api-Key: $KEY" https://pi.example.com/api/temperature',
+            response: `{
+  "success": true,
+  "data": {
+    "temperature": "2.5°C", "temperature_value": 2.5, "unit": "°C",
+    "pressure": 675, "pressure_unit": "мм рт. ст.",
+    "humidity": 52.3, "humidity_unit": "%",
+    "sensor": "DS18B20", "timestamp": "2026-12-29T12:45:21+00:00", "status": "online",
+    "bme280": {"temperature": 10.6, "deprecated": true}
+  },
+  "flat": {
+    "temperature": "20.8°C", "temperature_value": 20.8, "unit": "°C",
+    "pressure": 674.8, "pressure_unit": "мм рт. ст.",
+    "humidity": 28.3, "humidity_unit": "%",
+    "sensor": "BME280", "source": "flat_climate_metrics",
+    "timestamp": "2026-12-29T12:39:21+00:00", "status": "online"
+  },
+  "balcony": {…то же, что в data, и "source": "weather_logs"}
+}`,
+          },
+          {
+            title: 'Погода на балконе, пыль и сводка за сутки',
+            request: 'curl -H "X-Api-Key: $KEY" https://pi.example.com/api/weather',
+            response: `{
+  "success": true,
+  "ds18b20": {"temperature": 2.5, "unit": "°C", "timestamp": "…", "status": "online"},
+  "bme280": {"temperature": 10.6, "deprecated": true, "unit": "°C",
+             "pressure": 675, "pressure_unit": "мм рт. ст.",
+             "humidity": 52.3, "humidity_unit": "%", "timestamp": "…", "status": "online"},
+  "pms5003": {"pm1_0": 52, "pm2_5": 111, "pm10_0": 117, "pm_unit": "мкг/м³",
+              "timestamp": "…", "status": "no_data"},
+  "flat": [{"id": 31100, "temperature": 20.9, "pressure": 674.8, "humidity": 27.9,
+            "eco2": 738, "tvoc": 238, "created_at": "…"}],
+  "summary": {
+    "hours": 24,
+    "ds18b20": {"temperature": {"min": -0.1, "max": 2.7, "avg": 1.1}},
+    "bme280": {"temperature": {…}, "humidity": {…}, "pressure": {…}},
+    "pms5003": {"pm1_0": {…}, "pm2_5": {"min": 75, "max": 117, "avg": 94.4}, "pm10_0": {…}},
+    "records": 285, "generated_at": "2026-12-29T12:49:21.797Z"
+  }
+}`,
+          },
+          {
+            title: 'Замеры за последние часы, новые первыми',
+            request: 'curl -H "X-Api-Key: $KEY" "https://pi.example.com/api/weather/history?hours=1"',
+            response: `{
+  "success": true,
+  "hours": 1,
+  "records": [
+    {"id": 57254, "created_at": "2026-12-29T12:45:21+00:00",
+     "temperature": 10.63, "ds18_temperature": 2.47, "humidity": 52.33, "pressure": 674.98,
+     "pm1_0": 52, "pm2_5": 111, "pm10_0": 117,
+     "climate_updated_at": "…", "pms_updated_at": "…",
+     "room_temperature": 20.9, "room_humidity": 27.9, "co2": 738},
+    …
+  ],
+  "meta": {"total": 12, "generated_at": "2026-12-29T12:49:21.913Z"}
+}`,
+          },
+          {
+            title: 'Готовые данные для графика Chart.js; zone — flat или balcony',
+            request: 'curl -H "X-Api-Key: $KEY" "https://pi.example.com/api/temperature/chart?zone=flat&hours=2"',
+            response: `{
+  "success": true,
+  "data": {
+    "labels": ["14:59", "15:09", …],
+    "datasets": [
+      {"label": "Температура °C", "data": [20.8, 20.7, …], "borderColor": "#ef4444",
+       "backgroundColor": "rgba(239, 68, 68, 0.14)", "yAxisID": "y", "fill": false,
+       "tension": 0.25, "spanGaps": true, "pointRadius": 2},
+      {"label": "Влажность %", "data": [30.9, 30.3, …], …},
+      …
+    ],
+    "meta": {"zone": "flat", "hours": 2, "points": 12, "records": 12, "generated_at": "…"}
+  },
+  "flat": {…график квартиры},
+  "balcony": {…график балкона}
+}`,
+          },
+        ],
+      },
+      {
+        id: 'api-tv-camera-load',
+        title: 'API: телевизор, камера и нагрузка',
+        text: [
+          'Три группы, включённые с самого начала. Ответы те же, что видит приложение на экранах «Устройства», «Камера» и «Система».',
+          'Если телевизор не отвечает, reachable равен false, а в reason сказано почему. Значение null у показателя значит, что измерить его не удалось.',
+        ],
+        examples: [
+          {
+            title: 'Телевизор',
+            request: 'curl -H "X-Api-Key: $KEY" https://pi.example.com/api/tv',
+            response: `{
+  "reachable": true, "reason": null, "address": "http://192.168.1.13:8765",
+  "on": true, "homeScreen": false, "model": "Changhong AI PONT", "android": "11",
+  "volume": {"level": 12, "max": 100, "muted": false},
+  "inputs": [{"label": "HDMI 3", "type": "hdmi", "state": "standby"}, …],
+  "xbox": {"present": true, "connected": true},
+  "memory": {"totalMb": 912, "availableMb": 320},
+  "storageFreeMb": 1805, "wifiRssi": -30, "uptimeSeconds": 157610
+}`,
+          },
+          {
+            title: 'Камера',
+            request: 'curl -H "X-Api-Key: $KEY" https://pi.example.com/api/camera/status',
+            response: `{"cameraName": "USB-камера", "snapshotUrl": null, "capturedAt": null,
+ "resolution": "1280 × 720", "isStreaming": false, "snapshotIntervalSec": 900}`,
+          },
+          {
+            title: 'Нагрузка сервера сейчас',
+            request: 'curl -H "X-Api-Key: $KEY" https://pi.example.com/api/performance/status',
+            response: `{
+  "online": true, "hostname": "raspberrypi",
+  "cpuLoad": 12, "cpuTemp": 48.3,
+  "memoryUsedGb": 3.1, "memoryTotalGb": 7.6, "memoryPercent": 41,
+  "diskUsedGb": 219, "diskTotalGb": 228.3, "diskPercent": 96,
+  "uptimeSeconds": 268888, "ipAddress": "192.168.1.11",
+  "kernelVersion": "Linux 6.12.47", "appVersion": "0.5.0"
+}`,
+          },
+          {
+            title: 'Нагрузка и температура за последний час',
+            request: 'curl -H "X-Api-Key: $KEY" https://pi.example.com/api/performance/chart',
+            response: '[{"time": "15:55", "cpu": 11, "temp": 48.1}, {"time": "16:00", "cpu": 14, "temp": 48.6}, …]',
+          },
+        ],
+      },
+      {
+        id: 'api-snapshot',
+        title: 'API: снимок камеры',
+        route: 'camera',
+        text: [
+          'Единственная команда внешнего API, которая что-то делает. Группа «Снимки камеры» выключена, пока вы её не включите.',
+          'Ответ на команду называет файл и его адрес. Файл отдаётся с тем же ключом; latest.jpg — самый свежий снимок. Пока идёт трансляция или запись видео, камера занята и ответ — 409.',
+        ],
+        examples: [
+          {
+            title: 'Сделать снимок',
+            request: 'curl -X POST -H "X-Api-Key: $KEY" https://pi.example.com/api/camera/snapshot',
+            response: `{
+  "success": true,
+  "data": {
+    "filename": "snapshot_20261224_120000.jpg",
+    "timestamp": "2026-12-24T12:00:00.000Z",
+    "url": "/snapshots/snapshot_20261224_120000.jpg"
+  }
+}`,
+          },
+          {
+            title: 'Скачать самый свежий снимок',
+            request: 'curl -H "X-Api-Key: $KEY" -o latest.jpg https://pi.example.com/snapshots/latest.jpg',
+            response: 'Файл JPEG',
+          },
+        ],
+      },
+      {
+        id: 'api-phone-kettle-sockets',
+        title: 'API: телефон, чайник и розетки',
+        text: [
+          'Эти три группы выключены, пока вы их не включите. Чайник и розетки отвечают, только если подключён Home Assistant.',
+          'Чайник снаружи только читается: включить его по ключу нельзя. В /api/phone/status внутри data лежит то, что отдал сам телефон, поэтому набор полей зависит от него.',
+        ],
+        examples: [
+          {
+            title: 'Телефон: заряд и сеть',
+            request: 'curl -H "X-Api-Key: $KEY" https://pi.example.com/api/phone/info',
+            response: `{
+  "reachable": true, "configured": true, "address": "http://192.168.1.20:8091",
+  "battery": {"level": 78, "status": "charging", "plugged": "ac", "temperature": 31.5},
+  "network": {"ssid": "home", "linkSpeedMbps": 433, "rssi": -52},
+  "checkedAt": "2026-12-29T12:49:21.000Z"
+}`,
+          },
+          {
+            title: 'Телефон: его собственный ответ',
+            request: 'curl -H "X-Api-Key: $KEY" https://pi.example.com/api/phone/status',
+            response: `{
+  "success": true,
+  "data": {"power": {"level": 80}, …, "timestamp": "2026-12-24T12:00:00.000Z", "status": "online"}
+}`,
+          },
+          {
+            title: 'Чайник',
+            request: 'curl -H "X-Api-Key: $KEY" https://pi.example.com/api/kettle',
+            response: '{"online": true, "status": "standby", "temperature": 66, "lifted": false}',
+          },
+          {
+            title: 'Умные розетки',
+            request: 'curl -H "X-Api-Key: $KEY" https://pi.example.com/api/sockets',
+            response: `{
+  "available": true,
+  "currency": "֏",
+  "sockets": [
+    {"id": "switch.server", "name": "Сервер", "on": true,
+     "watts": 11.4, "volts": 228, "amps": 0.05,
+     "today": {"kwh": 0.21, "cost": 9.9}, "month": {"kwh": 7.8, "cost": 367},
+     "since": "2026-12-01"}
+  ]
+}`,
+          },
+        ],
+      },
+      {
+        id: 'api-app',
+        title: 'API приложения',
+        text: [
+          'Все адреса начинаются с /api/v1. Сначала вход: сервер ставит cookie, с ней идут остальные запросы. После пяти неудачных попыток входа адрес блокируется на 15 минут.',
+          'Запрос, который что-то меняет, должен нести заголовок x-pi-control: 1, иначе сервер ответит 403. Настройки и опасные действия доступны только суперпользователю.',
+          'Адресов много: у каждого раздела свои. Полный список лежит в репозитории, в файле docs/api.md.',
+        ],
+        examples: [
+          {
+            title: 'Вход',
+            request: `curl -c cookies.txt -H 'content-type: application/json' \\
+  -d '{"email": "you@example.com", "password": "…"}' \\
+  https://pi.example.com/api/v1/auth/login`,
+          },
+          {
+            title: 'Кто вошёл',
+            request: 'curl -b cookies.txt https://pi.example.com/api/v1/me',
+            response: '{"id": "…", "email": "you@example.com", "role": "superuser"}',
+          },
+          {
+            title: 'Переименовать телевизор и убрать Xbox с экрана',
+            request: `curl -b cookies.txt -X PUT -H 'x-pi-control: 1' -H 'content-type: application/json' \\
+  -d '{"names": {"tv": "Гостиная"}, "hidden": ["xbox"]}' \\
+  https://pi.example.com/api/v1/devices/settings`,
+          },
+          {
+            title: 'Нет входа — 401',
+            request: 'curl https://pi.example.com/api/v1/system/status',
+            response: '{"error": {"code": "UNAUTHORIZED", "message": "Требуется вход"}}',
+          },
+        ],
+      },
+      {
+        id: 'api-hooks',
+        title: 'API: отчёты своих скриптов',
+        text: [
+          'Скрипту на самом сервере вход не нужен: он шлёт отчёт на /api/v1/hooks/notifications/script с ключом из файла data/machine-key. Отчёт приходит уведомлением «Отчёты системных скриптов» и остаётся в истории.',
+          'Эти адреса работают только с самого сервера: через туннель они отвечают 404.',
+        ],
+        examples: [
+          {
+            title: 'Сообщить, что скрипт отработал',
+            request: `curl -s -X POST http://127.0.0.1:5060/api/v1/hooks/notifications/script \\
+  -H "X-Machine-Key: $(cat data/machine-key)" -H 'content-type: application/json' \\
+  -d '{"job_name": "backup", "status": "completed", "message": "Готово"}'`,
+          },
+        ],
       },
     ],
   },
